@@ -3361,11 +3361,8 @@ one.
   in the same transaction, on the current version before the new one takes
   them, through the Profile page's edit
   (`LibraryEditsService.editProfile`): what it changed is worked out
-  against the Profile's as they were when the Draft began: as the Draft
-  kept them, read with the profile it copied (`drafts.started_text`), or,
-  for one the release before began, rebuilt from the history of its
-  versions (`textWhenStarted`), whose timestamps are when each transaction
-  began rather than when it was seen. So an edit of another field
+  against the Profile's as they were when the Draft began, rebuilt from the
+  history of its versions (`textWhenStarted`), so an edit of another field
   made since stays, and one of the same field is replaced and kept as a
   Lost Edit. A title another Profile has is refused, as a check
   (`titleInUse`) and by the edit, under `PROFILE_TITLE_LOCK`.
@@ -3408,9 +3405,9 @@ version has that version's steps and the Profile's title, author and notes.
   then on it; a Profile started from it is started from the other instead;
   and its `library_profiles` row is deleted. The Profile attached to keeps
   its id, title, author and notes. Its history entry names the versions
-  that joined (`joined`), so a Draft the release before began before the
-  attach, on either side, works out what it changed against the text of the
-  Profile it began over (`textWhenStarted`). Refused (400) for itself, and (409) for
+  that joined (`joined`), so a Draft begun before the attach, on either
+  side, works out what it changed against the text of the Profile it began
+  over (`textWhenStarted`). Refused (400) for itself, and (409) for
   one of Decaid's bundled Profiles on either side, either Archived, or either
   attached to another Profile while it waited for its locks, as each is read
   first by the id named.

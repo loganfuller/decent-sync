@@ -872,18 +872,11 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     }
   });
 
-  it("publishes a Draft the release before began before an attach, on either side, editing only the text it changed of what it began over", async () => {
+  it("publishes a Draft begun before an attach, on either side, editing only the text it changed of what it began over", async () => {
     // One begun on the Profile attached to, and one on the Profile attached, which has a text of its own, both before the attach.
     const ours = await stepsOnly(soakId, 4.7);
     const stray = await savedOnCafeTablet("Publish attached before", 9.25);
     const theirs = await stepsOnly(stray, 4.6);
-    // Started by the release before, which keeps no text a Draft began with, so it is worked out from the history.
-    const database = await server.connectDatabase();
-    try {
-      await database.query("UPDATE drafts SET started_text = NULL WHERE id = ANY($1::uuid[])", [[ours.id, theirs.id]]);
-    } finally {
-      await database.end();
-    }
     await api.send("POST", path(stray, "/attach"), { to: soakId }, 200);
     const kept = await textOf(await currentOf(soakId));
     expect(kept.title).not.toBe("Publish attached before");
@@ -895,31 +888,6 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
       const published = await publish(read);
       expect(await textOf(published.profile.id)).toEqual({ ...kept, notes: "Edited after the attach" });
     }
-  });
-
-  it("publishes a Draft begun while an attach of its Profile waited to commit against the text it began with", async () => {
-    const stray = await savedOnCafeTablet("Publish attached meanwhile", 9.7);
-    const strayProfile = (await profile(stray)).profileId!;
-    const kept = await textOf(await currentOf(soakId));
-    const holder = await server.connectDatabase();
-    let attaching: Promise<unknown> | undefined;
-    let draft: Draft;
-    try {
-      // The attached Profile's row held, so the attach waits for it in a transaction begun before the Draft, holding what it took.
-      await holder.query("BEGIN");
-      await holder.query("SELECT 1 FROM library_profiles WHERE id = $1::uuid FOR UPDATE", [strayProfile]);
-      attaching = api.send("POST", path(stray, "/attach"), { to: soakId }, 200);
-      await waiting("%FROM library_profiles l WHERE l.id = (SELECT library_profile_id%", 1);
-      draft = await stepsOnly(stray, 4.5);
-      await holder.query("COMMIT");
-    } finally {
-      await holder.end();
-    }
-    await attaching;
-    // It began over the attached Profile's text, which it kept, so it changes none of the text of the Profile it is now a version of.
-    const read = (await api.get<{ draft: Draft }>(`/drafts/${draft.id}`)).draft;
-    expect(read.over).toMatchObject({ profileId: soakId, changesText: [] });
-    expect(await textOf((await publish(read)).profile.id)).toEqual(kept);
   });
 
   it("attaches a Profile once when two attach it to two Profiles at once, refusing the other, which is not the one it named", async () => {

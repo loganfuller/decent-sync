@@ -218,7 +218,6 @@ export class DraftsService {
     let profile: Profile;
     let held: HeldValue[] = [];
     let startedFromId: string | null = null;
-    let startedText: ProfileText | null = null;
     let shape: string | null = null;
     let publishesAs: DraftPublishesAs = "separate";
     if (start.kind === "profile") {
@@ -227,9 +226,9 @@ export class DraftsService {
       if (!item.profile) throw new ConflictException(`Profile ${item.id}'s profile can't be read as Decaid reads one, so no Draft can start from it`);
       if (start.publishesAs === "version" && item.bundled)
         throw new ConflictException(`"${item.title ?? item.id}" is one of Decaid's bundled Profiles, which only Duplicate starts a Draft from, as a separate Profile`);
-      // The Profile's title, author and notes are its current version's, which a new version started from an earlier one has with that version's steps.
-      startedText = item.current.id !== item.id ? profileTextOf((await this.profiles.get(item.current.id)).profile) : profileTextOf(item.profile);
-      profile = start.publishesAs === "version" ? { ...item.profile, ...(item.current.id !== item.id ? startedText : {}) } : { ...item.profile, title: `${item.profile.title.trim() || "Profile"}${COPY}` };
+      // A new version started from an earlier one has that version's steps and the Profile's title, author and notes, which are its current version's.
+      const text = start.publishesAs === "version" && item.current.id !== item.id ? profileTextOf((await this.profiles.get(item.current.id)).profile) : {};
+      profile = start.publishesAs === "version" ? { ...item.profile, ...text } : { ...item.profile, title: `${item.profile.title.trim() || "Profile"}${COPY}` };
       startedFromId = item.id;
       publishesAs = start.publishesAs;
     } else if (start.kind === "shape") {
@@ -247,7 +246,6 @@ export class DraftsService {
       data: {
         profile: profile as unknown as Prisma.InputJsonValue,
         startedFromId,
-        startedText: startedText === null ? Prisma.DbNull : { ...startedText },
         shape,
         publishesAs: publishesAs === "version" ? DraftPublishing.VERSION : DraftPublishing.SEPARATE,
         savedByAccountId: editor.accountId,
@@ -345,7 +343,7 @@ export class DraftsService {
     const [started, models] = await Promise.all([this.startedFrom([row]), accountModels(this.prisma)]);
     const from = row.startedFromId === null ? null : await this.profiles.get(row.startedFromId).catch((caught: unknown) => (caught instanceof NotFoundException ? null : Promise.reject(caught)));
     const publishesAs = row.publishesAs === DraftPublishing.VERSION ? "version" : "separate";
-    const { over, ...context } = await this.checkContext(profile, models, { startedFrom: row.startedFromId === null ? null : { id: row.startedFromId }, publishesAs, createdAt: row.createdAt, startedText: row.startedText });
+    const { over, ...context } = await this.checkContext(profile, models, { startedFrom: row.startedFromId === null ? null : { id: row.startedFromId }, publishesAs, createdAt: row.createdAt });
     const id = profileId(profile);
     const returnsTo = over && id !== over.current.id ? (over.versions.find((version) => version.id === id) ?? null) : null;
     return {
@@ -381,11 +379,11 @@ export class DraftsService {
   private async checkContext(
     profile: Profile,
     models: MachineModel[],
-    draft: { startedFrom: { id: string } | null; publishesAs: DraftPublishesAs; createdAt: Date | string; startedText?: unknown },
+    draft: { startedFrom: { id: string } | null; publishesAs: DraftPublishesAs; createdAt: Date | string },
   ): Promise<ProfileCheckContext & { models: MachineModel[]; libraryProfiles: { id: string; title: string }[]; over: DraftOver | null }> {
     const id = profileId(profile);
     const sourceId = draft.publishesAs === "version" ? (draft.startedFrom?.id ?? null) : null;
-    const over = sourceId === null ? undefined : await draftOver(this.prisma, sourceId, new Date(draft.createdAt), draft.startedText);
+    const over = sourceId === null ? undefined : await draftOver(this.prisma, sourceId, new Date(draft.createdAt));
     const [same] =
       profile.steps.length === 0
         ? []
@@ -501,7 +499,7 @@ export interface DraftOver {
   versions: { id: string; number: number | null }[];
   /** The Profile's title, author and notes as they stand, which its current version holds. */
   now: ProfileText;
-  /** Those as they were when the Draft began: as it kept them, else from the Profile's history (`textWhenStarted`). */
+  /** Those as they were when the Draft began (`textWhenStarted`). */
   baseline: ProfileText;
 }
 
@@ -511,12 +509,9 @@ export interface DraftOver {
  * version changes: its versions, its current one, and its title, author and
  * notes now and as they were when the Draft began, so the Draft edits only
  * those it changed and an edit of another made since is not undone (#667).
- * As they were when it began is `startedText`, what the Draft kept of them
- * as it read them then, where it kept that; else they are worked out from
- * the Profile's history at `since`, when it began. Undefined where the
- * Library no longer has the version.
+ * Undefined where the Library no longer has the version.
  */
-export async function draftOver(db: Prisma.TransactionClient, startedFromId: string, since: Date, startedText?: unknown): Promise<DraftOver | undefined> {
+export async function draftOver(db: Prisma.TransactionClient, startedFromId: string, since: Date): Promise<DraftOver | undefined> {
   const [started] = await db.$queryRaw<{ id: string; number: number | null; bundled: boolean; profileId: string | null; currentId: string | null }[]>`
     SELECT s.id, s.version_number AS number, s.bundled, s.library_profile_id::text AS "profileId", l.current_version_id AS "currentId"
     FROM profiles s LEFT JOIN library_profiles l ON l.id = s.library_profile_id WHERE s.id = ${startedFromId}`;
@@ -535,23 +530,14 @@ export async function draftOver(db: Prisma.TransactionClient, startedFromId: str
     current: { id: current.id, number: current.number, joinedAt: current.joinedAt },
     versions: versions.map(({ id, number }) => ({ id, number })),
     now,
-    baseline:
-      keptText(startedText) ??
-      (await textWhenStarted(
-        db,
-        startedFromId,
-        versions.map((version) => version.id),
-        since,
-        now,
-      )),
+    baseline: await textWhenStarted(
+      db,
+      startedFromId,
+      versions.map((version) => version.id),
+      since,
+      now,
+    ),
   };
-}
-
-/** A Draft's `startedText`, where it kept one: the Profile's title, author and notes as it began. */
-function keptText(startedText: unknown): ProfileText | undefined {
-  if (typeof startedText !== "object" || startedText === null) return undefined;
-  const kept = startedText as Record<string, unknown>;
-  return PROFILE_TEXT_FIELDS.every((field) => typeof kept[field] === "string") ? (Object.fromEntries(PROFILE_TEXT_FIELDS.map((field) => [field, kept[field]])) as ProfileText) : undefined;
 }
 
 /** Which of a Profile's title, author and notes a Draft's profile changes from `from`, in `PROFILE_TEXT_FIELDS` order: the title compared trimmed, as an edit of it is saved. */

@@ -123,8 +123,8 @@ export class PublishingService {
     if (scope.kind === "nothing") throw new ForbiddenException(VIEWER_SEES_NO_DRAFTS);
     const draftId = readDraftId(id);
     return this.prisma.$transaction(async (tx) => {
-      const [row] = await tx.$queryRaw<{ profile: unknown; startedFromId: string | null; publishesAs: string; saves: number; createdAt: Date; startedText: unknown }[]>`
-        SELECT profile, started_from_id AS "startedFromId", publishes_as::text AS "publishesAs", saves, created_at AS "createdAt", started_text AS "startedText"
+      const [row] = await tx.$queryRaw<{ profile: unknown; startedFromId: string | null; publishesAs: string; saves: number; createdAt: Date }[]>`
+        SELECT profile, started_from_id AS "startedFromId", publishes_as::text AS "publishesAs", saves, created_at AS "createdAt"
         FROM drafts WHERE id = ${draftId}::uuid FOR UPDATE`;
       if (!row) throw new NotFoundException("No such Draft");
       if (row.saves !== ask.saves)
@@ -138,7 +138,7 @@ export class PublishingService {
         await tx.$executeRaw`DELETE FROM drafts WHERE id = ${draftId}::uuid`;
       };
       if (version && row.startedFromId !== null) {
-        const done = await this.publishVersion(tx, { createdAt: row.createdAt, startedFromId: row.startedFromId, startedText: row.startedText }, profile, editor, scope);
+        const done = await this.publishVersion(tx, { createdAt: row.createdAt, startedFromId: row.startedFromId }, profile, editor, scope);
         if (done) {
           await discard();
           return done;
@@ -220,14 +220,14 @@ export class PublishingService {
    */
   private async publishVersion(
     tx: Prisma.TransactionClient,
-    draft: { createdAt: Date; startedFromId: string; startedText: unknown },
+    draft: { createdAt: Date; startedFromId: string },
     profile: Profile,
     editor: Editor,
     scope: Scope,
   ): Promise<PublishedView | undefined> {
     if ((await tx.$queryRaw<unknown[]>`SELECT 1 FROM profiles WHERE id = ${draft.startedFromId}`).length === 0) return undefined;
     const { places, held } = await lockForCurrent(tx, draft.startedFromId);
-    const over = (await draftOver(tx, draft.startedFromId, draft.createdAt, draft.startedText))!;
+    const over = (await draftOver(tx, draft.startedFromId, draft.createdAt))!;
     if (over.bundled) throw new ConflictException(`"${over.now.title.trim() || draft.startedFromId}" is one of Decaid's bundled Profiles, which a Draft can only publish as a separate Profile from`);
     const id = profileId(profile);
     const changed = textChangesOf(profile, over.baseline);
