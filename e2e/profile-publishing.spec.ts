@@ -201,6 +201,28 @@ test("starts a Draft from an earlier version, with its steps", async ({ page }) 
   await expect(inspector(page).getByLabel("Stop at weight", { exact: true })).toHaveValue("47");
 });
 
+test("returns to an earlier version from a page opened before the Profile gained another, comparing with the current version and listing where it is shown now", async ({ page }) => {
+  const lab = await createLocation(page, "Stale lab");
+  const tablet = await tabletAt(page, server, "Stale lab group", lab, "58059", { "/beans": [], "/bean-batches": [], "/grinders": [], "/profiles": [classicRecord], ...NO_DYE2_LISTS });
+  const soakId = String((await tablet.addProfile({ ...soak("Stale Soak"), target_weight: 52 })).id);
+  await expect.poll(async () => ((await (await page.request.get(`/api/profiles/${encodeURIComponent(soakId)}`)).json()) as { profile?: { profileId: string | null } }).profile?.profileId ?? null).not.toBeNull();
+  await publishVersion(page, soakId, 53);
+  const profileId = ((await (await page.request.get(`/api/profiles/${encodeURIComponent(soakId)}`)).json()) as { profile: { profileId: string } }).profile.profileId;
+
+  // The Profile's own page, at Version 2.
+  await page.goto(`/library/profiles/${profileId}`);
+  await expect(page.getByRole("region", { name: "Versions" }).getByRole("listitem").filter({ hasText: "Version 2" }).first()).toContainText("current");
+  // Someone else publishes Version 3 while the page shows Version 2 as current.
+  await publishVersion(page, soakId, 54);
+  await page.getByRole("region", { name: "Versions" }).getByRole("button", { name: "Return to Version 1" }).click();
+  const back = page.getByRole("dialog", { name: "Return to Version 1" });
+  const changes = back.getByRole("region", { name: "What changes" });
+  await expect(changes.getByRole("row").filter({ hasText: "52 g" })).toContainText("54 g, unless a Recipe sets a yield");
+  await expect(back.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Stale lab"]);
+  await back.getByRole("button", { name: "Return to this version" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "The Profile returned to Version 1, which is its current version again." })).toContainText("Shown at Stale lab.");
+});
+
 test("attaches a Profile to another from its page, after one confirmation that lists the Locations and the Recipes of both", async ({ page }) => {
   const lab = await createLocation(page, "Attach lab");
   const tablet = await tabletAt(page, server, "Attach lab group", lab, "58057", { "/beans": [], "/bean-batches": [], "/grinders": [], "/profiles": [classicRecord], ...NO_DYE2_LISTS });

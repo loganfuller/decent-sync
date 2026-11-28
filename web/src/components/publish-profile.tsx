@@ -77,7 +77,8 @@ function editedText(target: PublishTarget, read: ProfileTextField[] | null | und
  * separate Profile.
  */
 function currentId(target: PublishTarget, over: DraftOver | null | undefined): string | null {
-  if (target.kind === "return") return target.from.id;
+  // The page's version may have been replaced since it was read: the Profile's own id names its current version as the dialog opens.
+  if (target.kind === "return") return target.from.profileId ?? target.from.id;
   if (target.draft.publishesAs !== "version") return null;
   return over?.current.id ?? sourceOf(target.draft);
 }
