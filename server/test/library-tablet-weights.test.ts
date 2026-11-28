@@ -93,8 +93,9 @@ describe("A tablet's record of a Bean Batch holds its Location's Remaining Weigh
   const history = (id: string) => api.get<{ versions: Version[]; lostEdits: unknown[] }>(`/bean-batches/${id}/history`);
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
   /**
-   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no weight, so the
-   * plugin writes it with a second request, over any weight entered on the tablet in between (#755).
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
    */
   const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
     const record = held(tablet, id);
@@ -116,10 +117,10 @@ describe("A tablet's record of a Bean Batch holds its Location's Remaining Weigh
     return batch.id;
   }
 
-  /** Adds the batch at the annex with the weight given, once its tablet holds it. */
+  /** Adds the batch at the annex with the weight given, once its tablet holds it with that weight. */
   async function addAtAnnex(id: string, remainingWeight: number): Promise<void> {
     expect((await put(id, annex, { atLocation: true, remainingWeight })).status).toBe(200);
-    await expect.poll(() => held(annex.tablet, id)?.archived, WAIT).toBe(false);
+    await expect.poll(() => held(annex.tablet, id)?.archived === false && heldWithWeight(annex.tablet, id, remainingWeight), WAIT).toBe(true);
   }
 
   /** The Shot a Machine pulls with the batch in its Workflow, named by its tablet's own id for it, measuring that dose. */

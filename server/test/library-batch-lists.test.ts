@@ -115,8 +115,9 @@ describe("A Bean Batch's Recipes and a Location's Bean Batches", { timeout: 120_
   const idOf = (where: Place | LocationView) => ("location" in where ? where.location.id : where.id);
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
   /**
-   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no weight, so the
-   * plugin writes it with a second request, over any weight entered on the tablet in between (#755).
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
    */
   const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
     const record = held(tablet, id);

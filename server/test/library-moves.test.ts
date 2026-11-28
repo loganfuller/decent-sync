@@ -144,8 +144,9 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
   const versions = async (id: string, as: AdminApi = api) => (await as.get<{ versions: Version[] }>(`/bean-batches/${id}/history`)).versions;
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
   /**
-   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no weight, so the
-   * plugin writes it with a second request, over any weight entered on the tablet in between (#755).
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
    */
   const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
     const record = held(tablet, id);

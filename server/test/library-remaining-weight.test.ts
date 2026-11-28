@@ -117,8 +117,9 @@ describe("A Bean Batch's Remaining Weight at a Location", { timeout: 120_000 }, 
   const versions = async (id: string) => (await api.get<{ versions: Version[] }>(`/bean-batches/${id}/history`)).versions;
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
   /**
-   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no weight, so the
-   * plugin writes it with a second request, over any weight entered on the tablet in between (#755).
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
    */
   const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
     const record = held(tablet, id);
@@ -132,10 +133,10 @@ describe("A Bean Batch's Remaining Weight at a Location", { timeout: 120_000 }, 
     return batch.id;
   }
 
-  /** Adds the batch at another Location, with the weight given if any, once the Location's tablet holds it. */
+  /** Adds the batch at another Location, with the weight given if any, once the Location's tablet holds it with that weight. */
   async function addAt(id: string, place: Place, remainingWeight?: number): Promise<void> {
     expect((await put(id, place, { atLocation: true, ...(remainingWeight === undefined ? {} : { remainingWeight }) })).status).toBe(200);
-    await expect.poll(() => held(place.tablet, id)?.archived).toBe(false);
+    await expect.poll(() => held(place.tablet, id)?.archived === false && heldWithWeight(place.tablet, id, remainingWeight)).toBe(true);
   }
 
   /**
