@@ -129,9 +129,10 @@ export async function movedSince(db: Pick<Prisma.TransactionClient, "$queryRaw">
  * (`seq`). Its initial amount is the first weight a count started from
  * since: a weight entered, the roasted weight a new batch starts with, or
  * the amount a move brought where it had none, each a version setting
- * `remainingWeight` at the Location, while the batch is there: a weight
- * typed on a tablet's record of a batch finished there, kept alone, is no
- * stay's initial amount. A weight cleared since starts it over,
+ * `remainingWeight` at the Location once a version has added the batch
+ * there: a weight typed on a tablet's record of a batch archived there, kept
+ * alone while it is not there, is no stay's initial amount, whether the
+ * record was finished there or never added. A weight cleared since starts it over,
  * as nothing is known of the batch while it was untracked. The moves since
  * are those that count against the stay's counts from that one on, as
  * `movedSince` counts them against the current one, so a move re-tagged to a
@@ -142,7 +143,8 @@ export async function movedSince(db: Pick<Prisma.TransactionClient, "$queryRaw">
  * None for a count whose stay's initial amount the history does not give:
  * one the stay took over from an earlier stay, as a batch added again where
  * it was finished keeps its count until a weight is entered, or one no
- * version names. Its bar is measured against the count itself.
+ * version names, or one no version has added the batch at the Location
+ * before. Its bar is measured against the count itself.
  */
 export async function measuredAgainst(db: Pick<Prisma.TransactionClient, "$queryRaw">, counts: readonly Count[]): Promise<Map<string, number>> {
   if (counts.length === 0) return new Map();
@@ -163,11 +165,12 @@ export async function measuredAgainst(db: Pick<Prisma.TransactionClient, "$query
     counts: Set<string>;
   }
   const stays = new Map<string, Stay>();
-  // Where the batch has left and not been added again: a weight entered on a tablet's record of it there meanwhile is kept alone and starts no stay.
-  const away = new Set<string>();
+  // Where a version has added the batch, as every add, move in, scan and creation there records, and none has taken it away since. A weight
+  // kept alone at a Location it is not at, as one typed on a tablet's record of it archived there, before or after it was there, starts no stay.
+  const present = new Set<string>();
   const leave = (key: string) => {
     stays.delete(key);
-    away.add(key);
+    present.delete(key);
   };
   for (const version of versions) {
     const fields = typeof version.fields === "object" && version.fields !== null ? (version.fields as Record<string, unknown>) : {};
@@ -176,8 +179,8 @@ export async function measuredAgainst(db: Pick<Prisma.TransactionClient, "$query
     if (version.locationId === null) continue;
     const key = countKey(version.batchId, version.locationId);
     if (fields.atLocation === false) leave(key);
-    else if (fields.atLocation === true) away.delete(key);
-    if (fields.atLocation === false || away.has(key)) continue;
+    else if (fields.atLocation === true) present.add(key);
+    if (!present.has(key)) continue;
     if (Object.prototype.hasOwnProperty.call(fields, "remainingWeight")) {
       const weight = fields.remainingWeight;
       if (typeof weight !== "number") stays.delete(key);

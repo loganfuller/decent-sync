@@ -824,6 +824,24 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
   });
 
+  it("takes no weight of a batch a tablet reports archived, never added at its Location, as the initial amount of its first stay there (#763)", async () => {
+    // Entered and archived on the tablet while it is offline, so the server first hears of it archived, with its weight alone.
+    lab.tablet.loseNetwork();
+    const offline = await lab.tablet.addBean({ roaster: "Roux", name: "Archived Offline" });
+    const record = await lab.tablet.addBatch(offline.id, { roastDate: "2026-10-03", weight: 1000, notes: "Archived offline" });
+    await lab.tablet.editBatch(record.id, { archived: true });
+    lab.tablet.restoreNetwork();
+    const find = () => globalIdOf(lab.tablet.batches().find((held) => held.id === record.id));
+    await expect.poll(find, { timeout: 15_000 }).not.toBeNull();
+    const id = find()!;
+    await expect.poll(async () => (await versions(id)).some((version) => version.fields.remainingWeight === 1000 && !("atLocation" in version.fields)), { timeout: 15_000 }).toBe(true);
+    expect(at(await getBatch(id), lab)).toBeUndefined();
+
+    expect((await put(id, lab, { atLocation: true, remainingWeight: 900 })).status).toBe(200);
+    expect((await put(id, lab, { remainingWeight: 850 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
+  });
+
   it("reads a list of many moved batches with no query per batch", async () => {
     const url = new URL(adminDatabaseUrl());
     url.pathname = `/${server.database}`;
