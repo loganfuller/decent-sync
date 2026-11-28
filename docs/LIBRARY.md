@@ -3269,93 +3269,157 @@ saved last first, each with what it will become and who saved it last.
 
 ## Publishing
 
-Publishing a Draft (#580, `server/src/library/publishing.service.ts`) makes
-it a Library Profile under the id Decaid computes (`profileId`), and needs no
-tablet online. In one transaction it inserts the Profile, its content a
-record as Decaid creates one (`{ profile, parentId, isDefault: false,
-metadata: null }`), with no Location it was created at; records it joining
-the Library as the account's edit; shows it at the Locations chosen, at
-least one (400 for none); and deletes the Draft. From there the Library writes it to those
-Locations' tablets as any Profile, parents first.
+Publishing a Draft (#580, #736, `server/src/library/publishing.service.ts`)
+needs no tablet online, and deletes the Draft, in one transaction. What it
+makes depends on what the Draft publishes as.
 
-- **As a new version**, its `parentId` is the Profile the Draft started
-  from, which it takes the place of at each Location chosen: the Recipes
-  chosen, each naming that Profile at one of those Locations, move to it,
-  each an edit of the Recipe by the account (`recipeEditValues`, as any
-  edit), which keeps its Reference Shot and reaches the Machines that have
-  it loaded; and the old version is hidden there, but where a Recipe not
-  moved, not Archived, still names it, which keeps it shown. A Location not
-  chosen is left as it is. Where the Library no longer has the Profile it
-  started from, deleted since, it is saved from none and replaces nothing.
-- **As a separate Profile**, its `parentId` is the Profile it started from
-  too, as Streamline sets a Duplicate's, so it is listed among that
-  Profile's versions as a tablet's Duplicate is; but it takes that
-  Profile's place nowhere: it moves no Recipes and hides nothing. As a
-  tablet's Duplicate does, it then counts as a newer version in the fork
-  warning of a Draft of that Profile begun before it, and its page offers
-  Return to it on that Profile.
-- **Refused** (409, with the checks) for what its checks stop
-  (`checkProfile`): among them steps a Library Profile has, naming it, and a
-  title a Profile shown at one of the Locations chosen has, compared as
-  Streamline compares titles, but those of the versions a new version
-  replaces: the Profile it started from, those that was saved from, and
-  the rest of the chain titled as one of these, so a fork keeps its title
-  and a separate Profile retitled, or a bundled Profile the chain was saved
-  from, does not; at a
-  Location where a Machine can't run it (`refuseUnrunnableAt`, #588); and
-  when the Draft was saved since the person read it, as they would publish
-  what they have not seen (`saves`, the count of saves read).
-- **An edit of the Profile it started from** (#667): a new version whose
-  steps are that Profile's has its id, as Decaid's id leaves out the title,
-  author and notes, so publishing it inserts nothing. It edits those of
-  them the Draft changed since it began, compared with the Profile's as
-  they were then, rebuilt from its history (`versionContext`), so an edit
-  of another of them made meanwhile, on its page or a tablet, stays. It
-  goes through the Profile page's edit (`LibraryEditsService.editProfile`,
-  in the same transaction), made over the Profile as it was when the Draft
-  began, so an edit of the same field made since is replaced and kept as a
-  Lost Edit: written to
-  every tablet that holds the Profile, kept in its history under the
-  account, Lost Edits as any edit makes, and refused (409) for a title
-  another Profile has, Archived ones too, and for one of Decaid's bundled
-  Profiles. It is given no Locations or Recipes (400 for any), and the
-  Profile stays shown where it is, with its Recipes and versions. The
-  Draft is deleted, ending any following of it, and the answer is that
-  Profile, `replaced` null, nothing shown, hidden or moved, and `edited`,
-  the fields it changed; `edited` is null for every other publish and
-  return. Locks: the Draft's row, then the Profile's, then
-  `PROFILE_TITLE_LOCK` where the title changes, as an edit on its page
-  takes them. The Draft page says it will publish as an edit of the
-  Profile's title, author or notes, naming those it changes, and the
-  dialog lists them, before and after, and asks for no Locations.
-- **A fork.** A Draft's read lists `newer`, the versions saved down the chain
-  from the Profile it started from that the Library gained after it began,
-  from a tablet or another Draft. Publishing it then saves it from the
-  version it started from all the same, forking the chain, and says so
-  (`forked`); the dialog, reading the Draft again as it opens, warns first,
-  with how each differs from the Draft.
-- **Returning to an earlier version** (`returnTo`) is the same change
-  between two Profiles the Library has: the earlier version, one of the
-  later one's versions and not Archived, shown at the Locations chosen, the
-  Recipes chosen moved to it, and the later one hidden there but where a
-  Recipe not moved names it. Nothing is created.
-- Staff publish to, return at and move Recipes at their own Locations only
-  (403); a Viewer neither.
-- Locks are taken in the order a tablet's report of new profiles takes
-  them: `PROFILE_JOINING_LOCK`, so no tablet adds the same Profile
-  meanwhile; each Location's, in order of id; `PROFILE_TITLE_LOCK`, as a
-  title edit takes it; the source Profile's row, `FOR KEY SHARE`; then the
-  Recipes' rows.
+### Making a version current
+
+One operation (`makeCurrent`, `server/src/library/current-version.ts`,
+ADR-0038) makes a version a Profile's current version, everywhere at once.
+Publishing a new version, returning to an earlier one and attaching a
+Profile by hand all end in it. In the caller's transaction it:
+
+- refuses (409) while the Profile is Archived, and, naming the Location and
+  the Machine, while a Machine at a Location showing the Profile can't run
+  the version (`refuseUnrunnableAt`, #588);
+- writes the version the Profile's title, author and notes, which are the
+  Profile's and held on its current version's row, as an edit of them by the
+  account (`editContent`), so each tablet that holds the version is written
+  them; the version it replaces keeps them as it had them;
+- shows the version at every Location showing the Profile and hides the one
+  it replaces there (`showAt`), so tablets are then written as for any
+  change of what a Location shows;
+- sets `content.profileId` of every Recipe naming any of the Profile's
+  versions, Archived ones too, with no entry in the Recipe's history and no
+  change of its `field_edits`: a follow, not an edit. Each Recipe's record
+  on a tablet differs from the Library's from then on, so is written, and a
+  Loaded Recipe's Workflow takes the steps, as after any edit of a Recipe's
+  Profile;
+- sets `library_profiles.current_version_id`;
+- keeps the change in the Profile's history; and
+- notifies each Location (`library_changes`).
+
+**The Profile's history** is kept with its versions' own (`item_versions`):
+each change of the current version is a version of the `profiles` row made
+current, of no Location, setting the field `current` (`CURRENT_FIELD`) to
+`{ as, replaced, madeFrom?, attachedFrom? }`: `as` is `version`, `return`
+or `attached`, `replaced` the version it took the place of, `madeFrom` the
+version a Draft was started from, and `attachedFrom` the id and title of a
+Profile attached. So it goes where the row goes, as when a Profile is
+attached, and is removed with it. `GET /api/profiles/:id/versions` answers
+it as `history`, the newest first, over every version of the Profile, and
+the row's own history route leaves those entries out. None is kept of what
+changed before this, by the release before or as the server gathered a
+Profile's versions.
+
+**Who may.** An Admin always; Staff only where they work at every Location
+showing the Profile (`refuseUnlessAtEvery`: 403, naming the Locations they
+don't work at, also as `locations`); a Viewer never.
+
+**Locks** (`lockForCurrent`): after the Draft's row, `PROFILE_JOINING_LOCK`,
+under which no other publish, return, attach or placing changes any
+Profile's current version; then every Location's, in id order, so nothing
+is shown, hidden or named by a Recipe anywhere meanwhile, as showing a
+Profile and editing a Recipe take their Location's lock first; then, with
+every row placed in its Profile (`placeProfiles`), the Profile's own row
+`FOR UPDATE`; then the versions' rows and the Recipes', in id order. So two
+changes of one Profile at once, through two instances, are made one after
+the other: both are in the history, and the later is current. Showing a
+Profile at a Location reads its current version again under that
+Location's lock (`LibraryEditsService.show`), so never shows an earlier
+one.
+
+### What a Draft publishes as
+
+- **As a new version**, the Draft is published over the Profile the version
+  it was started from belongs to (`publishVersion`, `draftOver`), whether
+  or not that version is still the current one. It takes no Locations and
+  no Recipes: `locations` and `recipes` are accepted and ignored for this
+  release. By its steps, whose hash is its id:
+  - **those of no row**: it becomes the Profile's next version, a
+    `profiles` row under Decaid's id, numbered under the Profile's row
+    lock, its content a record as Decaid creates one with the Profile's
+    title, author and notes as they are and `parentId` the version the
+    Draft was started from, and is made current. A Draft that fell behind
+    publishes on top all the same, and nothing forks; the history entry's
+    `madeFrom` says which version it was made from.
+  - **those of an earlier version of its own Profile**: a return to that
+    version. Nothing is created.
+  - **those of the current version** (#667): nothing is made current. It
+    edits the Profile's title, author and notes, and is refused (409) where
+    it changed none, as it has nothing to publish. This needs no Location's
+    Staff, as an edit on the Profile's page needs none.
+  - **those of another Profile's version**, current or earlier: refused
+    (409), naming that Profile by its title now (`sameSteps`).
+
+  The title, author and notes the Draft changed since it began are edited
+  in the same transaction, on the current version before the new one takes
+  them, through the Profile page's edit
+  (`LibraryEditsService.editProfile`): what it changed is worked out
+  against the Profile's as they were when the Draft began, rebuilt from the
+  history of its versions (`textWhenStarted`), so an edit of another field
+  made since stays, and one of the same field is replaced and kept as a
+  Lost Edit. A title another Profile has is refused, as a check
+  (`titleInUse`) and by the edit, under `PROFILE_TITLE_LOCK`.
+- **As a separate Profile**, or where the Library no longer has the Profile
+  it was started from, it becomes a Profile of its own: a row whose
+  `parentId` is the version it was started from, as Streamline sets a
+  Duplicate's, shown at the Locations chosen, at least one (400 for none),
+  which Staff choose among their own (403), and placed in a Profile of its
+  own that says which Profile it was started from (`placeProfiles`). It
+  moves no Recipes and hides nothing. Refused (409, with the checks) for
+  steps a Library Profile has, a title a Profile shown at one of those
+  Locations has, compared as Streamline compares titles, and at a Location
+  where a Machine can't run it.
+- **Refused** for any Draft (409) when it was saved since the person read
+  it, as they would publish what they have not seen (`saves`, the count of
+  saves read), and for what its checks stop (`checkProfile`).
+
+A Draft's read says what publishing it as a new version would do (`over`):
+the Profile's current version, the version it was started from, whether it
+fell behind (`behind`), the earlier version it would return to
+(`returnsTo`), and the title, author and notes it changes (`changesText`).
+A Draft can be started from any version: one started from an earlier
+version has that version's steps and the Profile's title, author and notes.
+
+### Returning, and attaching
+
+- **Returning to an earlier version** (`returnTo`,
+  `POST /api/profiles/:id/current` with `{ version }`) makes it current
+  again. Nothing is created and no number is given: the later versions stay
+  among the Profile's and can be returned to in turn. Only the steps come
+  back, as the version is written the Profile's title, author and notes.
+  `POST /api/profiles/:version/return`, which the release before used,
+  does the same, ignoring its `locations` and `recipes`.
+- **Attaching a Profile to another** (`attach`,
+  `POST /api/profiles/:id/attach` with `{ to }`) is for a record the server
+  took as a separate Profile that is the newest version of another. The
+  attached Profile's versions become the other's, numbered after those
+  there in the order they had; its current version is made the other's
+  current version, shown wherever either was shown; the Recipes of both are
+  then on it; a Profile started from it is started from the other instead;
+  and its `library_profiles` row is deleted. The Profile attached to keeps
+  its id, title, author and notes. Refused (400) for itself, and (409) for
+  one of Decaid's bundled Profiles on either side or either Archived.
+  Placing never undoes it: a row already in a Profile stays there, and only
+  the current version is in use.
 
 The dialog (`web/src/components/publish-profile.tsx`), opened from a
-Draft's page and from Return to it on a version, lists what changed
-(`differences`) from the Profile it replaces, or, for a separate Profile,
-from the one it started from, the Locations, those that showed the Profile it replaces
-chosen to begin with, and, under each Location chosen, the Recipes there
-naming that Profile, each chosen to begin with, with the Machines that have
-it loaded now; and says for each whether the Profile replaced is hidden
-there or stays shown, naming the Recipes that keep it. The page then opened
-says what was done.
+Draft's page and from Return to it on a version, is one confirmation that
+asks for nothing: it reads the Draft again as it opens, and lists what
+changed (`differences`) from the Profile's current version, the title,
+author and notes changed, the Locations showing the Profile, and the
+Recipes that follow, each with the Machines that have it loaded now. It
+says when the Draft fell behind, and names the Locations that stop Staff.
+For a separate Profile it lists what changed from the one it started from
+and offers the Locations to show it at. Attach to another Profile, on a
+Profile's page, chooses the Profile and lists the same for both. The page
+then opened, at the Profile's own address, says what was done, and its
+Versions card lists the history. So that a server of the release before
+does the nearest it can during a deploy (ADR-0025), the dialog sends every
+Location showing the Profile and every Recipe on it, which this release
+ignores.
 
 A tablet whose Decaid answers a Profile's create under another id is
 recorded as refusing it, with that id
