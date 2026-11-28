@@ -126,9 +126,10 @@ export function ListToolbar({
           </Link>
         )}
       </div>
+      {/* The tooltip before the control, so the control stays where it was clicked as the tooltip comes and goes. */}
       <div className="ml-auto flex items-center gap-2">
-        <ViewControl label={`Which ${label}`} view={view} names={names} counts={counts} />
         {view.second && <InfoTip label={`About ${names[1]} ${label}`}>{about}</InfoTip>}
+        <ViewControl label={`Which ${label}`} view={view} names={names} counts={counts} />
       </div>
     </div>
   );
@@ -173,6 +174,9 @@ export function useRestore(onDone: () => Promise<void> | void): Restoring {
     setCameAt(address);
     setOutcome(undefined);
   }
+  // The address now, for a restore answered after it changed, whose outcome is then about a view no longer shown.
+  const now = useRef(address);
+  now.current = address;
   return {
     // Keyed, so each is brought into view, or focused, as it appears.
     notice: outcome && ("why" in outcome ? <FormError key={outcome.at} error={outcome.why} /> : <Restored key={outcome.at} name={outcome.restored} />),
@@ -180,12 +184,13 @@ export function useRestore(onDone: () => Promise<void> | void): Restoring {
     async restore(path, name) {
       setOutcome(undefined);
       setBusy(path);
+      const asked = now.current;
       try {
         await api("PUT", `${path}/archived`, { archived: false });
         await onDone();
-        setOutcome({ at: Date.now(), restored: name });
+        if (now.current === asked) setOutcome({ at: Date.now(), restored: name });
       } catch (caught) {
-        setOutcome({ at: Date.now(), why: codeTaken(caught) ?? failure(caught, "It could not be restored") });
+        if (now.current === asked) setOutcome({ at: Date.now(), why: codeTaken(caught) ?? failure(caught, "It could not be restored") });
       } finally {
         setBusy(undefined);
       }
