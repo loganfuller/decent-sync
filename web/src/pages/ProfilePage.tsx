@@ -858,7 +858,8 @@ function VersionsCard({
                           Edit from it
                         </Button>
                       )}
-                      {mayChange && returnable.has(version.id) && !version.current && !profile.bundled && (profile.current === undefined || profile.current.id === profile.id) && (
+                      {/* An Archived Profile's current version doesn't change until it is restored. */}
+                      {mayChange && returnable.has(version.id) && !version.current && !profile.bundled && !profile.archived && (profile.current === undefined || profile.current.id === profile.id) && (
                         <PublishDialog
                           target={{ kind: "return", to: { id: version.id, name }, from: profile }}
                           label="Return to it"

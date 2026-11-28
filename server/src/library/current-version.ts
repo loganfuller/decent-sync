@@ -149,7 +149,8 @@ function listed(names: readonly string[]): string {
  *   one it replaces keeps as it had them, as an edit of them by `source`;
  * - it is shown at every Location showing the Profile, or either of the two
  *   where `both` is set, as for an attach, and the one it replaces hidden
- *   there;
+ *   there; one Archived until now is hidden at any other Location it was
+ *   still shown at;
  * - every Recipe naming any of the Profile's versions names it, Archived
  *   ones too, with no entry in the Recipe's history;
  * - the Profile's history gains the entry `change`.
@@ -179,7 +180,8 @@ export async function makeCurrent(
   for (const place of shownAt) await refuseUnrunnableAt(tx, to, place.id);
 
   // An earlier version Archived before it was one of a Profile's, which is not Archived, is current as the Profile is.
-  if (rows.find((row) => row.id === to)?.archived) {
+  const toArchived = rows.find((row) => row.id === to)?.archived === true;
+  if (toArchived) {
     await tx.$executeRaw`UPDATE profiles SET archived = false WHERE id = ${to}`;
     await recordVersion(tx, { kind: "profile", id: to }, null, { archived: false }, source, at);
   }
@@ -201,6 +203,10 @@ export async function makeCurrent(
       hiddenAt.push(place);
     }
   }
+  // An earlier version Archived while shown kept where it was shown, which restoring it above would show again: it is hidden where the Profile is not
+  // shown, which nothing checked. One not Archived and shown elsewhere, as the release before keeps one a Recipe there names, stays so.
+  const stale = toArchived ? (await showing(tx, [to], places)).filter((place) => !shownAt.some((each) => each.id === place.id)) : [];
+  for (const place of stale) await showAt(tx, "profile", to, place.id, source, false, at, seenAt);
 
   // Every Recipe on the Profile follows, in id order under its row lock, as an edit of one takes its row after its Location's.
   const recipes = await tx.$queryRaw<{ id: string; name: string | null; locationId: string | null; archived: boolean }[]>`
@@ -218,7 +224,7 @@ export async function makeCurrent(
   await recordVersion(tx, { kind: "profile", id: to }, null, { [CURRENT_FIELD]: kept }, source, at);
 
   const placeOf = new Map(places.map((place) => [place.id, place]));
-  const told = new Set([...shownAt.map((place) => place.id), ...recipes.flatMap((recipe) => (recipe.locationId === null ? [] : [recipe.locationId]))]);
+  const told = new Set([...shownAt.map((place) => place.id), ...stale.map((place) => place.id), ...recipes.flatMap((recipe) => (recipe.locationId === null ? [] : [recipe.locationId]))]);
   for (const locationId of [...told].sort()) await notify(tx, "library_changes", locationId);
   // Where it is shown nowhere and no Recipe names it, the Profile's readers still hear of the change.
   if (told.size === 0) await notify(tx, "library_changes", to);

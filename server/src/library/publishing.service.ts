@@ -327,7 +327,8 @@ export class PublishingService {
    *
    * Staff only where they work at every Location showing either (403). 404
    * for no such Profile; 400 for a Profile attached to itself; 409 for one
-   * of Decaid's bundled Profiles on either side, either Archived, or a
+   * of Decaid's bundled Profiles on either side, either Archived, either
+   * attached to another Profile while this waited for its locks, or a
    * Machine at a Location showing either that can't run the version.
    */
   async attach(named: string, toNamed: string, editor: Editor, scope: Scope): Promise<PublishedView> {
@@ -338,6 +339,9 @@ export class PublishingService {
       const { places, held: into } = await lockForCurrent(tx, target.versionId);
       const from = await lockProfileOf(tx, source.versionId);
       if (!from) throw new NotFoundException("No such Profile");
+      // Each read before the locks, so either may have been attached to another Profile meanwhile, which is then not the one named.
+      if ((source.profileId !== null && from.id !== source.profileId) || (target.profileId !== null && into.id !== target.profileId))
+        throw new ConflictException("One of the two Profiles was attached to another Profile while this waited: read them again");
       if (from.id === into.id) throw new BadRequestException("A Profile can't be attached to itself: name another Profile");
       const rows = await tx.$queryRaw<{ id: string; profileId: string; number: number | null; bundled: boolean; archived: boolean; title: string | null }[]>`
         SELECT id, library_profile_id::text AS "profileId", version_number AS number, bundled, archived, content -> 'profile' ->> 'title' AS title

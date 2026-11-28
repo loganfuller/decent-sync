@@ -316,7 +316,8 @@ export class ProfilesService {
       this.prisma.profile.findMany({ where: { id: { in: ids } }, include: withPlaces }),
       this.prisma.itemVersion.findMany({
         where: { kind: "profile", itemId: { in: ids }, locationId: null, fields: { path: [CURRENT_FIELD], not: Prisma.AnyNull } },
-        orderBy: [{ receivedAt: "desc" }, { seq: "desc" }],
+        // In the order they took effect: each is kept under PROFILE_JOINING_LOCK, while a transaction's time is when it began.
+        orderBy: { seq: "desc" },
         include: withSource,
       }),
       this.prisma.itemVersion.findMany({

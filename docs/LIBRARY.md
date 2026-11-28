@@ -3308,7 +3308,9 @@ or `attached`, `replaced` the version it took the place of, `madeFrom` the
 version a Draft was started from, and `attachedFrom` the id and title of a
 Profile attached. So it goes where the row goes, as when a Profile is
 attached, and is removed with it. `GET /api/profiles/:id/versions` answers
-it as `history`, the newest first, over every version of the Profile, and
+it as `history`, the newest first by the order they were kept (`seq`), as
+each is kept under `PROFILE_JOINING_LOCK` while its time is when its
+transaction began, over every version of the Profile, and
 the row's own history route leaves those entries out. None is kept of what
 changed before this, by the release before or as the server gathered a
 Profile's versions.
@@ -3407,7 +3409,9 @@ version has that version's steps and the Profile's title, author and notes.
   that joined (`joined`), so a Draft the release before began before the
   attach, on either side, works out what it changed against the text of the
   Profile it began over (`textWhenStarted`). Refused (400) for itself, and (409) for
-  one of Decaid's bundled Profiles on either side or either Archived.
+  one of Decaid's bundled Profiles on either side, either Archived, or either
+  attached to another Profile while it waited for its locks, as each is read
+  first by the id named.
   Placing never undoes it: a row already in a Profile stays there, and only
   the current version is in use.
 

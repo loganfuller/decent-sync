@@ -921,4 +921,33 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     expect(read.over).toMatchObject({ profileId: soakId, changesText: [] });
     expect(await textOf((await publish(read)).profile.id)).toEqual(kept);
   });
+
+  it("attaches a Profile once when two attach it to two Profiles at once, refusing the other, which is not the one it named", async () => {
+    const [stray, one, two] = [await savedOnCafeTablet("Publish attached twice", 9.0), await savedOnCafeTablet("Publish attach one", 9.1), await savedOnCafeTablet("Publish attach two", 9.2)];
+    const lasting = async (id: string) => (await profile(id)).profileId!;
+    const [strayId, oneId, twoId] = [await lasting(stray), await lasting(one), await lasting(two)];
+    const holder = await server.connectDatabase();
+    let answers: Response[];
+    try {
+      // Both read the Profiles, then wait for PROFILE_JOINING_LOCK, held here.
+      await holder.query("SELECT pg_advisory_lock(4000008)");
+      const both = [api.call("POST", path(strayId, "/attach"), { to: oneId }), otherApi.call("POST", path(strayId, "/attach"), { to: twoId })];
+      await waiting("%pg_advisory_xact_lock%", 2);
+      await holder.query("SELECT pg_advisory_unlock(4000008)");
+      answers = await Promise.all(both);
+    } finally {
+      await holder.end();
+    }
+    // The other is refused: 409 where it read the Profiles before the first committed, 404 where the background placing job's wait for the lock
+    // was counted above and it read them after, the Profile it named gone.
+    const [first, second] = answers.map((answer) => answer.status).sort();
+    expect(first).toBe(200);
+    expect([404, 409]).toContain(second);
+    // Neither Profile it was attached to is attached to the other.
+    const kept = answers[0]!.status === 200 ? oneId : twoId;
+    const other = kept === oneId ? twoId : oneId;
+    expect((await versionsOf(kept)).versions.map((version) => version.id)).toContain(stray);
+    expect((await versionsOf(other)).versions.map((version) => version.id)).not.toContain(stray);
+    expect((await api.call("GET", path(other))).status).toBe(200);
+  });
 });
