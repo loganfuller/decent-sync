@@ -1553,8 +1553,28 @@ export interface Draft extends DraftSummary {
    * of the release before, whose page checks it as a new version.
    */
   versionOf?: { id: string; text: ProfileText } | null;
-  /** For a new version, the versions of the Profile it started from the Library gained since it began, the latest first: publishing it forks the chain beside them. */
+  /**
+   * For a new version, while the Library has the Profile it was started from (ADR-0038): what publishing it does to
+   * that Profile. Null for any other Draft; absent from a server of the release before.
+   */
+  over?: DraftOver | null;
+  /** For a new version that fell behind, its Profile's current version; from a server of the release before, the versions the Library gained since it began. */
   newer: { id: string; title: string | null; savedAt: string }[];
+}
+
+/** What publishing a Draft as a new version does to the Profile it was started from (ADR-0038). */
+export interface DraftOver {
+  profileId: string | null;
+  /** The Profile's current version, which the Draft's takes the place of everywhere. */
+  current: { id: string; number: number | null; title: string | null };
+  /** The version the Draft was started from. */
+  startedFrom: { id: string; number: number | null };
+  /** Whether the version it was started from is no longer the current one: it publishes on top all the same. */
+  behind: boolean;
+  /** The earlier version of the Profile whose steps it has, which publishing it returns to; null where it has none's. */
+  returnsTo: { id: string; number: number | null } | null;
+  /** Which of the Profile's title, author and notes it changed since it began. */
+  changesText: ProfileTextField[];
 }
 
 /** A Machine a Draft can be followed on (#581): one taking part at a Location that tries Drafts. */
@@ -1611,25 +1631,29 @@ export interface DraftTrial {
   profile: ProfileDefinition;
 }
 
-/** What publishing a Draft, or returning to an earlier version, did (#580). */
+/** What publishing a Draft, returning to an earlier version, or attaching a Profile did (#580, #736). */
 export interface Published {
-  /** The Profile now shown at the Locations chosen. */
+  /** The version now current, by Decaid's id; for a separate Profile, its one version. */
   profile: { id: string; title: string | null };
-  /** The Profile it took the place of; null for a separate Profile. */
+  /** The Profile's own id. Absent from a server of the release before. */
+  profileId?: string | null;
+  /** The version's number among the Profile's. Absent from a server of the release before. */
+  version?: number | null;
+  /** How it became current; null for a separate Profile and an edit of the title, author and notes alone. Absent from a server of the release before. */
+  as?: "version" | "return" | "attached" | null;
+  /** The version it took the place of; null for a separate Profile. */
   replaced: { id: string; title: string | null } | null;
+  /** The Locations showing it: every one showing the Profile, or those chosen for a separate Profile. */
   shownAt: { id: string; name: string }[];
-  /** Where the Profile it replaced was hidden. */
+  /** Where the version it replaced was hidden. */
   hiddenAt: { id: string; name: string }[];
-  /** Locations chosen that still show the Profile it replaced, as Recipes there not moved name it. */
+  /** None, but from a server of the release before: the Locations chosen that still show what it replaced. */
   keptAt: { location: { id: string; name: string }; recipes: { id: string; name: string | null }[] }[];
+  /** The Recipes that followed to it. */
   moved: { id: string; name: string | null; location: { id: string; name: string } }[];
-  /** Newer versions of the Profile the Draft started from, beside which it now forks the chain. */
+  /** None, but from a server of the release before: the newer versions it forked beside. */
   forked: { id: string; title: string | null; savedAt: string }[];
-  /**
-   * For a Draft with the steps of the Profile it started from, which publishing made an edit of that Profile (#667):
-   * which of its title, author and notes changed, the Profile being the one edited and nothing shown, hidden or
-   * moved. Null where a Profile was published; absent from a server of the release before.
-   */
+  /** Which of the Profile's title, author and notes the Draft changed, edited as it was published (#667); null for a return, an attach and a separate Profile. */
   edited?: ProfileTextField[] | null;
 }
 
@@ -1672,9 +1696,27 @@ export interface MachineOnEarlierVersion {
   version: { id: string; number: number | null };
 }
 
+/** One entry of a Profile's history (ADR-0038): a change of its current version. */
+export interface CurrentVersionEntry {
+  id: string;
+  /** The version that became current. */
+  version: { id: string; number: number | null };
+  /** How: published as a new version, returned to, or attached from another Profile. */
+  as: "version" | "return" | "attached";
+  at: string;
+  by: EditSource;
+  replaced: { id: string; number: number | null } | null;
+  /** For a new version, the version its Draft was started from. */
+  madeFrom: { id: string; number: number | null } | null;
+  /** For an attach, the Profile it came from, which is gone. */
+  attachedFrom: { profileId: string; title: string | null } | null;
+}
+
 /** A Profile's versions, as its page reads them; a server of the release before answers the versions alone. */
 export interface ProfileVersions {
   versions: ProfileVersion[];
+  /** Each change of its current version, the newest first. */
+  history?: CurrentVersionEntry[];
   profile?: { profileId: string | null; currentVersionId: string };
   earlierOn?: MachineOnEarlierVersion[];
 }

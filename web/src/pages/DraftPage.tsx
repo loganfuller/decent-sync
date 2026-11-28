@@ -398,7 +398,7 @@ function DraftEditor({ id }: { id: string }) {
               onPublished={(published) => {
                 pending.current = null;
                 clearTimeout(timer.current);
-                void navigate(profilePath(published.profile.id), { state: { published } });
+                void navigate(profilePath(published.profileId ?? published.profile.id), { state: { published } });
               }}
             />
             <DiscardDraftButton
