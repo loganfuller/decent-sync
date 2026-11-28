@@ -101,8 +101,8 @@ export class ProfilesController {
   @Patch(":id")
   async edit(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
-    await this.edits.editProfile(currentVersionId, readContentEdit("profile", body), managementEditor(session.account.id));
-    return { profile: await this.profiles.get(currentVersionId) };
+    const edited = await this.edits.editProfile(currentVersionId, readContentEdit("profile", body), managementEditor(session.account.id));
+    return { profile: await this.profiles.get(edited) };
   }
 
   /**
@@ -165,8 +165,8 @@ export class ProfilesController {
   @Put(":id/archived")
   async archive(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
-    await this.edits.archiveProfile(currentVersionId, readArchived(body), managementEditor(session.account.id));
-    return { profile: await this.profiles.get(currentVersionId) };
+    const archived = await this.edits.archiveProfile(currentVersionId, readArchived(body), managementEditor(session.account.id));
+    return { profile: await this.profiles.get(archived) };
   }
 
   /**

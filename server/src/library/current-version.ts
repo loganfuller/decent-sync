@@ -50,6 +50,13 @@ export interface CurrentChange {
   madeFrom?: string;
   /** For an attach, the Profile that was attached, which is gone: its id, and its title then. */
   attachedFrom?: { profileId: string; title: string | null };
+  /**
+   * For an attach, Decaid's ids of the versions that joined the Profile, so
+   * their history before it is told from the Profile's own, as what a Draft
+   * begun before it changed is worked out (`textWhenStarted` in
+   * drafts.service.ts).
+   */
+  joined?: string[];
 }
 
 /** A Location, as a change of the current version names it. */

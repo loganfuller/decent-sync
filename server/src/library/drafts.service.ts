@@ -31,6 +31,7 @@ import { type SourceView, viewSource } from "./history.service.js";
 import { type ProfileSimulation, ProfileSimulationService, type SimulationAsk } from "./profile-simulation.service.js";
 import { followedDraftSaved, lockFollowingForDelete } from "./draft-following.js";
 import { sameTitle } from "./library-edits.service.js";
+import { CURRENT_FIELD } from "./current-version.js";
 import { accountModels } from "./profile-reach.js";
 import { ProfilesService } from "./profiles.service.js";
 
@@ -531,6 +532,7 @@ export async function draftOver(db: Prisma.TransactionClient, startedFromId: str
     now,
     baseline: await textWhenStarted(
       db,
+      startedFromId,
       versions.map((version) => version.id),
       since,
       now,
@@ -550,12 +552,32 @@ export function textChangesOf(profile: Profile, from: ProfileText): ProfileTextF
  * each field edited since takes the value the latest edit taken in by then
  * set, and any other keeps `now`, its value as it stands. So does one the
  * history sets no value of by then, as a Profile older than its history.
+ *
+ * The Profile is the one `startedFromId` belonged to at `since`: a version
+ * an attach brought since was another Profile's until then, so its history
+ * before the attach is left out, and where the attach brought
+ * `startedFromId` itself, that of the versions it joined is.
  */
-async function textWhenStarted(db: Prisma.TransactionClient, versionIds: readonly string[], since: Date, now: ProfileText): Promise<ProfileText> {
-  const versions = await db.$queryRaw<{ fields: Record<string, unknown>; later: boolean }[]>`
-    SELECT fields, received_at > ${since}::timestamptz AS later FROM item_versions
-    WHERE kind = 'profile' AND item_id = ANY(${[...versionIds]}::text[]) AND location_id IS NULL AND fields ?| ${[...PROFILE_TEXT_FIELDS]}::text[]
-    ORDER BY seq`;
+async function textWhenStarted(db: Prisma.TransactionClient, startedFromId: string, versionIds: readonly string[], since: Date, now: ProfileText): Promise<ProfileText> {
+  const attaches = await db.$queryRaw<{ seq: bigint; joined: unknown }[]>`
+    SELECT seq, fields -> ${CURRENT_FIELD} -> 'joined' AS joined FROM item_versions
+    WHERE kind = 'profile' AND item_id = ANY(${[...versionIds]}::text[]) AND location_id IS NULL AND received_at > ${since}::timestamptz
+      AND fields -> ${CURRENT_FIELD} ->> 'as' = 'attached'`;
+  // Each version's history up to the latest attach since that brought it, or brought the version the Draft began from to it, was another Profile's.
+  const otherUntil = new Map<string, bigint>();
+  for (const { seq, joined } of attaches) {
+    const ids = new Set(Array.isArray(joined) ? joined.filter((id): id is string => typeof id === "string") : []);
+    for (const id of versionIds) {
+      if (ids.has(id) === ids.has(startedFromId)) continue;
+      if ((otherUntil.get(id) ?? -1n) < seq) otherUntil.set(id, seq);
+    }
+  }
+  const versions = (
+    await db.$queryRaw<{ itemId: string; seq: bigint; fields: Record<string, unknown>; later: boolean }[]>`
+      SELECT item_id AS "itemId", seq, fields, received_at > ${since}::timestamptz AS later FROM item_versions
+      WHERE kind = 'profile' AND item_id = ANY(${[...versionIds]}::text[]) AND location_id IS NULL AND fields ?| ${[...PROFILE_TEXT_FIELDS]}::text[]
+      ORDER BY seq`
+  ).filter(({ itemId, seq }) => seq > (otherUntil.get(itemId) ?? -1n));
   const then: Record<string, unknown> = {};
   for (const { fields, later } of versions) if (!later) for (const field of PROFILE_TEXT_FIELDS) if (Object.hasOwn(fields, field)) then[field] = fields[field];
   const text = profileTextOf(then);

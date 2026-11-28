@@ -3400,21 +3400,26 @@ version has that version's steps and the Profile's title, author and notes.
   current version, shown wherever either was shown; the Recipes of both are
   then on it; a Profile started from it is started from the other instead;
   and its `library_profiles` row is deleted. The Profile attached to keeps
-  its id, title, author and notes. Refused (400) for itself, and (409) for
+  its id, title, author and notes. Its history entry names the versions
+  that joined (`joined`), so a Draft begun before the attach, on either
+  side, works out what it changed against the text of the Profile it began
+  over (`textWhenStarted`). Refused (400) for itself, and (409) for
   one of Decaid's bundled Profiles on either side or either Archived.
   Placing never undoes it: a row already in a Profile stays there, and only
   the current version is in use.
 
 The dialog (`web/src/components/publish-profile.tsx`), opened from a
 Draft's page and from Return to it on a version, is one confirmation that
-asks for nothing: it reads the Draft again as it opens, and lists what
+asks for nothing: it reads the Draft again as it opens, taking from that
+whether it edits the Profile's title, author and notes alone, and lists what
 changed (`differences`) from the Profile's current version, the title,
 author and notes changed, the Locations showing the Profile, and the
 Recipes that follow, each with the Machines that have it loaded now. It
 says when the Draft fell behind, and names the Locations that stop Staff.
 For a separate Profile it lists what changed from the one it started from
-and offers the Locations to show it at. Attach to another Profile, on a
-Profile's page, chooses the Profile and lists the same for both. The page
+and offers the Locations to show it at. Attach to another Profile, in a
+Profile page's More actions menu, chooses the Profile and lists the same
+for both. The page
 then opened, at the Profile's own address, says what was done, and its
 Versions card lists the history. So that a server of the release before
 does the nearest it can during a deploy (ADR-0025), the dialog sends every

@@ -357,7 +357,7 @@ export class PublishingService {
       // What was started from it is started from the Profile it now is; the Profile itself is started from what it was.
       await tx.$executeRaw`UPDATE library_profiles SET started_from_id = ${into.id}::uuid WHERE started_from_id = ${from.id}::uuid AND id <> ${into.id}::uuid`;
       const attachedFrom = { profileId: from.id, title: titleOf(from) };
-      const done = await makeCurrent(tx, into, from.currentVersionId, { as: "attached", attachedFrom }, places, accountSource(editor), await editTime(tx), true);
+      const done = await makeCurrent(tx, into, from.currentVersionId, { as: "attached", attachedFrom, joined: joining.map((row) => row.id) }, places, accountSource(editor), await editTime(tx), true);
       await tx.$executeRaw`DELETE FROM library_profiles WHERE id = ${from.id}::uuid`;
       return {
         profile: { id: from.currentVersionId, title: titleOf(into) },

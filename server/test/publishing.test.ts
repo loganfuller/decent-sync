@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { GLOBAL_ID_KEY, type Profile, profileId, readProfile } from "@decent-sync/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AdminApi, type CreatedMachine, type LocationView, acceptInvite, admin, signIn } from "./support/admin-api.js";
 import { ASSISTANT_ENV, Assistant, type TestApp, serveTestApp } from "./support/assistants.js";
 import { LoadedTablets, emptyLibrary } from "./support/loaded-tablets.js";
@@ -77,6 +77,7 @@ interface ProfileView {
   profileId: string | null;
   title: string | null;
   content: Fields;
+  archived: boolean;
   locations: { location: { id: string; name: string }; shown: boolean }[];
   refusedOn: { machine: { id: string; name: string }; error: string; refusedAt: string }[];
 }
@@ -802,5 +803,84 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     const annexTablet = tablets.syncing(annexMachine, server, { api: emptyLibrary("58003") });
     await api.waitForOnline(annexMachine);
     await expect.poll(() => held(annexTablet, published.profile.id)?.visibility, { timeout: 15_000 }).toBe("visible");
+  });
+
+  it("makes an edit and an Archive that waited for a publish on the version it made current, not on the one it replaced", async () => {
+    const draft = await changed(4.9);
+    const replaced = await currentOf(soakId);
+    const database = await server.connectDatabase();
+    let publishing: Promise<Published> | undefined;
+    let editing: Promise<{ profile: ProfileView }> | undefined;
+    let archiving: Promise<{ profile: ProfileView }> | undefined;
+    /** Resolves once `count` queries matching `query` wait for a lock. */
+    const waiting = (query: string, count: number) =>
+      vi.waitFor(
+        async () => {
+          const { rows } = await database.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1",
+            [query],
+          );
+          if (rows[0]!.n < count) throw new Error(`${rows[0]!.n} of ${count} queries like ${query} wait for a lock`);
+        },
+        { timeout: 15_000, interval: 20 },
+      );
+    try {
+      const holder = await server.connectDatabase();
+      try {
+        // A Recipe's row held, so the publish waits for it holding the rows of the version it replaces and the one it makes current.
+        await holder.query("BEGIN");
+        await holder.query("SELECT 1 FROM recipes WHERE id = $1 FOR UPDATE", [recipes.roast]);
+        publishing = publish(draft);
+        await waiting("%FROM recipes r JOIN profiles named%", 1);
+        // Both read the current version as the one being replaced, then wait for its row.
+        editing = api.send<{ profile: ProfileView }>("PATCH", path(soakId), { content: { notes: "Edited while publishing" } }, 200);
+        archiving = otherApi.send<{ profile: ProfileView }>("PUT", path(soakId, "/archived"), { archived: true }, 200);
+        await waiting("%FROM profiles WHERE id = ANY%FOR NO KEY UPDATE%", 2);
+        await holder.query("COMMIT");
+      } finally {
+        await holder.end();
+      }
+      const made = (await publishing).profile.id;
+      expect(made).not.toBe(replaced);
+      expect(await currentOf(soakId)).toBe(made);
+      // Each was made on the version made current, and answers it.
+      expect((await editing).profile.id).toBe(made);
+      expect((await archiving).profile).toMatchObject({ id: made, archived: true });
+      expect(((await profile(made)).content.profile as Fields).notes).toBe("Edited while publishing");
+      const before = await profile(replaced);
+      expect(before.archived).toBe(false);
+      expect((before.content.profile as Fields).notes).not.toBe("Edited while publishing");
+    } finally {
+      await Promise.allSettled([publishing, editing, archiving]);
+      await database.end();
+      await api.send("PUT", path(soakId, "/archived"), { archived: false }, 200);
+    }
+  });
+
+  it("publishes a Draft begun before an attach, on either side, editing only the text it changed of what it began over", async () => {
+    const textOf = async (id: string) => {
+      const { title, author, notes } = (await profile(id)).content.profile as Fields;
+      return { title, author, notes };
+    };
+    /** A Draft of the Profile `id` is a version of, with its last pressure step at `pressure` and the text it began with. */
+    const stepsOnly = async (id: string, pressure: number) => {
+      const draft = await start({ profileId: id, as: "version" });
+      return save(draft, { ...soak(draft.profile.title, pressure), author: draft.profile.author, notes: draft.profile.notes });
+    };
+    // One begun on the Profile attached to, and one on the Profile attached, which has a text of its own, both before the attach.
+    const ours = await stepsOnly(soakId, 4.7);
+    const stray = await savedOnCafeTablet("Publish attached before", 9.25);
+    const theirs = await stepsOnly(stray, 4.6);
+    await api.send("POST", path(stray, "/attach"), { to: soakId }, 200);
+    const kept = await textOf(await currentOf(soakId));
+    expect(kept.title).not.toBe("Publish attached before");
+    // An edit of the Profile's notes after the attach, which neither Draft changed, so neither undoes.
+    await api.send("PATCH", path(soakId), { content: { notes: "Edited after the attach" } }, 200);
+    for (const draft of [ours, theirs]) {
+      const read = (await api.get<{ draft: Draft }>(`/drafts/${draft.id}`)).draft;
+      expect(read.over?.changesText, draft.profile.title).toEqual([]);
+      const published = await publish(read);
+      expect(await textOf(published.profile.id)).toEqual({ ...kept, notes: "Edited after the attach" });
+    }
   });
 });
