@@ -333,13 +333,20 @@ interface Confirmation {
 }
 
 function ConfirmContent({ title, description, detail, confirmLabel, variant = "outline", onConfirm, onCloseAutoFocus }: Confirmation & { onCloseAutoFocus?(event: Event): void }) {
+  const descriptionId = useId();
+  const detailId = useId();
   return (
-    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+    // The detail describes the dialog too, so a screen reader reads it as the dialog opens.
+    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} aria-describedby={detail === undefined ? undefined : `${descriptionId} ${detailId}`}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogDescription id={descriptionId}>{description}</AlertDialogDescription>
       </AlertDialogHeader>
-      {detail}
+      {detail !== undefined && (
+        <div id={detailId} className="contents">
+          {detail}
+        </div>
+      )}
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction variant={variant === "destructive" ? "destructive" : "default"} onClick={onConfirm}>

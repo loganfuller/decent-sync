@@ -449,7 +449,7 @@ export class LibraryChangesTools {
   @BudgetedTool({
     name: "create_basket",
     title: "Create a Basket",
-    description: `Creates a Basket, a model of filter basket, shown at one Location, whose tablets are then written it; set_location_offering shows it at others. Refused if the Library has a Basket of its name, Archived or not, ignoring case: find_library_items finds it, to show or restore instead. Staff create one only at the Locations they work at. ${TIMES}`,
+    description: `Creates a Basket, a model of filter basket, shown at one Location, whose tablets are then written it; set_location_offering shows it at others. Refused if the Library has a Basket of its name, Archived or not, ignoring case: find_library_items finds it, with archived true where it is Archived, to show or restore instead. Staff create one only at the Locations they work at. ${TIMES}`,
     inputSchema: newBasketInput,
     outputSchema: z.object({ basket: itemOutput.shape.basket.unwrap() }),
     annotations: CHANGES,
@@ -475,7 +475,7 @@ export class LibraryChangesTools {
   @BudgetedTool({
     name: "create_tool",
     title: "Create a Tool",
-    description: `Creates a Tool, equipment other than a Grinder or Basket, such as a tamper, WDT tool or puck screen, shown at one Location, whose tablets are then written it; set_location_offering shows it at others. Refused if the Library has a Tool of its name, Archived or not, ignoring case: find_library_items finds it, to show or restore instead. Staff create one only at the Locations they work at. ${TIMES}`,
+    description: `Creates a Tool, equipment other than a Grinder or Basket, such as a tamper, WDT tool or puck screen, shown at one Location, whose tablets are then written it; set_location_offering shows it at others. Refused if the Library has a Tool of its name, Archived or not, ignoring case: find_library_items finds it, with archived true where it is Archived, to show or restore instead. Staff create one only at the Locations they work at. ${TIMES}`,
     inputSchema: newToolInput,
     outputSchema: z.object({ tool: itemOutput.shape.tool.unwrap() }),
     annotations: CHANGES,
