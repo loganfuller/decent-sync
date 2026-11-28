@@ -268,7 +268,13 @@ describe("Where an Archived item is still named", { timeout: 120_000 }, () => {
     // Archived again, by a Staff member: the latest change to whether it is Archived is what is read.
     await staff.send("PUT", `/grinders/${ids.grinder}/archived`, { archived: true });
     const staffId = (await staff.get<{ account: { id: string } }>("/session")).account.id;
-    expect((await read<Since>("grinder", ids.grinder!)).archivedBy?.account).toEqual({ id: staffId, name: "Staff" });
+    const byStaff = await read<Since>("grinder", ids.grinder!);
+    expect(byStaff.archivedBy?.account).toEqual({ id: staffId, name: "Staff" });
+    // Archived once more while it is Archived, which a Grinder's history keeps: still when and by whom it was first Archived.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await archive("grinder", ids.grinder!);
+    expect(await read<Since>("grinder", ids.grinder!)).toMatchObject({ archivedAt: byStaff.archivedAt, archivedBy: byStaff.archivedBy });
+    expect(await listed("grinder", ids.grinder!)).toMatchObject({ archivedAt: byStaff.archivedAt, archivedBy: byStaff.archivedBy });
 
     // An item Archived with no version saying so, as nothing the server writes leaves one: Archived, with neither.
     await prisma.itemVersion.deleteMany({ where: { kind: "tool", itemId: ids.tool! } });

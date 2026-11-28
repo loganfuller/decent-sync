@@ -7,10 +7,10 @@ import { isObject } from "./listed.js";
 
 /**
  * When a Library item was Archived and what Archived it (#740), as every
- * kind's summary gives them: read from the latest version of its history
- * that set `archived` (ADR-0020), so nothing more is stored. Both are null
- * while it is not Archived, and where its history holds no such version, as
- * for one Archived before versions were kept.
+ * kind's summary gives them: read from the first version of its history
+ * that Archived it since it was last restored (ADR-0020), so nothing more is
+ * stored. Both are null while it is not Archived, and where its history holds
+ * no such version, as for one Archived before versions were kept.
  */
 export interface ArchivedSince {
   /** When it was Archived, by the edit's time: a tablet's by its clock. Null while it is not Archived, and where that is not known. */
@@ -32,20 +32,25 @@ type Db = Pick<Prisma.TransactionClient, "$queryRaw" | "itemVersion">;
 
 /**
  * When and by what each of the kind's Archived items was Archived, by the
- * item's id as it was given: one query for the latest version of each that
- * set `archived`, and one for those versions' sources, however many items
- * there are, and none where no item is Archived. An item is left out where
- * that version did not Archive it.
+ * item's id as it was given: one query for the first version of each that
+ * Archived it since it was last restored, and one for those versions'
+ * sources, however many items there are, and none where no item is Archived.
+ * A later Archive of an item already Archived, as a Grinder's edit saves
+ * though it changes nothing, is not when it was Archived. An item is left out
+ * where its latest version that set `archived` did not Archive it.
  */
 export async function archivedSince(db: Db, kind: LibraryKind, items: readonly { id: string; archived: boolean }[], scope: Scope): Promise<Map<string, ArchivedSince>> {
   const ids = new Map(items.filter((item) => item.archived).map((item) => [itemKey({ kind, id: item.id }).itemId, item.id]));
   if (ids.size === 0) return new Map();
-  const latest = await db.$queryRaw<{ id: string }[]>`
-    SELECT DISTINCT ON (item_id) id::text AS id FROM item_versions
-    WHERE kind = ${kind} AND item_id = ANY(${[...ids.keys()]}::text[]) AND fields ? 'archived'
-    ORDER BY item_id, seq DESC`;
-  if (latest.length === 0) return new Map();
-  const versions = await db.itemVersion.findMany({ where: { id: { in: latest.map((version) => version.id) } }, include: withSource });
+  const first = await db.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT ON (v.item_id) v.id::text AS id FROM item_versions v
+    WHERE v.kind = ${kind} AND v.item_id = ANY(${[...ids.keys()]}::text[]) AND v.fields -> 'archived' = 'true'::jsonb
+      AND NOT EXISTS (
+        SELECT 1 FROM item_versions r
+        WHERE r.kind = v.kind AND r.item_id = v.item_id AND r.seq > v.seq AND r.fields ? 'archived' AND r.fields -> 'archived' <> 'true'::jsonb)
+    ORDER BY v.item_id, v.seq`;
+  if (first.length === 0) return new Map();
+  const versions = await db.itemVersion.findMany({ where: { id: { in: first.map((version) => version.id) } }, include: withSource });
   return new Map(
     versions.flatMap((version): [string, ArchivedSince][] => {
       const id = ids.get(version.itemId);

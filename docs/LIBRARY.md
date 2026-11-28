@@ -3638,10 +3638,12 @@ Every endpoint requires the account session; Staff read them as Admins do.
 Every item below, listed or read alone, also has `archivedAt` and
 `archivedBy` (#740, `archived-since.ts`): when it was Archived, by that
 edit's time, and what Archived it, as a version's `source`, its account
-named to Admins only. Both are read from the latest version of its history
-that set `archived` (ADR-0020), a Profile's from its current version's, so
-nothing more is stored; both are null while it is not Archived, and where
-that version did not Archive it or its history holds none. A Bean Batch
+named to Admins only. Both are read from the first version of its history
+that Archived it since it was last restored (ADR-0020), a Profile's from its
+current version's, so nothing more is stored and an Archive of an item
+already Archived, which a Grinder's history keeps, changes neither; both are
+null while it is not Archived, and where its latest version that set
+`archived` did not Archive it or its history holds none. A Bean Batch
 also has `finished` wherever it is listed, which the read of one gave: the
 Locations it has been finished at, each `{ location, remainingWeight,
 finishedAt }`.
