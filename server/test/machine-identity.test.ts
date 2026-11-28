@@ -839,7 +839,7 @@ describe("Machine identity", () => {
         current.send({ type: "heartbeat" });
         const notice = (message: unknown) => (message as { type: string }).type === "captureOnly";
         const others = () => current.messages.filter((message) => !notice(message));
-        await expect.poll(others, { timeout: 15_000 }).toHaveLength(2);
+        await expect.poll(others).toHaveLength(2);
         expect(others()).toEqual([expect.objectContaining({ type: "welcome" }), { type: "heartbeat" }]);
         expect([[], [{ type: "captureOnly", captureOnly: true }]]).toContainEqual(current.messages.filter(notice));
       }
