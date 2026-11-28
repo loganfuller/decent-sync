@@ -713,7 +713,7 @@ function StepsCard({ definition, run }: { definition: ProfileDefinition | null; 
  * that edited only its Profile's title, author or notes, which (#667);
  * otherwise the version now current, where it is shown and the Recipes
  * that followed. A server of the release before says where it hid the
- * Profile it replaced, what it kept shown and what it forked beside too.
+ * Profile it replaced too.
  */
 function PublishedNotice({ published }: { published: Published }) {
   const names = (places: { name: string }[]) => places.map((place) => place.name).join(", ");
@@ -741,15 +741,8 @@ function PublishedNotice({ published }: { published: Published }) {
   const lines = [
     published.shownAt.length === 0 ? "It is shown at no Location." : `Shown at ${names(published.shownAt)}. Tablets there get it as they get any Profile.`,
     !published.as && replaced && published.hiddenAt.length > 0 && `${replaced} is hidden at ${names(published.hiddenAt)}.`,
-    ...(replaced
-      ? published.keptAt.map(
-          (kept) =>
-            `${replaced} stays shown at ${kept.location.name}, as ${kept.recipes.map((recipe) => recipe.name ?? "a Recipe").join(", ")} still ${kept.recipes.length === 1 ? "names" : "name"} it.`,
-        )
-      : []),
     published.moved.length > 0 && `${published.as ? "Following it" : "Moved to it"}: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`,
     edited && `The Profile's ${textFieldsText(edited)} changed with it.`,
-    published.forked.length > 0 && `It forks the chain beside ${published.forked.map((version) => profileTitle(version)).join(", ")}, saved since its Draft began.`,
   ].filter(Boolean);
   return (
     <Alert role="status">

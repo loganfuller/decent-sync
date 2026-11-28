@@ -209,14 +209,14 @@ export function PublishDialog({
     if (!everywhere && !textEdit && chosenLocations.size === 0) return setError("Choose at least one Location to show it at");
     setError(undefined);
     setPublishing(true);
-    // A new version and a return reach every Location showing the Profile and every Recipe on it, whatever is named: a
-    // server of the release before, as during a deploy (ADR-0025), is told all of them, and this release's ignores them.
-    const where = everywhere ? { locations: showing.map((location) => location.id), recipes: (reach?.recipes ?? []).map(({ recipe }) => recipe.id) } : { locations: [...chosenLocations], recipes: [] };
+    // A new version and a return reach every Location showing the Profile and every Recipe on it, and name none (#748):
+    // only a separate Profile names the Locations chosen.
+    const where = everywhere || textEdit ? {} : { locations: [...chosenLocations] };
     try {
       const { published } =
         target.kind === "draft"
-          ? await api<{ published: Published }>("POST", `/drafts/${encodeURIComponent(target.draft.id)}/publish`, { ...(textEdit ? { locations: [], recipes: [] } : where), saves: target.saves() })
-          : await api<{ published: Published }>("POST", `/profiles/${encodeURIComponent(target.to.id)}/return`, { from: target.from.id, ...where });
+          ? await api<{ published: Published }>("POST", `/drafts/${encodeURIComponent(target.draft.id)}/publish`, { ...where, saves: target.saves() })
+          : await api<{ published: Published }>("POST", `/profiles/${encodeURIComponent(target.from.profileId ?? target.from.id)}/current`, { version: target.to.id });
       setOpen(false);
       reset();
       onPublished(published);

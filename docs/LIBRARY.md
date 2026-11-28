@@ -3443,8 +3443,8 @@ one.
 - **As a new version**, the Draft is published over the Profile the version
   it was started from belongs to (`publishVersion`, `draftOver`), whether
   or not that version is still the current one. It takes no Locations and
-  no Recipes: `locations` and `recipes` are accepted and ignored for this
-  release. By its steps, whose hash is its id:
+  no Recipes: the `locations` 1.15.1's pages still send are ignored until
+  #765, and `recipes` is not read. By its steps, whose hash is its id:
   - **those of no row**: it becomes the Profile's next version, a
     `profiles` row under Decaid's id, numbered under the Profile's row
     lock, its content a record as Decaid creates one with the Profile's
@@ -3498,8 +3498,8 @@ version has that version's steps and the Profile's title, author and notes.
   again. Nothing is created and no number is given: the later versions stay
   among the Profile's and can be returned to in turn. Only the steps come
   back, as the version is written the Profile's title, author and notes.
-  `POST /api/profiles/:version/return`, which the release before used,
-  does the same, ignoring its `locations` and `recipes`.
+  `POST /api/profiles/:version/return`, which 1.15.1's pages use, does the
+  same, ignoring its `locations`, until #765.
 - **Attaching a Profile to another** (`attach`,
   `POST /api/profiles/:id/attach` with `{ to }`) is for a record the server
   took as a separate Profile that is the newest version of another. The
@@ -3816,9 +3816,7 @@ finishedAt }`.
   source as an item's history gives one. `GET /api/drafts/:id` returns `{
   draft }`, the same with its `profile`, the `profileId` Decaid would give
   it, the `models` the account has Machines of, its `machineModel` and its
-  `checks`, and `newer`, for a new version, the versions of the Profile it
-  started from the Library gained since it began, each `{ id, title,
-  savedAt }`, the latest first. 403 for a Viewer, 404 for no such Draft.
+  `checks`. 403 for a Viewer, 404 for no such Draft.
 - `POST /api/drafts` starts one and returns `{ draft, held }` with 201, from
   `{ profileId, as }`, `as` `version` (Edit) or `separate` (Duplicate); `{
   shape }`, a starting shape's key; or `{ file }`, a profile file's content.
@@ -3849,12 +3847,12 @@ finishedAt }`.
   null; each place `{ id, name }`; `moved` the Recipes that followed, each
   `{ id, name, location }`; and `edited` which of the title, author and
   notes the Draft changed, null for a separate Profile. `keptAt` and
-  `forked` are always empty, kept for the release before's pages.
-  `locations`, at least one, are where a Profile of its own is shown: a
-  separate Profile, or a new version of a Profile the Library no longer
-  has. For a new version they, and any `recipes`, are read and then
-  ignored for this release (#748). 400 for `saves` that is not a whole
-  number from 1, `locations` or `recipes` that are not lists of ids, no
+  `forked` are always empty, kept for 1.15.1's pages until #765; the
+  assistant tools answer without them. `locations`, at least one, are where
+  a Profile of its own is shown: a separate Profile, or a new version of a
+  Profile the Library no longer has. For a new version they are read and
+  then ignored until #765. 400 for `saves` that is not a whole number from
+  1, `locations` that are not a list of ids, no
   Location for a Profile of its own, or a Location named twice; 403 for a
   Viewer, Staff choosing a Location they don't work at, or Staff publishing
   a new version of a Profile shown where they don't work, the last with
@@ -3906,9 +3904,9 @@ finishedAt }`.
   showing it where a Machine can't run the version.
 - `POST /api/profiles/:version/return`, with `{ from? }`, any id of the
   Profile, makes `:version`, Decaid's id of an earlier version, current as
-  `:id/current` does, with the same refusals, kept for the release before's
-  pages. `locations` and `recipes` are read as publishing reads them, 400
-  for the same faults, and then ignored for this release (#748).
+  `:id/current` does, with the same refusals, kept for 1.15.1's pages
+  until #765. `locations` is read as publishing reads it, 400 for the same
+  faults, and then ignored.
 - `POST /api/profiles/:id/attach`, with `{ to }`, any id of another Profile,
   attaches the Profile to it (Returning, and attaching, above) and returns
   `{ published }` as publishing does, `as` `attached`, `profileId` the

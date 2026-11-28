@@ -25,6 +25,30 @@ Each release's notes on GitHub start with its section here. Notes for the next
 release wait under Unreleased until it is tagged (see docs/DEVELOPMENT.md,
 Releasing).
 
+## Unreleased
+
+### Publishing a new version and returning to one name no Recipes
+
+Since 1.15.1 a new version of a Profile, and a return to an earlier one,
+reach every Location showing the Profile and every Recipe on it
+([ADR-0038](docs/adr/0038-a-profile-has-one-current-version-everywhere-and-a-history.md)).
+What 1.15.1 still accepted and ignored for them is gone where nothing still
+running needs it. There is nothing to do while deploying, but a script or
+assistant of yours that publishes or returns changes:
+
+- `POST /api/drafts/:id/publish` no longer reads `recipes`, and
+  `GET /api/drafts/:id` no longer answers `newer`.
+- The `publish_draft` assistant tool takes no `recipes`, and
+  `return_to_profile_version` takes no `locations`, `recipes` or `from`. An
+  assistant that still sends them has them dropped. Their answers, and
+  `attach_profile`'s, no longer have `keptAt` or `forked`.
+- To return a Profile to an earlier version, send
+  `POST /api/profiles/:id/current` with `{ version }`, as the management
+  interface now does. `POST /api/profiles/:version/return`, the `locations`
+  publishing a new version ignores, and `keptAt` and `forked` in the REST
+  answers stay for 1.15.1's pages, and are removed in the release after this
+  one: stop using them.
+
 ## 1.15.1
 
 ### Profiles are gathered under their versions as the server starts

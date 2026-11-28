@@ -65,7 +65,6 @@ interface Draft {
   profile: Profile;
   profileId: string;
   publishesAs: "version" | "separate";
-  newer: { id: string; title: string | null; savedAt: string }[];
   checks: { blocking: { code: string; message: string }[] };
   editsText: string[] | null;
   versionOf: { id: string; text: { title: string; author: string; notes: string } } | null;
@@ -281,9 +280,10 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
   it("publishes a new version as the Profile's current version everywhere: shown wherever the Profile is, the old one hidden there, every Recipe following with no entry in its history, and a Machine with one loaded taking the steps", async () => {
     const count = await profileCount();
     const draft = await changed(7.5);
-    expect(draft).toMatchObject({ newer: [], over: { profileId: soakId, current: { id: CAFE_SOAK, number: 1 }, startedFrom: { id: CAFE_SOAK, number: 1 }, behind: false, returnsTo: null, changesText: [] } });
-    // The Locations and Recipes the release before asked for are accepted and ignored: it reaches the roastery and the ristretto all the same.
-    const published = await publish(draft, { locations: [cafe.id], recipes: [recipes.espresso] });
+    expect(draft).toMatchObject({ over: { profileId: soakId, current: { id: CAFE_SOAK, number: 1 }, startedFrom: { id: CAFE_SOAK, number: 1 }, behind: false, returnsTo: null, changesText: [] } });
+    expect(draft).not.toHaveProperty("newer");
+    // 1.15.1's pages still name Locations, which are ignored, so it reaches the roastery all the same; and Recipes, which are no longer read at all, even where they are no list of ids (#748).
+    const published = await publish(draft, { locations: [cafe.id], recipes: "not read" });
     const place = (location: LocationView) => ({ id: location.id, name: location.name });
     expect(published).toEqual({
       profile: { id: second, title: "Publish soak" },
@@ -364,8 +364,8 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     const read = (await api.get<{ draft: Draft }>(`/drafts/${behind.id}`)).draft;
     expect(read).toMatchObject({
       over: { current: { id: fourth, number: 4 }, startedFrom: { id: third, number: 3 }, behind: true },
-      newer: [{ id: fourth, title: "Publish soak house", savedAt: expect.any(String) }],
     });
+    expect(read).not.toHaveProperty("newer");
     const published = await publish(await save(read, { ...read.profile, steps: soak("x", 6.9).steps }));
     expect(published).toMatchObject({ profileId: soakId, version: 5, as: "version", replaced: { id: fourth }, shownAt: both(), forked: [] });
     // One Profile still, one line of history, which says which version it was made from.
@@ -449,7 +449,7 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     }
     await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7.5);
 
-    // The route the release before used still returns, everywhere, whatever Locations and Recipes it names.
+    // The route 1.15.1's pages return through still returns, everywhere, whatever Locations it names, until #765.
     const again = (await api.send<{ published: Published }>("POST", path(third, "/return"), { from: second, locations: [cafe.id], recipes: [recipes.espresso] }, 200)).published;
     expect(again).toMatchObject({ profile: { id: third }, version: 3, as: "return", shownAt: both() });
     expect(await named()).toEqual({ espresso: third, ristretto: third, retired: third, roast: third });
@@ -612,18 +612,33 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
   it("publishes, returns and attaches through an assistant, which reads the history, within the account's Locations", async () => {
     const draft = await changed(6.2);
     expect((await assistant.call<{ draft: Draft }>("get_draft", { id: draft.id })).draft.over).toMatchObject({ profileId: soakId, behind: false, current: { number: 10 } });
-    // The Locations and Recipes its inputs still take are ignored.
-    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves, locations: [cafe.id], recipes: [recipes.espresso] });
+    // A new version takes no Locations or Recipes, and its answer has none of the fields the REST API keeps for 1.15.1's pages (#748).
+    const { tools } = await assistant.client.listTools();
+    const inputsOf = (name: string) => Object.keys(tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {}).sort();
+    const outputsOf = (name: string) => Object.keys((tools.find((tool) => tool.name === name)?.outputSchema?.properties as { published?: { properties?: object } } | undefined)?.published?.properties ?? {});
+    expect(inputsOf("publish_draft")).toEqual(["id", "locations", "saves"]);
+    expect(inputsOf("return_to_profile_version")).toEqual(["profileId"]);
+    expect((await assistant.call<{ draft: Draft }>("get_draft", { id: draft.id })).draft).not.toHaveProperty("newer");
+    for (const name of ["publish_draft", "return_to_profile_version", "attach_profile"]) {
+      expect(outputsOf(name), name).toContain("moved");
+      expect(outputsOf(name), name).not.toContain("keptAt");
+      expect(outputsOf(name), name).not.toContain("forked");
+    }
+    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves });
     expect(published).toMatchObject({ profileId: soakId, version: 11, as: "version", shownAt: both() });
+    expect(published).not.toHaveProperty("keptAt");
+    expect(published).not.toHaveProperty("forked");
     // Every Recipe on the Profile: the three it had, and the one the Profile attached above brought.
     expect(published.moved).toHaveLength(4);
     const tenth = published.replaced!.id;
-    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: tenth, from: soakId, locations: [cafe.id] });
+    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: tenth });
     expect(returned).toMatchObject({ profile: { id: tenth }, version: 10, as: "return", shownAt: both() });
+    expect(returned).not.toHaveProperty("keptAt");
 
     const stray = await savedOnCafeTablet("Publish assistant stray", 9.95);
     const { published: attached } = await assistant.call<{ published: Published }>("attach_profile", { profileId: stray, to: soakId });
     expect(attached).toMatchObject({ profile: { id: stray, title: "Publish soak house" }, profileId: soakId, version: 12, as: "attached" });
+    expect(attached).not.toHaveProperty("forked");
 
     const read = await assistant.call<Versions>("get_profile_versions", { profileId: soakId });
     expect(read.history.slice(0, 3)).toMatchObject([
@@ -687,10 +702,10 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
     expect(nothing.message).toBe('Nothing has changed since the Draft began: its steps, title, author and notes are those of "Publish text", so there is nothing to publish');
     expect(nothing.checks).toBeUndefined();
 
-    // Its notes reworded: an edit of them, which its checks no longer stop, whatever Locations or Recipes are named.
+    // Its notes reworded: an edit of them, which its checks no longer stop, whatever Locations are named.
     const reworded = await save(draft, { ...draft.profile, notes: "Reworded notes" });
     expect(reworded).toMatchObject({ profileId: id, editsText: ["notes"], over: { changesText: ["notes"] }, checks: { blocking: [] } });
-    const published = await publish(reworded, { locations: [cafe.id], recipes: [onIt] });
+    const published = await publish(reworded, { locations: [cafe.id] });
     expect(published).toEqual({ profile: { id, title: "Publish text" }, profileId: before.versions.profile.profileId, version: 1, as: null, replaced: null, shownAt: [], hiddenAt: [], keptAt: [], moved: [], forked: [], edited: ["notes"] });
 
     // The Draft is gone, and the Profile, under its id, read through the other instance, has the notes and nothing else changed: no version, and no entry in its history.

@@ -120,10 +120,11 @@ export class ProfilesController {
 
   /**
    * Returns the Profile to it, an earlier version named by Decaid's id, as
-   * `:id/current` does: `{ from? }`, any id of the Profile. `locations` and
-   * `recipes` are accepted and ignored for this release (ADR-0038): a
-   * return reaches every Location showing the Profile and every Recipe on
-   * it. Kept for the previous release's pages (ADR-0025).
+   * `:id/current` does: `{ from? }`, any id of the Profile. `locations` is
+   * read and ignored (ADR-0038): a return reaches every Location showing the
+   * Profile and every Recipe on it. Kept for 1.15.1's pages (ADR-0025),
+   * which return through it, until #765; this release's pages return
+   * through `:id/current`.
    */
   @AllowStaff()
   @Post(":id/return")

@@ -71,24 +71,23 @@ export interface PublishedView {
   shownAt: PlaceRef[];
   /** The Locations where the version it replaced was hidden. */
   hiddenAt: PlaceRef[];
-  /** Always none: no Location keeps the version replaced (ADR-0038). Kept for the previous release's pages (ADR-0025). */
+  /** Always none: no Location keeps the version replaced (ADR-0038). Kept for 1.15.1's pages (ADR-0025), which read it, until #765; the tools' answers leave it out. */
   keptAt: { location: PlaceRef; recipes: RecipeRef[] }[];
   /** The Recipes that followed to it, not Archived. */
   moved: RecipeRef[];
-  /** Always none: a Draft that fell behind publishes on top, and nothing forks (ADR-0038). Kept for the previous release's pages (ADR-0025). */
+  /** Always none: a Draft that fell behind publishes on top, and nothing forks (ADR-0038). Kept for 1.15.1's pages (ADR-0025), which read it, until #765; the tools' answers leave it out. */
   forked: NewerVersion[];
   /** Which of the Profile's title, author and notes the Draft changed, edited in the same transaction (#667), a Draft that publishes as a return included; null for a return by `returnTo`, an attach, and a separate Profile. */
   edited: ProfileTextField[] | null;
 }
 
 /**
- * The Locations and Recipes a request names (`readPublishAsk`): the Locations
- * a separate Profile is shown at. For a new version and a return both are
- * accepted and ignored for this release (ADR-0038, #736).
+ * The Locations a request names (`readPublishAsk`), which a separate Profile
+ * is shown at. A new version and a return ignore them (ADR-0038): 1.15.1's
+ * pages still send them for both, until #765 refuses them.
  */
 export interface PublishAsk {
   locations: string[];
-  recipes: string[];
 }
 
 /** Why a Draft that makes a Profile of its own names Locations to show it at. */
@@ -108,8 +107,7 @@ export class PublishingService {
    * Publishes the Draft as it was at `saves`, its count of saves as the
    * person last read it: 409 where it was saved since, as they would publish
    * what they have not seen. As a new version of the Profile it was started
-   * from (`publishVersion`), it takes no Locations or Recipes: any given are
-   * ignored. As a separate Profile, or where the Library no longer has the
+   * from (`publishVersion`), it takes no Locations: any given are ignored. As a separate Profile, or where the Library no longer has the
    * Profile it was started from, it becomes a Profile of its own under
    * Decaid's id, shown at the Locations, at least one (400), which Staff
    * choose among their own only (403). The Draft is discarded. Refused, 409,
@@ -435,22 +433,18 @@ function refusal(blocking: readonly ProfileCheck[]): ConflictException {
 }
 
 /**
- * The Locations and Recipes a request's body names: `{ locations?, recipes? }`,
- * each a list of ids, none where not given. A separate Profile is shown at
- * the Locations, at least one where `atLeastOne`; a new version and a return
- * ignore both (ADR-0038). 400 for anything else.
+ * The Locations a request's body names: `{ locations? }`, a list of ids,
+ * none where not given, which a separate Profile is shown at; a new version
+ * and a return ignore them (ADR-0038). Any other field, such as the
+ * `recipes` 1.15.1's pages still send, is not read. 400 for anything else.
  */
-export function readPublishAsk(body: unknown, atLeastOne = false): PublishAsk {
+export function readPublishAsk(body: unknown): PublishAsk {
   const fields = body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-  const ids = (value: unknown) => Array.isArray(value) && value.every((each) => typeof each === "string" && UUID.test(each));
-  const problems: string[] = [];
   const locations = fields.locations ?? [];
-  if (!ids(locations) || (atLeastOne && (locations as string[]).length === 0)) problems.push(atLeastOne ? NO_LOCATIONS : "locations must list the ids of the Locations to show it at");
-  if (fields.recipes !== undefined && !ids(fields.recipes)) problems.push("recipes must list the ids of Recipes");
-  if (problems.length > 0) throw new BadRequestException(problems);
-  const named = (locations as string[]).map((id) => id.toLowerCase());
+  if (!Array.isArray(locations) || !locations.every((each) => typeof each === "string" && UUID.test(each))) throw new BadRequestException(["locations must list the ids of the Locations to show it at"]);
+  const named = locations.map((id: string) => id.toLowerCase());
   if (new Set(named).size !== named.length) throw new BadRequestException("Name each Location once");
-  return { locations: named, recipes: ((fields.recipes as string[] | undefined) ?? []).map((id) => id.toLowerCase()) };
+  return { locations: named };
 }
 
 /**
@@ -466,8 +460,9 @@ export function readDraftPublish(body: unknown): PublishAsk & { saves: number } 
 
 /**
  * A return to an earlier version, from a request's body: `from`, any id of
- * the Profile returned, or none. `locations` and `recipes` are read as
- * before and ignored (`readPublishAsk`). 400 for anything else.
+ * the Profile returned, or none. `locations` is read as before and
+ * ignored (`readPublishAsk`). 400 for anything else. For 1.15.1's pages
+ * alone, until #765.
  */
 export function readReturnAsk(body: unknown): { from: string | null } {
   const from = (body as { from?: unknown } | null)?.from;
