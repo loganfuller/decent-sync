@@ -252,6 +252,52 @@ test("a Profile has one row and one address whatever versions it has, an old ver
   await expect(page.getByRole("region", { name: "Versions" })).toContainText("Its only version");
 });
 
+test("a Profile saved over on a tablet names the Machine in its Version history, and a save that crossed a newer version is marked never current", async ({ page }) => {
+  const lab = await createLocation(page, "Crossed lab");
+  const cafe = await createLocation(page, "Crossed cafe");
+  const labTablet = await tabletAt(page, server, "Crossed lab group", lab, "57871", { ...tabletApi, "/profiles": [] });
+  const cafeTablet = await tabletAt(page, server, "Crossed cafe group", cafe, "57872", { ...tabletApi, "/profiles": [] });
+  const first = await labTablet.addProfile(soak("Crossed Soak", { pressure: 4.1 }));
+  await waitForProfile(page, String(first.id));
+  expect((await page.request.put(`/api/profiles/${encodeURIComponent(String(first.id))}/locations/${cafe.id}`, { data: { shown: true } })).status()).toBe(200);
+  await expect.poll(() => cafeTablet.profiles().find((record) => record.id === first.id)?.visibility).toBe("visible");
+  const profileId = await profileIdOf(page, first.id);
+  const read = async () =>
+    (await (await page.request.get(`/api/profiles/${profileId}/versions`)).json()) as { profile: { currentVersionId: string }; versions: { id: string }[] };
+
+  // Streamline's Save on each tablet, with no network: the lab's first, then the cafe's, which is reported first.
+  labTablet.loseNetwork();
+  await labTablet.addProfile(soak("Crossed Soak", { pressure: 4.2 }), { parentId: first.id });
+  await page.waitForTimeout(50);
+  cafeTablet.loseNetwork();
+  const current = await cafeTablet.addProfile(soak("Crossed Soak", { pressure: 4.3 }), { parentId: first.id });
+  cafeTablet.restoreNetwork();
+  await expect.poll(async () => (await read()).profile.currentVersionId, { timeout: 20_000 }).toBe(String(current.id));
+  labTablet.restoreNetwork();
+  await expect.poll(async () => (await read()).versions.length, { timeout: 20_000 }).toBe(3);
+
+  await page.goto(profilePage(profileId));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Version 2");
+  const versions = page.getByRole("region", { name: "Versions" });
+  const listed = versions.getByRole("list", { name: "Versions" }).getByRole("listitem");
+  // The lab's save joined the history, and was never current; each says the Machine it was saved on.
+  await expect(listed).toHaveCount(3);
+  await expect(listed.nth(0)).toContainText("Version 3 · never current");
+  await expect(listed.nth(0)).toContainText("Crossed lab group");
+  await expect(listed.nth(0)).toContainText("Shown nowhere");
+  await expect(listed.nth(1)).toContainText("Version 2 · current");
+  await expect(listed.nth(1)).toContainText("Shown at Crossed cafe, Crossed lab");
+  await expect(listed.nth(2)).not.toContainText("never current");
+  // It can be returned to, as any earlier version can.
+  await expect(listed.nth(0).getByRole("button", { name: "Return to Version 3" })).toBeVisible();
+  // The history holds the one change of the current version, made on the cafe's Machine.
+  await versions.getByRole("button", { name: "Version history (1)" }).click();
+  const history = page.getByRole("region", { name: "Version history" }).getByRole("listitem");
+  await expect(history).toHaveCount(1);
+  await expect(history.first()).toContainText("Version 2 became current");
+  await expect(history.first()).toContainText("Crossed cafe group");
+});
+
 test("a Shot laid over a Profile's run sets the simulation's dose, stop-at weight, Machine and puck to match it, each changeable after", async ({ page }) => {
   const lab = await createLocation(page, "Puck lab");
   const bundled = (JSON.parse(fs.readFileSync(new URL("../server/test/fixtures/decaid/profile-ids-v0.9.2/profile-ids.json", import.meta.url), "utf8")) as { bundled: Fields[] }).bundled;

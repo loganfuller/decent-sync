@@ -103,8 +103,8 @@ describe("A Profile, its versions, the Recipes on it and the model it is simulat
     tablet = syncingTablet(machine, server, { api: emptyLibrary("57901") });
     await api.waitForOnline(machine);
     const save = async (key: keyof typeof ids, title: string, pressure: number, over?: string) => {
-      // Saved over another, as Streamline's Save: the old one is hidden. Hidden first here, and seen hidden by the server, so
-      // the new one is placed as its Profile's next version whichever of the plugin's reports carries it.
+      // Saved over another, as Streamline's Save: the old one is hidden. Hidden first here too, and seen hidden by the server,
+      // so the Profile is hidden at the lab when the save arrives, which shows it there again as it makes the version current.
       if (over !== undefined) {
         await tablet.setProfileVisibility(over, "hidden");
         for (let waited = 0; (await shownAt(over)).length > 0; waited += 100) {

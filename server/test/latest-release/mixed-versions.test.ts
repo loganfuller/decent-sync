@@ -18,7 +18,7 @@ import { quiesced } from "../support/quiet.js";
 import { derivedShot, preheatShotFixture } from "../support/shot-fixtures.js";
 import { DYE2_NAMESPACE, SimulatedDye2, dye2List, openDye2Dashboard, openDye2RecipeEditor, recordedDye2MainTablet, selectRecipeInDye2 } from "../support/simulated-dye2.js";
 import { startStreamline } from "../support/simulated-streamline.js";
-import { PluginStorage, RawConnection, type SimulatedTablet, derivedWorkflow, helloWith, readBuiltPlugin, settingsFor } from "../support/simulated-tablet.js";
+import { PluginStorage, RawConnection, type SimulatedTablet, derivedProfile, derivedWorkflow, helloWith, readBuiltPlugin, settingsFor } from "../support/simulated-tablet.js";
 import { derivedSteam, withSteams } from "../support/steam-fixtures.js";
 import { type TestServer, startTestServer } from "../support/test-server.js";
 
@@ -981,6 +981,52 @@ describe("the latest release beside the change", () => {
       const known = (await release.get<{ profiles: { id: string }[] }>("/profiles")).profiles.map((profile) => profile.id);
       expect(known).toEqual(expect.arrayContaining([first, second, third, apart]));
       expect((await release.get<{ profile: { id: string } }>(path(first))).profile.id).toBe(first);
+    });
+
+    // A tablet's report is read for what a barista did to a Profile's versions (ADR-0038, #737) from the records alone, so
+    // from the latest release's plugin as from the change's: no wire message changed. Through the change's server, and
+    // with a tablet beside it on the latest release's server, which goes on reading every row.
+    it("reads a Save and a Reset on a tablet on the latest release's plugin as a new version and a return, current everywhere", async () => {
+      const location = await apis.change.createLocation("Saved, on the latest plugin", "America/Chicago");
+      const elsewhere = await apis.change.createLocation("Saved, elsewhere", "America/Chicago");
+      const { tablet, machine } = await connected("Saved, on the latest plugin", "latest release", "change", { location });
+      const beside = await connected("Saved, beside it", "latest release", "latest release", { location: elsewhere });
+      const path = (id: string, rest = "") => `/profiles/${encodeURIComponent(id)}${rest}`;
+      type Versions = {
+        profile: { profileId: string | null; currentVersionId: string };
+        versions: { id: string; number: number | null; current: boolean }[];
+        history: { version: { id: string }; as: string; by: { machine: { id: string } | null } }[];
+      };
+      const versionsOf = (id: string) => apis.change.get<Versions>(path(id, "/versions"));
+      const shownAt = async (id: string) => (await apis.change.get<{ profile: { shownAt: { location: { id: string } }[] } }>(path(id))).profile.shownAt.map((here) => here.location.id).sort();
+      const everywhere = [location.id, elsewhere.id].sort();
+
+      const first = String((await tablet.addProfile(derivedProfile("Saved on the latest plugin", 6.1))).id);
+      await expect.poll(async () => (await apis.change.call("GET", path(first))).status).toBe(200);
+      await apis.change.send("PUT", path(first, `/locations/${elsewhere.id}`), { shown: true }, 200);
+      await expect.poll(() => beside.tablet.profiles().find((record) => record.id === first)?.visibility, { timeout: 15_000 }).toBe("visible");
+      const profileId = (await versionsOf(first)).profile.profileId!;
+
+      // Streamline's Save: the new record, then the one it was saved from hidden.
+      const second = String((await tablet.addProfile(derivedProfile("Saved on the latest plugin", 6.35), { parentId: first })).id);
+      await expect.poll(async () => (await versionsOf(first)).profile, { timeout: 15_000 }).toEqual({ profileId, currentVersionId: second });
+      await expect.poll(() => shownAt(second)).toEqual(everywhere);
+      expect(await shownAt(first)).toEqual([]);
+      expect((await versionsOf(first)).versions.map((version) => [version.id, version.number, version.current])).toEqual([[second, 2, true], [first, 1, false]]);
+      expect((await versionsOf(first)).history[0]).toMatchObject({ version: { id: second }, as: "version", by: { machine: { id: machine.machine.id } } });
+      // The tablet on the latest release's server is written it, as any change of what its Location shows.
+      await expect.poll(() => beside.tablet.profiles().find((record) => record.id === second)?.visibility, { timeout: 15_000 }).toBe("visible");
+      await expect.poll(() => beside.tablet.profiles().find((record) => record.id === first)?.visibility, { timeout: 15_000 }).toBe("hidden");
+
+      // Streamline's Reset: the current record deleted, then the earlier one made visible.
+      expect((await tablet.callApi("DELETE", path(second))).status).toBe(200);
+      await tablet.setProfileVisibility(first, "visible");
+      await expect.poll(async () => (await versionsOf(first)).profile.currentVersionId, { timeout: 15_000 }).toBe(first);
+      await expect.poll(() => shownAt(first)).toEqual(everywhere);
+      expect((await versionsOf(first)).history[0]).toMatchObject({ version: { id: first }, as: "return", by: { machine: { id: machine.machine.id } } });
+      await expect.poll(() => beside.tablet.profiles().find((record) => record.id === first)?.visibility, { timeout: 15_000 }).toBe("visible");
+      // The latest release's server reads each row as it did.
+      expect((await apis["latest release"].get<{ profile: { id: string } }>(path(second))).profile.id).toBe(second);
     });
 
     // A range typed into a grinder under 1.10.0, whose server kept the record as sent and took none of it in (#551):

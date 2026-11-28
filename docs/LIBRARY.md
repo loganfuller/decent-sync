@@ -937,10 +937,9 @@ Lost Edit names is kept, still refused, so history goes on naming it
   author or notes cleared is kept empty, as Decaid holds none (`decaidText` in
   `item-input.ts`), so a tablet's record never differs from it for that
   alone. A bundled Profile's are refused (409), as Decaid refuses to change
-  them. Its steps change only on tablets so far: a Profile with other steps
-  is another Profile, which joins the Library from the tablet that saved it.
-  A Draft changes them here, published as a new Profile (Drafts and
-  Publishing, below, #580).
+  them. Its steps change on a tablet, whose save over it is its new version
+  (Reading a tablet's report for a Profile's versions, below), or here, in a
+  Draft published as a new version (Drafts and Publishing, below, #580).
 - **Baskets and Tools** are shown or hidden at each Location as a Profile is
   (`showEquipment`), which is how a lab's Basket reaches a cafe: showing one
   there writes it to the cafe's tablets, and hiding it there removes it from
@@ -1516,10 +1515,13 @@ A Profile keeps Decaid's id, `profile:` and the start of a hash of what the
 machine executes (its steps, targets and tank temperature, not its title,
 author or notes), so a record's id is its Profile's on every tablet, and its
 records carry no global id (ADR-0006). An identical Profile created on two
-tablets is one Profile, and changing a Profile's steps makes a new one:
+tablets is one Profile, and changing a Profile's steps makes a new record:
 Decaid's `PUT /profiles/{id}` with new steps replaces the record under the
 new id, and Streamline saves the changed profile as a new record, with the old
-one as its parent, and hides the old one.
+one as its parent, and hides the old one. What each record is to the
+Profile above it, a new version, a separate Profile or a return, is read
+after it is taken in (Reading a tablet's report for a Profile's versions,
+below).
 
 The plugin reports its profiles, hidden and deleted ones included, as the
 `profiles` collection, and they are taken in as beans are, under the same
@@ -1589,9 +1591,104 @@ Decaid's delete marks a user's Profile with, and hides a bundled one.
   nothing.
 
 So hiding, deleting or replacing a Profile on a tablet hides it at that
-tablet's Location only, and a Profile whose steps changed is a new Profile,
-shown where it was changed only, while the old one is hidden there and still
-shown wherever else it was.
+tablet's Location only. What a record whose steps changed is, and what
+showing or hiding a version does to the Profile above it, the next section
+reads.
+
+## Reading a tablet's report for a Profile's versions
+
+A tablet reports the records it holds and whether each is visible, and
+nothing of why. The report is read for what a barista did to a Profile's
+versions as ADR-0038 has it (#737), by `readings` in `profile-intake.ts`,
+the last part of the pure `planProfileIntake`, from the records' own times
+and visibility and how each record's version stands in its Profile
+(`Standings`, which `readStandings` in `profiles.ts` reads). `takeSave` and
+`takeReturn` there carry out what it reads, each ending in `makeCurrent`
+(Making a version current, below) with the tablet as the edit's source, so
+the Profile's history credits the Machine. No wire message says any of
+this: the plugin's report is as it was, so a tablet on the latest release's
+plugin is read the same.
+
+| What the report holds | What it is read as |
+|---|---|
+| A visible record new to the Library, saved from a version of a Profile (`parentId`), with that version hidden on the tablet within `PROFILE_SAVE_WINDOW_MS` of the new record's creation | A Save: a new version of the Profile, current everywhere |
+| The same hide, in a later report than the new record | The same Save: the separate Profile the record was first taken as is folded into the one it was saved from |
+| A record new to the Library saved from a Library version, otherwise | A separate Profile, shown at the tablet's Location: a Save As New, a Duplicate once edited, a save over a bundled Profile |
+| An earlier version visible on the tablet while it holds the current one hidden, deleted or no more, where the report changed either | A return to that version, everywhere |
+| An earlier version made visible otherwise | Nothing: it is hidden again on that tablet |
+| The current version hidden or deleted, and nothing else | The Profile hidden at the tablet's Location, as above |
+
+- **The window** is 5 s. Streamline creates the new record and then hides
+  the one it was saved from, in two calls with nothing joining them, which
+  Decaid v0.9.3 timed 19 to 33 ms apart on the recording host
+  (`server/test/fixtures/decaid/streamline-profiles-v0.2.31/` and
+  `-v0.2.34/`, whose READMEs say what Streamline sends for each of its
+  actions). It is judged by the two records' own times as Decaid wrote them,
+  `createdAt` of the new and `updatedAt` of the hidden, both in the tablet's
+  local time, so by neither the server's clock nor which report carried
+  them, and in either order. A record hidden outside it is only hidden.
+- **A Save** adds the record's row to the Profile it was saved over, with
+  the next number, and makes it current at the time the record was created
+  (`createdAt`, placed in UTC by its distance from the record's `updatedAt`,
+  which the plugin places). It is shown wherever the version it replaces
+  was, and at the tablet's Location, where the tablet shows it, whatever had
+  hidden the Profile there. The version takes the Profile's title, author
+  and notes, as any version made current does, but for those the save
+  itself changed, by the tablet's own record of the version it was saved
+  over: those are the Profile's from then on, as the new version holds them
+  (`keeping` to `makeCurrent`). The hide of the version it replaces is no edit
+  of whether the Profile is shown.
+- **A Save can't be refused.** A version a Machine at a Location showing
+  the Profile can't run becomes current all the same (`makeCurrent` with
+  `refusing` false), and that Machine is written nothing of it, the refusal
+  on its page, as for any Profile it can't run (#588).
+- **A Save in two reports.** The plugin reads the list on a timer, so a
+  report can hold the new record beside the old one, still visible: the
+  record is then a separate Profile, as a Save As New is. When the hide
+  arrives, that Profile is folded into the one it was saved from as
+  attaching it by hand does (Returning, and attaching, below): its version
+  joins that Profile's with the next number and becomes current, a Profile
+  started from it is started from that one, the Recipes of both follow, and
+  its row is gone. Only a Profile that is this save's own is folded: of one
+  version, which joined the Library from this tablet, started from the
+  Profile it was saved over, and saved over that Profile's current version.
+  Anything else stays a separate Profile, and the hide hides the Profile it
+  was saved over at the tablet's Location.
+- **A save that crossed a newer version.** A Save over a version that is no
+  longer current, as from a tablet that was offline while a newer one was
+  published, becomes current where it was made after the current version
+  became current, by the entry that made that one so, as a Draft that fell
+  behind publishes on top. Made before, it joins the Profile's versions
+  with the next number and is never current: a Lost Edit of the Profile's
+  `current` field on that version (ADR-0033), lost to that entry, which
+  `GET /api/profiles/:id/versions` reads as `neverCurrent`. It is shown
+  nowhere, so the tablet is written it hidden and the current version in
+  its place. It can be returned to, and is then no longer marked.
+- **A separate Profile** is placed so whatever the version it was saved
+  from is (`separate` to `placeProfiles`), where the rules below would make
+  it a version of a Profile shown nowhere.
+- **A return** makes the earlier version current at the time of the record
+  that showed it, and shows the Profile at the tablet's Location. Streamline's
+  Reset deletes the current record and then shows the earlier one, so a
+  report between the two holds the current version deleted alone: the
+  Profile is hidden at the tablet's Location, and the next report returns it
+  and shows it there again. Of several earlier versions visible, the latest
+  changed is returned to. A record the tablet's map did not hold counts
+  only if it changed after the tablet joined its Location, so nothing a
+  tablet brings to a Location returns a Profile.
+- **No earlier version is shown.** A show of one that is no return decides
+  nothing at the Location, so the next writes hide it on the tablet again.
+- **Nothing is read** while the tablet joins its Location, of a bundled or
+  Archived Profile, or of a row not yet placed in a Profile: each is taken
+  in as above, and a record saved from one is a separate Profile.
+
+A report that may hold a Save or a return (`mayRead`: a user's profile new
+to the tablet's map that was saved from another, a record whose visibility
+changed, or one gone from the list) takes the locks a change of a current
+version holds in place of its own Location's alone: the tablet's, then
+`PROFILE_JOINING_LOCK`, then every Location's in id order, under which it
+places any row not yet in a Profile and reads the standings. Any other
+report takes its own Location's lock, as before.
 
 ## Taking in a tablet's baskets and tools
 
@@ -3046,13 +3143,13 @@ version's `profile_locations` row, its title, author and notes are held on
 its current version's row, and a Recipe names it by its current version's
 Decaid id, all as before.
 
-So far this is how a Profile is read. Nothing yet changes how a version
-becomes current: publishing a Draft, returning to a version and a tablet's
-report act on one `profiles` row at a time, as below, and what each leaves
-is placed in a Profile by rules (`server/src/library/profile-placement.ts`,
-a pure plan; `profile-placing.ts` reads the rows and carries it out). The
-same rules convert the rows an upgrade finds and place a row the latest
-release adds:
+A version becomes current by one operation (Making a version current,
+below), which publishing a Draft, returning to a version, attaching a
+Profile and a tablet's Save or Reset end in. Every other row is placed in a
+Profile by rules (`server/src/library/profile-placement.ts`, a pure plan;
+`profile-placing.ts` reads the rows and carries it out): the rows an
+upgrade finds, a row the latest release adds, and a record a tablet reports
+that is no Save:
 
 - A row saved from another, by `parentId`, is a version of that one's
   Profile where the one it was saved from is in use nowhere, so was
@@ -3091,13 +3188,8 @@ which makes that version current. A Profile whose rows another change is
 editing at that moment is left for the next look. Until a row is placed it
 reads as a Profile of one version, with no id of the Profile's own.
 
-A tablet's save over a Profile is its next version only where the report
-that adds the new record also hides the old one, or the old one was hidden
-already. Streamline creates the new record a moment before it hides the
-old, so the two can arrive in two reports, and the new one is then a
-Profile of its own, started from the old. Reading a tablet's report as
-ADR-0038 has it, and folding such a Profile into the one it was saved from,
-is for the change that makes a tablet's save current everywhere.
+A tablet's save over a Profile is read from its report, not placed by
+these rules (Reading a tablet's report for a Profile's versions, above).
 
 Hard-deleting removes the version named, a Profile's own id naming its
 current one. A Profile left with other versions takes the latest of them as
@@ -3277,12 +3369,15 @@ makes depends on what the Draft publishes as.
 
 One operation (`makeCurrent`, `server/src/library/current-version.ts`,
 ADR-0038) makes a version a Profile's current version, everywhere at once.
-Publishing a new version, returning to an earlier one and attaching a
-Profile by hand all end in it. In the caller's transaction it:
+Publishing a new version, returning to an earlier one, attaching a
+Profile by hand and a Save or a Reset a tablet reports all end in it. In
+the caller's transaction it:
 
 - refuses (409) while the Profile is Archived, and, naming the Location and
   the Machine, while a Machine at a Location showing the Profile can't run
-  the version (`refuseUnrunnableAt`, #588);
+  the version (`refuseUnrunnableAt`, #588), but for a tablet's, which can't
+  be refused (`refusing` false): the version becomes current and that
+  Machine is written nothing of it;
 - writes the version the Profile's title, author and notes, which are the
   Profile's and held on its current version's row, as an edit of them by the
   account (`editContent`), so each tablet that holds the version is written
@@ -3623,14 +3718,16 @@ Every endpoint requires the account session; Staff read them as Admins do.
   refused its write, each `{ machine: { id, name }, error, refusedAt }`, the
   latest first; or 404. A Location not listed does not show
   it. The id goes in the path as it is or percent-encoded.
-- `GET /api/profiles/:id/versions` returns `{ profile, versions, earlierOn
-  }`. `profile` is `{ profileId, currentVersionId }`. `versions` are the
+- `GET /api/profiles/:id/versions` returns `{ profile, versions, history,
+  earlierOn }`. `profile` is `{ profileId, currentVersionId }`. `versions` are the
   Profile's Profile Versions, every row placed in it, at most 200, the
   latest to join first; a row not yet placed, and each of Decaid's bundled
-  Profiles, is itself alone. Each is `{ id, number, current, title, bundled,
-  archived, parentId, savedAt, savedBy, shownAt, shots }`: `number` its
-  number among the Profile's versions, or null until placed; `current`
-  whether it is the Profile's current version; `parentId` the version it
+  Profiles, is itself alone. Each is `{ id, number, current, neverCurrent, title,
+  bundled, archived, parentId, savedAt, savedBy, shownAt, shots }`: `number`
+  its number among the Profile's versions, or null until placed; `current`
+  whether it is the Profile's current version; `neverCurrent` whether a
+  tablet saved it over a version another had already replaced, so it joined
+  the history without being current, until it is returned to; `parentId` the version it
   was saved from where that is listed, else null;
   `savedAt` its history's first entry's time, the record its first tablet
   sent, else when it joined the Library; `savedBy` that entry's source, as

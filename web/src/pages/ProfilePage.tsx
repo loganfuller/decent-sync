@@ -830,6 +830,7 @@ function VersionsCard({
                       )}
                       {version.current && <span className="font-normal text-muted-foreground"> · current</span>}
                       {here && !version.current && <span className="font-normal text-muted-foreground"> · this one</span>}
+                      {version.neverCurrent && <span className="font-normal text-muted-foreground"> · never current</span>}
                       {version.archived && <span className="font-normal text-muted-foreground"> · Archived</span>}
                     </span>
                     <span className="text-sm text-muted-foreground">

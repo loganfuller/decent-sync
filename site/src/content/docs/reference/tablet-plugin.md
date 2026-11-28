@@ -328,6 +328,12 @@ A bean entered on a tablet may turn out to be a Bean already in the Library,
 with the same roaster and name. A profile with the same steps as a Library
 Profile is that Profile.
 
+The plugin reports the tablet's profiles and whether each is visible, and
+the server reads from that what was done in Streamline: a Save over a
+Profile is its new version at every Location, a Save As New is a Profile of
+its own, and a Reset is a return to an earlier version
+([Profiles and Drafts](../../guide/profiles-and-drafts/#change-a-profile-on-a-tablet)).
+
 ### What a barista's actions mean
 
 | On the tablet | In the Library |

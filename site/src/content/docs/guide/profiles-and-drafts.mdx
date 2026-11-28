@@ -72,7 +72,8 @@ A Profile Version is one set of steps a Profile has had. A change to a Profile's
 - **Compare** opens two versions side by side: **What differs** lists the rows where their steps differ, and **How each runs, simulated** draws both on the same puck in one graph.
 - **Return to it** makes an earlier version the current one again, everywhere ([Return to an earlier version](#return-to-an-earlier-version)).
 - **Edit from it** starts a Draft from that version's steps, which publishes as the Profile's next version.
-- **Version history**, closed until you open it, lists each change of the current version, the newest first: which version became current, when, and who made it so. A return is an entry of its own, and an attached version says which Profile it came from.
+- **Version history**, closed until you open it, lists each change of the current version, the newest first: which version became current, when, and who made it so, or the Machine it was saved on. A return is an entry of its own, and an attached version says which Profile it came from.
+- A version marked **never current** was saved on a tablet over a version that another had already replaced ([Change a Profile on a tablet](#change-a-profile-on-a-tablet)). It can be returned to as any other.
 - **Machines on an earlier version** names each Machine whose Workflow still holds an earlier version's steps with no Recipe loaded. Nothing changes its Workflow for you: the next pick of the Profile on its tablet takes the current version. A Machine with a Loaded Recipe follows that Recipe, so is never listed.
 
 Opening an earlier version, from the card or from a link saved before the Profile changed, shows the Profile at that version: its steps, its simulation and its Shots, with a link to the Profile's page, **Edit from this version** to start a Draft from those steps, and **Duplicate** to start a new Profile from them. Where the Profile is shown, its Recipes, and its title, author and notes are on that page.
@@ -80,8 +81,24 @@ Opening an earlier version, from the card or from a link saved before the Profil
 Some Profiles are not versions of another:
 
 - A **Duplicate** is a Profile of its own, with versions of its own. Its row in the list and its page say the Profile it was **started from**.
-- New steps saved beside a Profile on a tablet, as Streamline's Save As New does, are a Profile of their own too, started from that one. Where such a Profile is really the newest version of another, [attach it](#attach-a-profile-to-another).
+- New steps saved beside a Profile on a tablet, as Streamline's **Save As New** does, are a Profile of their own too, started from that one ([Change a Profile on a tablet](#change-a-profile-on-a-tablet)). Where such a Profile is really the newest version of another, [attach it](#attach-a-profile-to-another).
 - Each of Decaid's bundled Profiles has one version, and says **Bundled with Decaid**. Steps saved from one are a Profile of their own.
+
+## Change a Profile on a tablet
+
+A Profile changed in Streamline's profile editor changes in the Library as the same change made here would. A tablet says only which profiles it holds and which are visible, so Decent Sync reads what was done from that.
+
+| On the tablet | In the Library |
+|---|---|
+| **Save** over a Profile, with its steps changed | The Profile's next version, current at every Location showing the Profile, with every Recipe on it following. **Version history** names the Machine it was saved on. A title, author or notes changed in the same save are the Profile's from then on |
+| **Save As New**, a **Duplicate** once its steps are changed, or a save over one of Decaid's bundled Profiles | A Profile of its own, shown at that tablet's Location, started from the one it was saved from, which is left as it is |
+| **Reset** to an earlier version | A return to that version, everywhere |
+| Hiding or deleting a Profile | The Profile hidden at that tablet's Location only |
+
+- A save on a tablet is never refused. Where a Machine at another Location can't run the new version, the version is current all the same and that Machine is written nothing of it: its page lists it under **Changes its tablet refused**, in the **Sharing** card.
+- A tablet that was offline while a newer version was published may save over the version it still had. Where that save was made before the newer version became current, it joins the Profile's versions marked **never current**, and the tablet is given the current version. Made after, it becomes the current version, as a Draft that fell behind does.
+- An earlier version shown again on a tablet while the current one is still visible there is hidden again on that tablet: no earlier version is shown beside the current one.
+- Where Decent Sync can't tell that new steps were saved over a Profile, they are a Profile of their own, which you can [attach](#attach-a-profile-to-another).
 
 ## Start a Draft
 
