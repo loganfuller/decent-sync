@@ -69,6 +69,27 @@ export function withView(params: URLSearchParams, second: string | null): URLSea
   return next;
 }
 
+/**
+ * How many of a view's items a filter found, such as "2 of 12 Beans", or "No Bean matches" when it found none, so a
+ * list says that once, in its toolbar, rather than as a count of none beside a line saying so (#751).
+ */
+export function countText(shown: number, of: number, one: string, many: string): string {
+  return shown === 0 ? `No ${one} matches` : `${shown} of ${of} ${of === 1 ? one : many}`;
+}
+
+/** What `countText` says once something is typed, and nothing while the search is blank. */
+export function foundText(search: string, shown: number, of: number, one: string, many: string): string | undefined {
+  return search.trim() === "" ? undefined : countText(shown, of, one, many);
+}
+
+/**
+ * A view control's choice as a screen reader names it, such as "Archived, 2 items": the view's name, then its count,
+ * apart, where the text drawn runs them together as "Archived 2" (#751).
+ */
+export function viewChoiceName(name: string, count: number, one = "item", many = "items"): string {
+  return `${name}, ${count} ${count === 1 ? one : many}`;
+}
+
 /** The line saying a search matches items of the other view too, such as "3 Archived Beans match too". */
 export function matchToo(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one} matches too` : `${count} ${many} match too`;

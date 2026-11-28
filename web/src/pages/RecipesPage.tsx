@@ -4,11 +4,11 @@ import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { useMayChangeAt } from "@/components/library-forms";
-import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { NewRecipeDialog, RecipesTable, recipeName } from "@/components/recipes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api, type Location, type Recipe } from "@/lib/api";
-import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
+import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
@@ -75,7 +75,6 @@ export function RecipesPage() {
       {restoring.notice}
       {data?.length === 0 && <p className="text-muted-foreground">No Locations yet. A Recipe belongs to a Location.</p>}
       {views && view.second && views.of === 0 && data.length > 0 && <p className="text-muted-foreground">No Recipe is Archived.</p>}
-      {views && searched && views.of > 0 && views.shown.length === 0 && <p className="text-muted-foreground">No Recipe matches.</p>}
       {listed.map(({ location, recipes, shown }) => (
         <section key={location.id} aria-label={`Recipes at ${location.name}`} className="grid grid-cols-1 gap-2">
           <h2 className="text-base font-semibold">

@@ -5,14 +5,14 @@ import { BatchCell } from "@/components/batch-name";
 import { LibraryNav, totalText } from "@/components/bean-batches";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewBatchDialog } from "@/components/library-forms";
-import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BeanBatchSummary, type BeanSummary } from "@/lib/api";
 import { batchWords } from "@/lib/batch-name";
 import { batchMatches } from "@/lib/batch-picker";
-import { ARCHIVED_VIEW, batchDone, listViews, matchToo } from "@/lib/list-views";
+import { ARCHIVED_VIEW, batchDone, foundText, listViews, matchToo } from "@/lib/list-views";
 import { atLines } from "@/lib/remaining-weight";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
@@ -85,7 +85,6 @@ export function BeanBatchesPage() {
       {batches?.length === 0 && <p className="text-muted-foreground">No Bean Batches yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
       {restoring.notice}
       {views && batches.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No batch is finished or Archived." : <>Every batch is <OtherView view={view}>finished or Archived</OtherView>.</>}</p>}
-      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No batch matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label="Finished and Archived Bean Batches">

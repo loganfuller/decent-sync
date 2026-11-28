@@ -4,14 +4,14 @@ import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { DraftsCard } from "@/components/drafts";
 import { PageTitleWithInfo } from "@/components/info-tip";
-import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { ProfileBadges, profilePagePath, profilePath, profileTitle } from "@/components/profiles";
 import { shownAtText } from "@/components/shown-locations";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type ProfileSummary } from "@/lib/api";
-import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
+import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
@@ -75,7 +75,6 @@ export function ProfilesPage() {
       {profiles?.length === 0 && <p className="text-muted-foreground">No Profiles yet. They join the Library as tablets at a Location report them.</p>}
       {restoring.notice}
       {views && profiles.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Profile is Archived." : <>Every Profile is <OtherView view={view}>Archived</OtherView>.</>}</p>}
-      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Profile matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label="Archived Profiles">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchDone, listViews, matchToo, withView, wordsMatch } from "../src/lib/list-views";
+import { batchDone, countText, foundText, listViews, matchToo, viewChoiceName, withView, wordsMatch } from "../src/lib/list-views";
 
 const beans = [
   { name: "House Blend", archived: false },
@@ -93,5 +93,38 @@ describe("batchDone", () => {
 
   it("is Archived first, as that is what Restore undoes", () => {
     expect(batchDone({ archived: true, bean: { id: "b" }, locations: at }, new Set(["b"]))).toBe("archived");
+  });
+});
+
+describe("countText", () => {
+  it("counts what a filter found out of the view", () => {
+    expect(countText(2, 12, "Bean", "Beans")).toBe("2 of 12 Beans");
+    expect(countText(1, 1, "batch", "batches")).toBe("1 of 1 batch");
+  });
+
+  it("says once that nothing matches, rather than counting none", () => {
+    expect(countText(0, 1, "batch", "batches")).toBe("No batch matches");
+    expect(countText(0, 12, "Bean", "Beans")).toBe("No Bean matches");
+  });
+});
+
+describe("foundText", () => {
+  it("says nothing while the search is blank", () => {
+    expect(foundText("", 2, 2, "Bean", "Beans")).toBeUndefined();
+    expect(foundText("  ", 0, 2, "Bean", "Beans")).toBeUndefined();
+  });
+
+  it("counts once something is typed", () => {
+    expect(foundText("guji", 1, 2, "Bean", "Beans")).toBe("1 of 2 Beans");
+    expect(foundText("decaf", 0, 2, "Bean", "Beans")).toBe("No Bean matches");
+  });
+});
+
+describe("viewChoiceName", () => {
+  it("names a view and its count apart", () => {
+    expect(viewChoiceName("Archived", 2)).toBe("Archived, 2 items");
+    expect(viewChoiceName("Current", 1)).toBe("Current, 1 item");
+    expect(viewChoiceName("Current", 0)).toBe("Current, 0 items");
+    expect(viewChoiceName("Deactivated", 1, "account", "accounts")).toBe("Deactivated, 1 account");
   });
 });
