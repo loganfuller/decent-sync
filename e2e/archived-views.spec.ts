@@ -15,6 +15,7 @@ import { expectTip } from "./support/tooltips.js";
 // built plugin brings the Profiles; its serial is made up.
 const server = useFreshServer({ env: { SYNC_HEARTBEAT_SECONDS: "1" } });
 const PHONE = { width: 393, height: 852 };
+const TABLET = { width: 820, height: 1180 };
 const WIDE = { width: 1280, height: 800 };
 
 async function post<T>(page: Page, path: string, data: unknown): Promise<T> {
@@ -142,12 +143,18 @@ const choice = (page: Page, title: string, name: string) => control(page, title)
 const second = (list: List) => (list.title === "Bean Batches" ? "Finished and Archived" : "Archived");
 const item = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("link", { name, exact: true });
 
-/** That a segmented control's chosen item is told apart from its track by its fill or its border at 3:1 or more, and its text reads. */
-async function expectChosenStandsOut(chosen: Locator, theme: string) {
+/**
+ * That a segmented control's chosen item is told apart from its track by its fill or its border at 3:1 or more, and
+ * its text reads, while the other item has neither, so it is the choice that stands out and not every item.
+ */
+async function expectChosenStandsOut(chosen: Locator, other: Locator, theme: string) {
   await expect(chosen).toBeChecked();
+  await expect(other).not.toBeChecked();
   const measured = await contrasts(chosen);
   expect(Math.max(measured.fill, measured.border), `${theme}: the chosen segment's fill or border against the track`).toBeGreaterThanOrEqual(3);
   expect(measured.text, `${theme}: the chosen segment's text`).toBeGreaterThanOrEqual(4.5);
+  const unchosen = await contrasts(other);
+  expect(Math.max(unchosen.fill, unchosen.border), `${theme}: the other segment's fill or border against the track`).toBeLessThan(3);
 }
 
 /** That every button of a table's rows is in view at a phone's width, with nothing to scroll sideways to reach one (#751). */
@@ -227,7 +234,7 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       await expect(page.locator("html")).toHaveClass(/\bdark\b/);
       expect(await textContrast(archived.getByRole("button", { name: /^Restore / }).first()), "dark: Restore").toBeGreaterThanOrEqual(4.5);
       // The chosen view is told apart by more than its text's brightness: its fill or border stands 3:1 from the track (#751).
-      await expectChosenStandsOut(choice(page, list.title, second(list)), "dark");
+      await expectChosenStandsOut(choice(page, list.title, second(list)), choice(page, list.title, "Current"), "dark");
       await page.setViewportSize(PHONE);
       await expectFits(page, PHONE.width);
       // Back returns to the current view, opened afresh without the address naming one.
@@ -528,6 +535,20 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   await expect(which.getByRole("radio").first()).toHaveAccessibleName("Active, 2 accounts");
   await expect(which.getByRole("radio").last()).toHaveAccessibleName(`Deactivated, ${deactivated} account${deactivated === 1 ? "" : "s"}`);
   await expect(which.getByRole("radio", { name: /^Active/ })).toBeChecked();
+  // A row's dialog stays open as the table folds to a phone's width and back, its button's cell drawn at both (#751).
+  await active.getByRole("button", { name: "Edit Sam Staff's role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Role of Sam Staff" });
+  await expect(roleDialog).toBeVisible();
+  // Read by selector, as the open dialog hides the page behind it from its roles.
+  const headers = page.locator('table[aria-label="Accounts"] th');
+  await page.setViewportSize(PHONE);
+  await expect(headers).toHaveText(["Name", "Actions"]);
+  await expect(roleDialog).toBeVisible();
+  await page.setViewportSize(WIDE);
+  await expect(headers).toHaveText(["Name", "Email", "Role", "Actions"]);
+  await expect(roleDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(roleDialog).toHaveCount(0);
   // At a phone's width every row's buttons are in view, its email and role under its name (#751).
   await page.setViewportSize(PHONE);
   await expect(active.getByRole("columnheader")).toHaveText(["Name", "Actions"]);
@@ -567,6 +588,11 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   await expect(rows(gone).first().getByRole("cell").first()).toContainText(/Deactivated .*\d/);
   await expect(gone.getByRole("button", { name: `Reactivate ${longName}` })).toBeInViewport();
   await expectFits(page, PHONE.width);
+  // As on an iPad held upright, where the table has its columns but not a desktop's room: the long name wraps there too.
+  await page.setViewportSize(TABLET);
+  await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Deactivated", "Actions"]);
+  await expectActionsInView(gone, TABLET.width);
+  await expectFits(page, TABLET.width);
   await page.setViewportSize(WIDE);
 
   // Reactivated, each leaves the view; with none left it says so, and the table opened afresh has no control.
