@@ -4,13 +4,14 @@ import type { Scope } from "../accounts/scope.js";
 import type { SignedIn } from "../accounts/sessions.service.js";
 import { readLocationId } from "../locations/input.js";
 import { PrismaService } from "../prisma.service.js";
+import { CURRENT_FIELD } from "./current-version.js";
 import { hardDelete } from "./hard-deletes.js";
 import { type HistoryView, HistoryService, readHistoryField } from "./history.service.js";
 import { managementEditor } from "./history.js";
 import { readArchived, readContentEdit, readShown } from "./item-input.js";
 import { LibraryEditsService } from "./library-edits.service.js";
 import { type ProfileSimulation, ProfileSimulationService, readSimulationAsk } from "./profile-simulation.service.js";
-import { type PublishedView, PublishingService, readReturnAsk } from "./publishing.service.js";
+import { type PublishedView, PublishingService, readAttachAsk, readCurrentAsk, readReturnAsk } from "./publishing.service.js";
 import { type RecipeOnProfileView, RecipesService } from "./recipes.service.js";
 import { ProfilePlacing } from "./profile-placing.js";
 import { type ProfileSummary, type ProfileVersionsView, type ProfileView, ProfilesService, readProfileId } from "./profiles.service.js";
@@ -18,10 +19,10 @@ import { type ProfileSummary, type ProfileVersionsView, type ProfileView, Profil
 /**
  * The Library's Profiles, and the Locations showing each. Staff read them,
  * edit their title, author and notes, and Archive and restore them, as
- * Admins do, but show and hide them only at their own Locations; only an
- * Admin hard-deletes one. Their steps change only on tablets so far: Decaid
- * computes a Profile's id from what the machine executes (ADR-0032). Each
- * can be simulated on a puck (#577), which Viewers may too.
+ * Admins do, but show and hide them only at their own Locations, and return
+ * one to an earlier version or attach one to another only where they work
+ * at every Location showing it (ADR-0038); only an Admin hard-deletes one.
+ * Each can be simulated on a puck (#577), which Viewers may too.
  *
  * Every `:id` is a Profile's own id or Decaid's id of one of its Profile
  * Versions (ADR-0038, `ProfilesService.addressed`). A Profile's own id
@@ -61,8 +62,9 @@ export class ProfilesController {
   /**
    * The Profile's Profile Versions (ADR-0038), the latest to join first,
    * each with its number, whether it is current, who saved it and how many
-   * Shots are on it, and the Machines whose Workflow holds an earlier
-   * version with no Recipe loaded (`ProfilesService.versions`).
+   * Shots are on it; its history, each change of its current version, the
+   * newest first; and the Machines whose Workflow holds an earlier version
+   * with no Recipe loaded (`ProfilesService.versions`).
    */
   @AllowStaff()
   @Get(":id/versions")
@@ -104,18 +106,44 @@ export class ProfilesController {
   }
 
   /**
-   * Returns to it, an earlier version of the Profile `from`
-   * (`PublishingService.returnTo`): `{ from, locations, recipes? }`, shown
-   * at the Locations, the Recipes naming `from` moved to it, and `from`
-   * hidden there but where a Recipe not moved names it. Creates nothing.
-   * Both are named by Decaid's id.
+   * Makes one of the Profile's earlier versions its current version again
+   * (`PublishingService.returnTo`): `{ version }`, Decaid's id of that
+   * version. It is current everywhere the Profile is shown, with every
+   * Recipe on the Profile, and nothing is created. Answers what it did.
+   */
+  @AllowStaff()
+  @Post(":id/current")
+  @HttpCode(200)
+  async makeCurrent(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ published: PublishedView }> {
+    return { published: await this.publishing.returnTo(readCurrentAsk(body).version, readProfileId(id), managementEditor(session.account.id), session.scope) };
+  }
+
+  /**
+   * Returns the Profile to it, an earlier version named by Decaid's id, as
+   * `:id/current` does: `{ from? }`, any id of the Profile. `locations` and
+   * `recipes` are accepted and ignored for this release (ADR-0038): a
+   * return reaches every Location showing the Profile and every Recipe on
+   * it. Kept for the previous release's pages (ADR-0025).
    */
   @AllowStaff()
   @Post(":id/return")
   @HttpCode(200)
   async returnTo(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ published: PublishedView }> {
-    const ask = readReturnAsk(body);
-    return { published: await this.publishing.returnTo(readProfileId(id), ask.from, ask, managementEditor(session.account.id), session.scope) };
+    return { published: await this.publishing.returnTo(readProfileId(id), readReturnAsk(body).from, managementEditor(session.account.id), session.scope) };
+  }
+
+  /**
+   * Attaches the Profile to another (`PublishingService.attach`): `{ to }`,
+   * any id of that Profile. Its current version becomes that Profile's
+   * current version, its other versions join that Profile's history, the
+   * Recipes of both are on the new current version, and its own row is
+   * gone. Answers what it did, the Profile now the one attached to.
+   */
+  @AllowStaff()
+  @Post(":id/attach")
+  @HttpCode(200)
+  async attach(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ published: PublishedView }> {
+    return { published: await this.publishing.attach(readProfileId(id), readAttachAsk(body).to, managementEditor(session.account.id), session.scope) };
   }
 
   /** Shows it at the Location or hides it there: `{ shown }`. */
@@ -128,8 +156,8 @@ export class ProfilesController {
     @CurrentSession() session: SignedIn,
   ): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
-    await this.edits.showProfile(currentVersionId, readLocationId(locationId).toLowerCase(), readShown(body), managementEditor(session.account.id), session.scope);
-    return { profile: await this.profiles.get(currentVersionId) };
+    const shown = await this.edits.showProfile(currentVersionId, readLocationId(locationId).toLowerCase(), readShown(body), managementEditor(session.account.id), session.scope);
+    return { profile: await this.profiles.get(shown) };
   }
 
   /** Archives it or restores it: `{ archived }`. */
@@ -157,11 +185,19 @@ export class ProfilesController {
     await this.placing.run().catch((error: unknown) => this.logger.warn(`Deleted ${versionId}, but could not yet put its Profile right: ${String(error)}`));
   }
 
-  /** Its history (ADR-0020, ADR-0033): its versions, the latest taken in first, and its Lost Edits, the latest lost first, or those of the field its query names. */
+  /**
+   * The history of the version named (ADR-0020, ADR-0033), a Profile's own
+   * id naming its current one: the edits of its title, author and notes,
+   * where it is shown and whether it is Archived, the latest taken in
+   * first, and its Lost Edits, the latest lost first, or those of the field
+   * its query names. The changes of the Profile's current version are its
+   * versions route's `history`, and are left out here.
+   */
   @AllowStaff()
   @Get(":id/history")
   async versions(@Param("id") id: string, @Query() query: Record<string, unknown>, @CurrentScope() scope: Scope): Promise<HistoryView> {
     const { versionId } = await this.profiles.addressed(readProfileId(id));
-    return this.history.history({ kind: "profile", id: versionId }, scope, readHistoryField(query));
+    const history = await this.history.history({ kind: "profile", id: versionId }, scope, readHistoryField(query));
+    return { ...history, versions: history.versions.filter((version) => !Object.hasOwn(version.fields, CURRENT_FIELD)) };
   }
 }

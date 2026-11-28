@@ -471,6 +471,19 @@ const profileVersionsOutput = z.object({
       }),
     )
     .describe("Every Profile Version the Profile has had, the latest to join first. A Duplicate is a Profile of its own, among no other's versions, and one of Decaid's bundled Profiles has one version."),
+  history: z
+    .array(
+      z.object({
+        version: z.object({ id, number: z.number().nullable() }).describe("The version that became current. A return names an earlier version again."),
+        as: z.enum(["version", "return", "attached"]).describe("How: published as a new version, returned to, or attached from another Profile."),
+        at: time("When."),
+        by: source.describe("The account that made it so, with the Connected App it used, if one."),
+        replaced: z.object({ id, number: z.number().nullable() }).nullable().describe("The version it took the place of."),
+        madeFrom: z.object({ id, number: z.number().nullable() }).nullable().describe("For a new version, the version its Draft was started from."),
+        attachedFrom: z.object({ profileId: id, title: z.string().nullable() }).nullable().describe("For an attach, the Profile it came from, which is gone: its id and title then."),
+      }),
+    )
+    .describe("The Profile's history: each change of its current version, the newest first. Empty for the changes made before Decent Sync kept one."),
   earlierOn: z
     .array(z.object({ machine: z.object({ id, name: z.string() }), version: z.object({ id, number: z.number().nullable() }) }))
     .describe("The Machines whose Workflow holds the steps of an earlier version while they have no Loaded Recipe, each with that version, by name. A Machine with a Loaded Recipe follows that Recipe, so is never listed. Decent Sync sets no Workflow because of this."),
@@ -612,7 +625,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "get_profile_versions",
     title: "Get a Profile's versions",
-    description: `Reads a Profile's Profile Versions, as its page in the management interface lists them: each set of steps the Profile has had, numbered in the order they joined it, with which is current, when and by whom each was saved, where each is shown and how many Shots are on each; the Recipes that name the Profile, with the Machines that have each loaded now; and the Machines whose Workflow still holds an earlier version with no Recipe loaded. The Profile is named by its own id or by Decaid's id of any of its versions. get_library_item reads each version's steps by its Decaid id, and simulate_profile runs each on the same puck to compare them. Times are in UTC.`,
+    description: `Reads a Profile's Profile Versions, as its page in the management interface lists them: each set of steps the Profile has had, numbered in the order they joined it, with which is current, when and by whom each was saved, where each is shown and how many Shots are on each; its history, each change of its current version, the newest first, with the version, when, the account that made it, and for an attach the Profile it came from; the Recipes that name the Profile, with the Machines that have each loaded now; and the Machines whose Workflow still holds an earlier version with no Recipe loaded. The Profile is named by its own id or by Decaid's id of any of its versions. get_library_item reads each version's steps by its Decaid id, and simulate_profile runs each on the same puck to compare them. Times are in UTC.`,
     inputSchema: profileVersionsInput,
     outputSchema: profileVersionsOutput,
     annotations: { readOnlyHint: true },
@@ -623,7 +636,8 @@ export class LibraryTools {
     const id = readProfileId(profileId);
     const read = await this.profiles.versions(id, callerOf(context).scope);
     const recipes = await this.recipes.namingProfile(read.versions.map((version) => version.id));
-    return { profile: read.profile, versions: read.versions.map(profileVersionOf), earlierOn: read.earlierOn, recipes: recipes.map(recipeOnProfileOf) };
+    const history = read.history.map(({ id: _, at, by, ...entry }) => ({ ...entry, at: timeAt(at, null), by: sourceOf(by) }));
+    return { profile: read.profile, versions: read.versions.map(profileVersionOf), history, earlierOn: read.earlierOn, recipes: recipes.map(recipeOnProfileOf) };
   }
 
   @BudgetedTool({

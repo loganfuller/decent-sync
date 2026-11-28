@@ -302,8 +302,8 @@ export class LibraryEditsService {
    * no such Profile or Location, 403 for Staff elsewhere, and 409 for
    * showing it where a Machine can't run its values (`refuseUnrunnableAt`).
    */
-  async showProfile(id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<void> {
-    await this.show("profile", id, locationId, shown, editor, scope);
+  async showProfile(id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<string> {
+    return this.show("profile", id, locationId, shown, editor, scope);
   }
 
   /**
@@ -388,12 +388,14 @@ export class LibraryEditsService {
   }
 
   /** Shows or hides an item of a kind shown per Location, as the account's edit of the Location's state, having seen every decision made there before it. */
-  private async show(kind: ShownKind, id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<void> {
+  private async show(kind: ShownKind, named: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<string> {
     const description = KINDS[kind];
     if (!includesLocation(scope, locationId)) throw staffElsewhere(`show or hide a ${description.name}`);
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       await this.checkLocations(tx, [locationId]);
       await lockLocation(tx, locationId);
+      // Whether a Profile is shown is its current version's state (ADR-0038), read under the Location's lock, which a change of the current version holds every one of: so never an earlier version's.
+      const id = kind === "profile" ? await currentVersionOf(tx, named) : named;
       // Under its key's lock, so it is not hard-deleted until its state here changes.
       const item = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ${Prisma.raw(description.table)} WHERE id = ${idSql(description, id)} FOR KEY SHARE`;
       if (item.length === 0) throw notFound(kind);
@@ -402,6 +404,7 @@ export class LibraryEditsService {
       const [{ seenAt }] = await tx.$queryRaw<[{ seenAt: Date }]>`SELECT clock_timestamp() AS "seenAt"`;
       await showAt(tx, kind, id, locationId, accountSource(editor), shown, await editTime(tx), seenAt);
       await notify(tx, "library_changes", locationId);
+      return id;
     }, INTAKE_TRANSACTION);
   }
 
@@ -572,6 +575,14 @@ function roastDateOf(content: unknown): string | null {
 function violatesBatchCodeIndex(error: unknown): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
   return `${error.message} ${JSON.stringify(error.meta ?? {})}`.includes(BATCH_CODE_INDEX);
+}
+
+/** Decaid's id of the current version of the Profile a version belongs to: the version itself where it is in no Profile yet, or its Profile's current version is not that Profile's own. */
+async function currentVersionOf(tx: Prisma.TransactionClient, versionId: string): Promise<string> {
+  const [row] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT c.id FROM profiles p JOIN library_profiles l ON l.id = p.library_profile_id JOIN profiles c ON c.id = l.current_version_id AND c.library_profile_id = l.id
+    WHERE p.id = ${versionId}`;
+  return row?.id ?? versionId;
 }
 
 /** When an edit made now is timed: PostgreSQL's clock (ADR-0016), to the millisecond it keeps. */

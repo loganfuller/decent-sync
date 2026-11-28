@@ -33,7 +33,8 @@ export class DraftsController {
 
   /**
    * Starts a Draft (`DraftsService.create`): `{ profileId, as }` from a
-   * Library Profile, `as` "version" for Edit or "separate" for Duplicate;
+   * Library Profile or any one of its versions, `as` "version" for Edit or
+   * "separate" for Duplicate;
    * `{ shape }` from a starting shape, by its key; or `{ file }` from a
    * profile file's content, Decaid's profile JSON, a bare profile or a whole
    * record, with what was held to the ranges in `held`.
@@ -71,12 +72,13 @@ export class DraftsController {
   }
 
   /**
-   * Publishes it (`PublishingService.publish`): `{ locations, recipes?, saves }`,
-   * the Locations to show the Profile at, the Recipes naming the Profile it
-   * started from to move to it, for a new version, and its count of saves as
-   * read. Answers what it did: the Profile, where it is shown, where the one
-   * it replaced was hidden or kept shown, the Recipes moved, and the newer
-   * versions it forks beside.
+   * Publishes it (`PublishingService.publish`): `{ saves, locations? }`, its
+   * count of saves as read and, for a separate Profile, the Locations to
+   * show it at. A new version takes its Profile's current version's place
+   * everywhere, with every Recipe on the Profile: `locations` and `recipes`
+   * are accepted and ignored for it, for this release (ADR-0038). Answers
+   * what it did: the version, the Profile, where it is shown, where the one
+   * it replaced was hidden, and the Recipes that followed.
    */
   @AllowStaff()
   @Post(":id/publish")
