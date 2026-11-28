@@ -265,7 +265,7 @@ describe("Where an Archived item is still named", { timeout: 120_000 }, () => {
       expect(await got<Since>(kind, id), kind).toMatchObject(none);
     }
 
-    // Archived again, by a Staff member: the latest change to whether it is Archived is what is read.
+    // Archived again, by a Staff member, after its restore: the first Archive since it was restored is what is read.
     await staff.send("PUT", `/grinders/${ids.grinder}/archived`, { archived: true });
     const staffId = (await staff.get<{ account: { id: string } }>("/session")).account.id;
     const byStaff = await read<Since>("grinder", ids.grinder!);
