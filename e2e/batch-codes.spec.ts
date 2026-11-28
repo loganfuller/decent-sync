@@ -63,11 +63,11 @@ test("a batch is given a Batch Code as it is created, shown on its page and in t
   // The list has a column of them, so its Batch cell is the Bean over its roast day (#732), and its search finds a batch by its code, its Bean or its roaster.
   await page.getByRole("link", { name: "← Bean Batches" }).click();
   const list = page.getByRole("table", { name: "Bean Batches" });
-  await expect(list.getByRole("columnheader")).toHaveText(["Batch", "Batch Code", "Roaster", "At", "Remaining in all", "Attention"]);
+  await expect(list.getByRole("columnheader")).toHaveText(["Batch", "Batch Code", "Roaster", "At", "Remaining in all"]);
   await expect(rows(list)).toHaveText([
-    [`Brazil CerradoRoasted ${roastDay("2026-11-12")}`, "LR-0409", "Lantern Coffee Roasters", "Stockroom", "Not tracked", ""].join(""),
-    [`Ethiopia Guji NaturalRoasted ${roastDay("2026-11-18")}`, "LR-0413", "Lantern Coffee Roasters", "Downtown", "Not tracked", ""].join(""),
-    [`Ethiopia Guji NaturalRoasted ${roastDay("2026-11-01")}`, "-", "Lantern Coffee Roasters", "Stockroom", "Not tracked", ""].join(""),
+    [`Brazil CerradoRoasted ${roastDay("2026-11-12")}`, "LR-0409", "Lantern Coffee Roasters", "Stockroom", "Not tracked"].join(""),
+    [`Ethiopia Guji NaturalRoasted ${roastDay("2026-11-18")}`, "LR-0413", "Lantern Coffee Roasters", "Downtown", "Not tracked"].join(""),
+    [`Ethiopia Guji NaturalRoasted ${roastDay("2026-11-01")}`, "-", "Lantern Coffee Roasters", "Stockroom", "Not tracked"].join(""),
   ]);
   // The total is aligned right, its heading over it.
   await expect(list.getByRole("columnheader", { name: "Remaining in all" })).toHaveCSS("text-align", "right");

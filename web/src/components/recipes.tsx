@@ -70,7 +70,7 @@ const RECIPE_SLOTS = 9;
 const SLOTS = Array.from({ length: RECIPE_SLOTS }, (_, index) => index + 1);
 
 /** A Recipe's name as lists show it. */
-function recipeName(recipe: Pick<Recipe, "name">): string {
+export function recipeName(recipe: Pick<Recipe, "name">): string {
   return recipe.name ?? "Unnamed Recipe";
 }
 
@@ -301,9 +301,12 @@ function ReferenceCell({ recipe }: { recipe: Recipe }) {
  * Recipes tab list them: each with its Recipe Slot, where `slots`, its name
  * linked to its page, with "Archived" beside it, its Bean Batch
  * (`RecipeBatchCell`), which says where its batch is finished, Profile, dose
- * and yield, Grinder and setting, and its Reference Shot's duration.
+ * and yield, Grinder and setting, and its Reference Shot's duration. `action`
+ * ends each row with what it returns, as the Library's Archived view ends
+ * one with Restore (#738), and that view, of Archived Recipes alone, says
+ * "Archived" beside none.
  */
-export function RecipesTable({ label, recipes, slots }: { label: string; recipes: Recipe[]; slots: boolean }) {
+export function RecipesTable({ label, recipes, slots, action }: { label: string; recipes: Recipe[]; slots: boolean; action?: (recipe: Recipe) => ReactNode }) {
   const { pages } = LIBRARY_KINDS.recipe;
   return (
     <div className="min-w-0 rounded-lg border">
@@ -317,6 +320,11 @@ export function RecipesTable({ label, recipes, slots }: { label: string; recipes
             <TableHead>Dose and yield</TableHead>
             <TableHead>Grinder</TableHead>
             <TableHead>Reference Shot</TableHead>
+            {action && (
+              <TableHead>
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -330,7 +338,7 @@ export function RecipesTable({ label, recipes, slots }: { label: string; recipes
               <TableCell className="font-medium">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <ItemLink to={`${pages}/${recipe.id}`}>{recipeName(recipe)}</ItemLink>
-                  {recipe.archived && <Badge variant="secondary">Archived</Badge>}
+                  {recipe.archived && !action && <Badge variant="secondary">Archived</Badge>}
                 </div>
               </TableCell>
               <TableCell className="whitespace-normal">
@@ -348,6 +356,7 @@ export function RecipesTable({ label, recipes, slots }: { label: string; recipes
               <TableCell>
                 <ReferenceCell recipe={recipe} />
               </TableCell>
+              {action && <TableCell className="text-right">{action(recipe)}</TableCell>}
             </TableRow>
           ))}
         </TableBody>

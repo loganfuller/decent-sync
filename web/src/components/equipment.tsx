@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ListToolbar, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { ItemHistoryCard, attributePairs } from "@/components/item-history";
@@ -15,12 +16,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api, type Equipment, type EquipmentSummary } from "@/lib/api";
 import { LIBRARY_KINDS } from "@/lib/library-kinds";
+import { ARCHIVED_VIEW, listViews, matchToo } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 // The Library's Baskets and Tools: DYE2's baskets and its equipment, which
@@ -73,41 +74,49 @@ function matches(kind: EquipmentKind, item: EquipmentSummary, search: string): b
   return [item.name, ...details].some((part) => part?.toLowerCase().includes(words));
 }
 
-/** The list's filters, kept in the address: words searched for, a Location showing it, or none, and whether it is Archived. */
-const FILTERS = { search: "q", location: "shownAt", status: "status" } as const;
+/** The list's filter by a Location showing an item, or none, kept in the address beside its search and its view. */
+const SHOWN_AT = "shownAt";
 
 /**
- * The Library's Baskets or Tools, filtered by name, by a Location showing
- * them, and by whether they are Archived, the filters kept in the address.
- * Each joins the Library from a tablet, or is created here.
+ * The Library's Baskets or Tools, found by name or details and filtered by
+ * a Location showing them, both kept in the address. It opens on those not
+ * Archived, and lists the Archived ones in a view of their own, each
+ * restored from its row (#738): they are shown nowhere, so that view has no
+ * Shown at filter and applies none. Each joins the Library from a tablet,
+ * or is created here.
  */
 export function EquipmentList({ kind, title, description }: { kind: EquipmentKind; title: string; description: ReactNode }) {
   const mayChange = useMayChange();
   const { api: apiPath, pages } = LIBRARY_KINDS[kind];
   const plural = kind === "basket" ? "baskets" : "tools";
   const load = useCallback(async () => (await api<Record<string, EquipmentSummary[]>>("GET", apiPath))[plural] ?? [], [apiPath, plural]);
-  const { data: items, error } = usePolled(load, DETAILS_POLL_MS);
+  const { data: items, error, reload } = usePolled(load, DETAILS_POLL_MS);
   const { locations, error: locationsError } = useLocations();
   const [params, setParams] = useSearchParams();
   const id = useId();
-  const search = params.get(FILTERS.search) ?? "";
-  const shownAt = params.get(FILTERS.location) ?? ANY;
-  const status = params.get(FILTERS.status) ?? ANY;
-  const filtered = [FILTERS.search, FILTERS.location, FILTERS.status].some((filter) => params.has(filter));
+  const view = useListView(ARCHIVED_VIEW);
+  const restoring = useRestore(reload);
+  const one = LIBRARY_KINDS[kind].name;
+  const shownAt = params.get(SHOWN_AT) ?? ANY;
+  // What the view shown is narrowed by: the words searched for, and in the current view a Location too.
+  const filtered = view.search.trim() !== "" || (!view.second && shownAt !== ANY);
 
-  function filter(name: string, value: string) {
+  function showAt(value: string) {
     const next = new URLSearchParams(params);
-    if (value === "" || value === ANY) next.delete(name);
-    else next.set(name, value);
-    setParams(next, { replace: name === FILTERS.search });
+    if (value === ANY) next.delete(SHOWN_AT);
+    else next.set(SHOWN_AT, value);
+    setParams(next);
   }
 
-  const shown = (items ?? []).filter(
-    (item) =>
-      matches(kind, item, search) &&
-      (shownAt === ANY || (shownAt === NONE ? item.shownAt.length === 0 : item.shownAt.some((here) => here.location.id === shownAt))) &&
-      (status === ANY || item.archived === (status === "archived")),
-  );
+  const views =
+    items &&
+    listViews(
+      items,
+      (item) => item.archived,
+      (item) => matches(kind, item, view.search) && (item.archived || shownAt === ANY || (shownAt === NONE ? item.shownAt.length === 0 : item.shownAt.some((here) => here.location.id === shownAt))),
+      view.second,
+    );
+  const shown = views?.shown ?? [];
 
   return (
     <section className="grid gap-6">
@@ -116,60 +125,38 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
           <p>{description}</p>
         </PageTitleWithInfo>
         <LibraryNav />
-        {mayChange && (
-          <div className="mt-2">
-            <NewEquipmentDialog kind={kind} />
-          </div>
-        )}
-      </div>
-
-      <div role="search" aria-label={`Filter ${title}`} className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-search`}>Search</Label>
-          <Input
-            id={`${id}-search`}
-            className="w-64"
-            type="search"
-            placeholder={kind === "basket" ? "Name, size or notes" : "Name or attributes"}
-            value={search}
-            onChange={(event) => filter(FILTERS.search, event.target.value)}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-shown`}>Shown at</Label>
-          <Select value={shownAt} onValueChange={(value) => filter(FILTERS.location, value)}>
-            <SelectTrigger id={`${id}-shown`} className="w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any Location</SelectItem>
-              <SelectItem value={NONE}>Nowhere</SelectItem>
-              {locations?.map((location) => (
-                <SelectItem key={location.id} value={location.id}>
-                  {location.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={`${id}-status`}>Status</Label>
-          <Select value={status} onValueChange={(value) => filter(FILTERS.status, value)}>
-            <SelectTrigger id={`${id}-status`} className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>Any</SelectItem>
-              <SelectItem value="current">Not Archived</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {filtered && (
-          <Button type="button" variant="outline" onClick={() => setParams(new URLSearchParams())}>
-            Clear filters
-          </Button>
-        )}
+        <ListToolbar
+          label={title}
+          action={mayChange && <NewEquipmentDialog kind={kind} />}
+          find={`Find a ${one}`}
+          placeholder={kind === "basket" ? "Name, size or notes" : "Name or attributes"}
+          view={view}
+          counts={views?.counts}
+          count={views && filtered ? `${shown.length} of ${views.of} ${views.of === 1 ? one : title}` : undefined}
+          elsewhere={views && filtered && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, `current ${one}`, `current ${title}`) : matchToo(views.elsewhere, `Archived ${one}`, `Archived ${title}`)) : undefined}
+        >
+          {!view.second && (
+            <div className="flex items-center gap-2">
+              <Label htmlFor={`${id}-shown`} className="font-normal text-muted-foreground">
+                Shown at
+              </Label>
+              <Select value={shownAt} onValueChange={showAt}>
+                <SelectTrigger id={`${id}-shown`} className="w-48">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>Any Location</SelectItem>
+                  <SelectItem value={NONE}>Nowhere</SelectItem>
+                  {locations?.map((location) => (
+                    <SelectItem key={location.id} value={location.id}>
+                      {location.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </ListToolbar>
       </div>
 
       {error && (
@@ -187,28 +174,39 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
           No {title} yet. They join the Library as tablets at a Location save them in DYE2, or as they are created here.
         </p>
       )}
-      {items && items.length > 0 && filtered && (
-        <p className="text-sm text-muted-foreground" aria-live="polite">
-          {shown.length === 0 ? `No ${title} match these filters.` : `${shown.length} of ${items.length} ${title} shown.`}
+      {restoring.refusal}
+      {view.second && (
+        <p className="text-sm text-muted-foreground">
+          Archived {title} are shown nowhere and removed from every tablet's DYE2 list. They are kept so past Shots still name them.
         </p>
       )}
+      {views && items.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? `No ${one} is Archived.` : `Every ${one} is Archived.`}</p>}
+      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No {one} matches.</p>}
       {shown.length > 0 && (
         <div className="min-w-0 rounded-lg border">
-          <Table aria-label={title}>
+          <Table aria-label={view.second ? `Archived ${title}` : title}>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 {kind === "basket" ? (
                   <>
                     <TableHead>Size</TableHead>
-                    <TableHead>Diameter</TableHead>
+                    {!view.second && <TableHead>Diameter</TableHead>}
                   </>
                 ) : (
                   <TableHead>Attributes</TableHead>
                 )}
-                <TableHead>Shown at</TableHead>
-                <TableHead>Created at</TableHead>
-                <TableHead>Status</TableHead>
+                {!view.second && (
+                  <>
+                    <TableHead>Shown at</TableHead>
+                    <TableHead>Created at</TableHead>
+                  </>
+                )}
+                {view.second && mayChange && (
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -224,22 +222,30 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                       <TableCell>
                         <OrNone>{sizeText(item.content)}</OrNone>
                       </TableCell>
-                      <TableCell>
-                        <OrNone>{diameterText(item.content)}</OrNone>
-                      </TableCell>
+                      {!view.second && (
+                        <TableCell>
+                          <OrNone>{diameterText(item.content)}</OrNone>
+                        </TableCell>
+                      )}
                     </>
                   ) : (
                     <TableCell>
                       <OrNone>{attributesText(item.content)}</OrNone>
                     </TableCell>
                   )}
-                  <TableCell>{shownAtText(item)}</TableCell>
-                  <TableCell>
-                    <OrNone>{item.createdLocation?.name}</OrNone>
-                  </TableCell>
-                  <TableCell>
-                    <EquipmentBadges item={item} />
-                  </TableCell>
+                  {!view.second && (
+                    <>
+                      <TableCell>{shownAtText(item)}</TableCell>
+                      <TableCell>
+                        <OrNone>{item.createdLocation?.name}</OrNone>
+                      </TableCell>
+                    </>
+                  )}
+                  {view.second && mayChange && (
+                    <TableCell className="text-right">
+                      <RestoreButton restoring={restoring} path={`${apiPath}/${item.id}`} name={equipmentName(kind, item)} />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

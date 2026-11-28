@@ -144,7 +144,7 @@ test("a Recipe with no Reference Shot says so, leads to its rated Shots, and set
   await expect(trend.getByRole("list", { name: "Lines" }).getByRole("listitem")).toHaveText(["Lab Left", "Lab Right"]);
 });
 
-test("the Library opens on every Location's Recipes, in Recipe Slot order with those in no slot after, each with its Reference Shot, an Archived Recipe on asking, and a Location's page lists its own the same way", async ({
+test("the Library opens on every Location's Recipes, in Recipe Slot order with those in no slot after, each with its Reference Shot, an Archived Recipe in a view of its own, and a Location's page lists its own the same way", async ({
   page,
 }) => {
   // The Guest, in no slot at the Lab, is Archived.
@@ -173,18 +173,19 @@ test("the Library opens on every Location's Recipes, in Recipe Slot order with t
   await expect(atLab.getByRole("link", { name: "23.5 s" })).toHaveAttribute("href", "/shots/left-house-1");
   await expect(atLab.getByRole("link", { name: "No reference" })).toHaveAttribute("href", `/shots?recipeId=${recipes.decaf}&rating=rated`);
 
-  // The Archived one shows on asking, which the address keeps: in no slot, after those in one.
-  const archived = page.getByRole("checkbox", { name: /^Show archived/ });
-  await expect(archived).not.toBeChecked();
-  await expect(page.getByText("Show archived (1)")).toBeVisible();
-  await archived.click();
-  await expect(page).toHaveURL(/\/library\/recipes\?archived=1$/);
-  // Archived is said beside its name.
-  await expect(rows(atLab)).toHaveText([/^1Decaf/, /^2House/, /^-GuestArchived-+No reference$/]);
+  // The Archived one is in the Archived view (#738), which the address keeps, under its Location alone, in no slot.
+  const which = page.getByRole("radiogroup", { name: "Which Recipes" });
+  await expect(which.getByRole("radio")).toHaveText(["Current 3", "Archived 1"]);
+  await expect(which.getByRole("radio", { name: /^Current/ })).toBeChecked();
+  await which.getByRole("radio", { name: /^Archived/ }).click();
+  await expect(page).toHaveURL(/\/library\/recipes\?view=archived$/);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Lab"]);
+  const archivedAtLab = page.getByRole("table", { name: "Archived Recipes at Lab" });
+  await expect(rows(archivedAtLab)).toHaveText([/^Guest-+No referenceRestore$/]);
   await page.reload();
-  await expect(archived).toBeChecked();
-  await expect(rows(atLab)).toHaveCount(3);
-  await archived.click();
+  await expect(which.getByRole("radio", { name: /^Archived/ })).toBeChecked();
+  await expect(rows(archivedAtLab)).toHaveCount(1);
+  await page.goBack();
   await expect(page).toHaveURL(/\/library\/recipes$/);
   await expect(rows(atLab)).toHaveCount(2);
 

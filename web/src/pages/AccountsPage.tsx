@@ -3,6 +3,7 @@ import { useAuth } from "@/auth";
 import { ConnectedAppTable } from "@/components/connected-apps";
 import { CopyField } from "@/components/copy-field";
 import { CardTitleWithInfo, InfoTip, PageTitleWithInfo } from "@/components/info-tip";
+import { ViewControl, useListView } from "@/components/list-toolbar";
 import { ConfirmButton, formatTime, useLocations } from "@/components/machines";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +34,7 @@ import {
   type ManagedAccount,
   type Role,
 } from "@/lib/api";
+import { DEACTIVATED_VIEW, listViews } from "@/lib/list-views";
 
 const LIST = new Intl.ListFormat(undefined, { type: "conjunction" });
 
@@ -40,7 +42,9 @@ const LIST = new Intl.ListFormat(undefined, { type: "conjunction" });
  * Accounts: the people who can sign in, every account's Connected Apps, and
  * the invites waiting to be used. An Admin changes an account's role and
  * Locations, deactivates it, issues a password reset link, disconnects a
- * Connected App, revokes an invite, and invites someone new.
+ * Connected App, revokes an invite, and invites someone new. The accounts
+ * table opens on the active ones, and lists the deactivated in a view of
+ * their own, each reactivated from its row (#738).
  */
 export function AccountsPage() {
   const { state, refresh } = useAuth();
@@ -54,6 +58,8 @@ export function AccountsPage() {
   // Kept here, not in the forms, which clear for the next one.
   const [created, setCreated] = useState<CreatedInvite>();
   const [reset, setReset] = useState<IssuedPasswordReset>();
+  const view = useListView(DEACTIVATED_VIEW);
+  const views = accounts && listViews(accounts, (account) => account.deactivatedAt !== null, () => true, view.second);
 
   const reload = useCallback(async () => {
     // On its own, so the accounts and invites show if it fails, such as from an instance of the previous release, which
@@ -121,9 +127,13 @@ export function AccountsPage() {
         </Alert>
       )}
 
-      {accounts && (
+      {/* Drawn once an account is deactivated, so a server whose accounts are all active has the table alone. */}
+      <ViewControl label="Which accounts" view={view} names={["Active", "Deactivated"]} counts={views?.counts} className="-mb-3 justify-self-end" />
+      {views?.shown.length === 0 && <p className="text-muted-foreground">{view.second ? "No account is deactivated." : "No account is active."}</p>}
+      {views && views.shown.length > 0 && (
         <AccountTable
-          accounts={accounts}
+          accounts={views.shown}
+          deactivated={view.second}
           me={me}
           onSaved={(account) => act(async () => undefined, account.id)}
           onResetPassword={(account) =>
@@ -198,8 +208,10 @@ function describeRole({ role, locations }: { role: Role; locations: { name: stri
   return `Staff at ${LIST.format(locations.map((location) => location.name))}`;
 }
 
+/** The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a Status column the active have no use for. */
 function AccountTable({
   accounts,
+  deactivated,
   me,
   onSaved,
   onResetPassword,
@@ -207,6 +219,7 @@ function AccountTable({
   onReactivate,
 }: {
   accounts: ManagedAccount[];
+  deactivated: boolean;
   me: string | undefined;
   onSaved(account: ManagedAccount): Promise<void>;
   onResetPassword(account: ManagedAccount): Promise<void>;
@@ -215,13 +228,13 @@ function AccountTable({
 }) {
   return (
     <div className="min-w-0 rounded-lg border">
-      <Table aria-label="Accounts">
+      <Table aria-label={deactivated ? "Deactivated accounts" : "Accounts"}>
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
             <TableHead>Email</TableHead>
             <TableHead>Role</TableHead>
-            <TableHead>Status</TableHead>
+            {deactivated && <TableHead>Status</TableHead>}
             <TableHead>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -238,16 +251,14 @@ function AccountTable({
               </TableCell>
               <TableCell>{account.email}</TableCell>
               <TableCell className="whitespace-normal">{describeRole(account)}</TableCell>
-              <TableCell>
-                {account.deactivatedAt ? (
+              {deactivated && (
+                <TableCell>
                   <span className="grid gap-0.5">
                     <Badge variant="outline">Deactivated</Badge>
-                    <span className="text-xs text-muted-foreground">{formatTime(account.deactivatedAt)}</span>
+                    {account.deactivatedAt && <span className="text-xs text-muted-foreground">{formatTime(account.deactivatedAt)}</span>}
                   </span>
-                ) : (
-                  <Badge variant="secondary">Active</Badge>
-                )}
-              </TableCell>
+                </TableCell>
+              )}
               <TableCell>
                 <div className="flex flex-wrap justify-end gap-2">
                   <EditAccess account={account} onSaved={onSaved} />

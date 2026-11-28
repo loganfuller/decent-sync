@@ -3946,9 +3946,31 @@ the batch is not at the Location now, over its roast day, or its Bean over
 "No batch" (`RecipeBatchCell`, #732),
 Profile, dose and yield, Grinder and setting, and its Reference Shot's
 duration, linked to that Shot, or "No reference", linked to its rated
-Shots; an Archived Recipe has "Archived" beside its name, and Archived Recipes show once Show archived
-is ticked, which the address keeps as `archived`. It reads each Location's
-list, and no route was added for it. Its New Recipe (`NewRecipeDialog` in
+Shots. It reads each Location's
+list, and no route was added for it.
+
+Each of its seven lists opens on what is current and has the rest in a
+second view (#738), which the address keeps as `view=archived`: an Archived
+item is listed only where someone asked for Archived items, and is still
+named where history names it. The lists share one toolbar (`ListToolbar` in
+`web/src/components/list-toolbar.tsx`, its pure parts in
+`web/src/lib/list-views.ts`): the list's New button, a search kept in the
+address as `q`, the Baskets' and Tools' Shown at, and a two-choice control,
+Current and Archived, each with its count, not drawn while the second view
+would be empty unless the address asks for it. A search looks only in the
+view shown, with a link to the other where it has matches too. The Archived
+view lists only the Archived items, each with what tells it apart and
+Restore, by the route its page uses, for whoever restores it there. The
+Bean Batches list's second view, Finished and Archived, also holds a batch
+at no Location and a batch of an Archived Bean (`batchDone`), which the page
+reads from `GET /beans`, as a batch's row in `GET /bean-batches` doesn't say
+it. The Recipes list keeps a table for each Location in both views. An
+address in the forms these replace, the Recipes list's `archived=1` and the
+Baskets' and Tools' `status`, opens the current view. The accounts table has
+the same control, Active and Deactivated (`view=deactivated`). All of it is
+the page's own reading of lists the routes already answer, so the previous
+release's server serves it as well (ADR-0025), and an assistant asks for
+Archived or current items with `find_library_items` (ADR-0026). Its New Recipe (`NewRecipeDialog` in
 `web/src/components/recipes.tsx`) asks for the Location first, of those the
 account may change, choosing it when there is only one, then opens the
 Recipe form a Location's Recipes card creates one with.

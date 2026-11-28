@@ -121,20 +121,20 @@ test("a Viewer's pages show what Staff's show, and no control that changes anyth
       filters: [/^button Hide Software Actions$/],
     },
     { path: `/machines/${machineId}?tab=setup`, loaded: (page) => page.getByRole("region", { name: "Location" }).getByRole("definition").first() },
-    { path: "/library/beans", loaded: (page) => rows(page.getByRole("table", { name: "Beans" })).first(), staffHave: "button New Bean" },
+    { path: "/library/beans", loaded: (page) => rows(page.getByRole("table", { name: "Beans" })).first(), staffHave: "button New Bean", filters: LIST_FILTERS },
     { path: `/library/beans/${ids.bean}`, loaded: (page) => page.getByRole("table", { name: "Batches" }), staffHave: "button Edit the coffee" },
     {
       path: "/library/bean-batches",
       loaded: (page) => rows(page.getByRole("table", { name: "Bean Batches" })).first(),
       staffHave: "button New Batch",
       // The list's search, by Bean, roaster or Batch Code (#703), which a Viewer uses as anyone does.
-      filters: [/^searchbox Find a batch$/],
+      filters: LIST_FILTERS,
     },
     // Uptown's block of its Where it is card, with what Staff working there do to it there.
     { path: `/library/bean-batches/${ids.batch}`, loaded: (page) => batchAt(page, "Uptown"), staffHave: "button Finish it at Uptown" },
-    { path: "/library/grinders", loaded: (page) => rows(page.getByRole("table", { name: "Grinders" })).first(), staffHave: "button New Grinder" },
+    { path: "/library/grinders", loaded: (page) => rows(page.getByRole("table", { name: "Grinders" })).first(), staffHave: "button New Grinder", filters: LIST_FILTERS },
     { path: `/library/grinders/${ids.grinder}`, loaded: (page) => page.getByRole("heading", { name: "History" }), staffHave: "button Edit the Grinder" },
-    { path: "/library/profiles", loaded: (page) => rows(page.getByRole("table", { name: "Profiles" })).first() },
+    { path: "/library/profiles", loaded: (page) => rows(page.getByRole("table", { name: "Profiles" })).first(), filters: LIST_FILTERS },
     {
       path: `/library/profiles/${encodeURIComponent(ids.profile)}`,
       loaded: uptownRow,
@@ -148,10 +148,10 @@ test("a Viewer's pages show what Staff's show, and no control that changes anyth
         /^button (Lay a Shot over it|Use a Recipe's)$/,
       ],
     },
-    { path: "/library/baskets", loaded: (page) => rows(page.getByRole("table", { name: "Baskets" })).first(), staffHave: "button New Basket", filters: EQUIPMENT_FILTERS },
+    { path: "/library/baskets", loaded: (page) => rows(page.getByRole("table", { name: "Baskets" })).first(), staffHave: "button New Basket", filters: LIST_FILTERS },
     { path: `/library/baskets/${ids.basket}`, loaded: uptownRow, staffHave: "switch Shown at Uptown" },
     { path: `/library/tools/${tool.tool.id}`, loaded: uptownRow, staffHave: "switch Shown at Uptown" },
-    { path: "/library/tools", loaded: (page) => rows(page.getByRole("table", { name: "Tools" })).first(), staffHave: "button New Tool", filters: EQUIPMENT_FILTERS },
+    { path: "/library/tools", loaded: (page) => rows(page.getByRole("table", { name: "Tools" })).first(), staffHave: "button New Tool", filters: LIST_FILTERS },
     { path: "/locations", loaded: (page) => page.getByRole("list", { name: "Locations" }) },
     { path: `/locations/${location.id}`, loaded: (page) => page.getByRole("table", { name: "Recipe Slots" }), staffHave: "button New Recipe" },
     {
@@ -162,12 +162,12 @@ test("a Viewer's pages show what Staff's show, and no control that changes anyth
       // What shows its History, and the fields it has not set, which a Viewer opens as anyone does.
       filters: [/^button Hide History$/, /^button (Show|Hide) the (\d+ )?fields? not set$/],
     },
-    // Every Location's Recipes (#547), with Archived ones on asking, which changes nothing.
+    // Every Location's Recipes (#547), with Archived ones in a view of their own, which changes nothing.
     {
       path: "/library/recipes",
       loaded: (page) => rows(page.getByRole("table", { name: "Recipes at Uptown" })).first(),
       staffHave: "button New Recipe",
-      filters: [/^checkbox Show archived/],
+      filters: LIST_FILTERS,
     },
   ];
 
@@ -267,8 +267,8 @@ function uptownRow(page: Page): Locator {
   return rows(page.getByRole("table", { name: "Locations" })).filter({ hasText: "Uptown" });
 }
 
-/** The filters of the Baskets' and Tools' lists. */
-const EQUIPMENT_FILTERS = [/^searchbox Search$/, /^combobox (Shown at|Status)$/];
+/** What every Library list is searched, filtered and viewed by (#738), which a Viewer uses as anyone does: its search, the Baskets' and Tools' Shown at, and the choice of its current items or the rest. */
+const LIST_FILTERS = [/^searchbox Find a /, /^combobox Shown at$/, /^radio (Current|Archived|Finished and Archived) \d+$/];
 
 /** Runs `work` with a page signed in as a new account: Staff working at the Location, or a Viewer. */
 async function asNew(page: Page, browser: Browser, role: "staff" | "viewer", locationId: string | undefined, work: (page: Page) => Promise<void>) {

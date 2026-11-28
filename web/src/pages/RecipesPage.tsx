@@ -1,41 +1,43 @@
-import { useCallback, useId } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useCallback } from "react";
+import { Link } from "react-router";
 import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { PageTitleWithInfo } from "@/components/info-tip";
-import { NewRecipeDialog, RecipesTable } from "@/components/recipes";
+import { useMayChangeAt } from "@/components/library-forms";
+import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { NewRecipeDialog, RecipesTable, recipeName } from "@/components/recipes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { api, type Location, type Recipe } from "@/lib/api";
+import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
  * The Library's Recipes (#547): every Location's, a table for each
  * Location, in Recipe Slot order with those in no slot after, each with its
- * Reference Shot's duration. Archived Recipes show on asking, which the
- * address keeps as `archived`. New Recipe creates one at a Location chosen,
- * as its Location's page does.
+ * Reference Shot's duration, found by name, Bean or Profile. It opens on
+ * those not Archived, and lists the Archived ones in a view of their own,
+ * under the Locations that have one, each restored from its row by whoever
+ * changes Recipes at its Location (#738). New Recipe creates one at a
+ * Location chosen, as its Location's page does.
  */
 export function RecipesPage() {
-  const id = useId();
   const mayChange = useMayChange();
-  const [params, setParams] = useSearchParams();
-  const archived = params.has("archived");
-  const showArchived = (shown: boolean) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      if (shown) next.set("archived", "1");
-      else next.delete("archived");
-      return next;
-    });
+  const mayChangeAt = useMayChangeAt();
+  const view = useListView(ARCHIVED_VIEW);
   const load = useCallback(async () => {
     const { locations } = await api<{ locations: Location[] }>("GET", "/locations");
     // A Location's list comes in Recipe Slot order, those in no slot after, by name.
     return Promise.all(locations.map(async (location) => ({ location, recipes: (await api<{ recipes: Recipe[] }>("GET", `/locations/${encodeURIComponent(location.id)}/recipes`)).recipes })));
   }, []);
-  const { data, error } = usePolled(load, DETAILS_POLL_MS);
-  const hidden = data?.reduce((count, { recipes }) => count + recipes.filter((recipe) => recipe.archived).length, 0) ?? 0;
+  const { data, error, reload } = usePolled(load, DETAILS_POLL_MS);
+  const restoring = useRestore(reload);
+  const searched = view.search.trim() !== "";
+  const matches = (recipe: Recipe) => wordsMatch([recipe.name, recipe.uses.bean?.name, recipe.uses.profile?.title], view.search);
+  // Every Location's together, for the counts, and each Location's own, for its table.
+  const views = data && listViews(data.flatMap(({ recipes }) => recipes), (recipe) => recipe.archived, matches, view.second);
+  const places = (data ?? []).map(({ location, recipes }) => ({ location, recipes, shown: listViews(recipes, (recipe) => recipe.archived, matches, view.second).shown }));
+  // The Archived view has only the Locations with an Archived Recipe, and a search only those with a match.
+  const listed = places.filter(({ recipes, shown }) => (searched ? shown.length > 0 : !view.second || recipes.some((recipe) => recipe.archived)));
 
   return (
     // One column no wider than the page, so a wide table scrolls rather than widening it.
@@ -52,15 +54,16 @@ export function RecipesPage() {
           </p>
         </PageTitleWithInfo>
         <LibraryNav />
-        {mayChange && (
-          <div className="mt-2">
-            <NewRecipeDialog places={data} />
-          </div>
-        )}
-        <div className="mt-2 flex items-center gap-2">
-          <Checkbox id={`${id}-archived`} checked={archived} onCheckedChange={(checked) => showArchived(checked === true)} />
-          <Label htmlFor={`${id}-archived`}>Show archived{hidden > 0 && <span className="font-normal text-muted-foreground tabular-nums"> ({hidden})</span>}</Label>
-        </div>
+        <ListToolbar
+          label="Recipes"
+          action={mayChange && <NewRecipeDialog places={data} />}
+          find="Find a Recipe"
+          placeholder="Name, Bean or Profile"
+          view={view}
+          counts={views?.counts}
+          count={views && foundText(view.search, views.shown.length, views.of, "Recipe", "Recipes")}
+          elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Recipe", "current Recipes") : matchToo(views.elsewhere, "Archived Recipe", "Archived Recipes")) : undefined}
+        />
       </div>
 
       {error && (
@@ -68,24 +71,37 @@ export function RecipesPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      {restoring.refusal}
+      {view.second && (
+        <p className="text-sm text-muted-foreground">
+          Archived Recipes are offered nowhere, removed from every tablet's DYE2 recipes and in no slot. They are kept so past Shots still name them.
+        </p>
+      )}
       {data?.length === 0 && <p className="text-muted-foreground">No Locations yet. A Recipe belongs to a Location.</p>}
-      {data?.map(({ location, recipes }) => {
-        const shown = recipes.filter((recipe) => archived || !recipe.archived);
-        return (
-          <section key={location.id} aria-label={`Recipes at ${location.name}`} className="grid grid-cols-1 gap-2">
-            <h2 className="text-base font-semibold">
-              <Link to={`/locations/${encodeURIComponent(location.id)}`} className="underline-offset-4 hover:underline">
-                {location.name}
-              </Link>
-            </h2>
-            {shown.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{recipes.length === 0 ? "No Recipes here yet." : "Its Recipes are all Archived."}</p>
-            ) : (
-              <RecipesTable label={`Recipes at ${location.name}`} recipes={shown} slots />
-            )}
-          </section>
-        );
-      })}
+      {views && view.second && views.of === 0 && data.length > 0 && <p className="text-muted-foreground">No Recipe is Archived.</p>}
+      {views && searched && views.of > 0 && views.shown.length === 0 && <p className="text-muted-foreground">No Recipe matches.</p>}
+      {listed.map(({ location, recipes, shown }) => (
+        <section key={location.id} aria-label={`Recipes at ${location.name}`} className="grid grid-cols-1 gap-2">
+          <h2 className="text-base font-semibold">
+            <Link to={`/locations/${encodeURIComponent(location.id)}`} className="underline-offset-4 hover:underline">
+              {location.name}
+            </Link>
+          </h2>
+          {shown.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{recipes.length === 0 ? "No Recipes here yet." : "Its Recipes are all Archived."}</p>
+          ) : view.second ? (
+            <RecipesTable
+              label={`Archived Recipes at ${location.name}`}
+              recipes={shown}
+              slots={false}
+              // For whoever restores it on its page: an Admin, or Staff working at its Location.
+              action={mayChangeAt(location.id) ? (recipe) => <RestoreButton restoring={restoring} path={`/recipes/${recipe.id}`} name={recipeName(recipe)} /> : undefined}
+            />
+          ) : (
+            <RecipesTable label={`Recipes at ${location.name}`} recipes={shown} slots />
+          )}
+        </section>
+      ))}
     </section>
   );
 }

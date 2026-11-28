@@ -147,7 +147,7 @@ test("a page open while the server restarts with another build stays as it is un
   const after = await restart(before, namedBuild(another));
   await afterPollNaming(page, another, afterDetailsPolls);
   // A filter, kept in the address's query, changes it as it is typed without moving to another page.
-  await page.getByRole("search", { name: "Filter Baskets" }).getByLabel("Search").fill("precision");
+  await page.getByRole("search", { name: "Find a Basket" }).getByLabel("Find a Basket").fill("precision");
   await expect(page).toHaveURL(`${after.url}/library/baskets?q=precision`);
   await afterPollNaming(page, another, afterDetailsPolls);
   expect(await sameDocument(page)).toBe(true);
