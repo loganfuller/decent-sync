@@ -477,9 +477,10 @@ export function useMayChangeAt(): (locationId: string | null) => boolean {
 }
 
 /**
- * Archives an item, offered nowhere from then on, or restores it, offered
- * again where it was. `effect` says what Archiving does on tablets, and
- * `naming` what Recipes it leaves naming the item (`StillNamedBy`).
+ * Archives an item, offered nowhere from then on. `effect` says what
+ * Archiving does on tablets, and `naming` what Recipes it leaves naming the
+ * item (`StillNamedBy`). Nothing for an Archived item: its page's banner
+ * restores it (`ArchivedBanner`, #740).
  */
 export function ArchiveButton({
   path,
@@ -500,29 +501,24 @@ export function ArchiveButton({
   async function change() {
     setError(undefined);
     try {
-      await api("PUT", `${path}/archived`, { archived: !archived });
+      await api("PUT", `${path}/archived`, { archived: true });
       await onDone();
     } catch (caught) {
-      setError(codeTaken(caught) ?? failure(caught, archived ? "It could not be restored" : "It could not be Archived"));
+      setError(failure(caught, "It could not be Archived"));
     }
   }
+  if (archived) return null;
   return (
     <div className="grid gap-2">
       {error && <FormError error={error} />}
-      {archived ? (
-        <Button variant="outline" onClick={() => void change()}>
-          Restore
-        </Button>
-      ) : (
-        <ConfirmButton
-          label="Archive"
-          title={`Archive ${name}?`}
-          description={archiveText(effect)}
-          detail={naming && <StillNamedBy {...naming} />}
-          confirmLabel="Archive"
-          onConfirm={() => void change()}
-        />
-      )}
+      <ConfirmButton
+        label="Archive"
+        title={`Archive ${name}?`}
+        description={archiveText(effect)}
+        detail={naming && <StillNamedBy {...naming} />}
+        confirmLabel="Archive"
+        onConfirm={() => void change()}
+      />
     </div>
   );
 }
@@ -624,10 +620,12 @@ export function DeleteButton({
 }
 
 /**
- * Archive, or Restore, and Delete in a More menu beside an item's name, as a
- * Recipe's page has them (#726): each with the confirmation and the limits
- * on who may use it that `ArchiveButton` and `DeleteButton` have. Archive is
- * for an Admin or Staff and Delete for an Admin, so a Viewer has no menu.
+ * Archive and Delete in a More menu beside an item's name, as a Recipe's
+ * page has them (#726): each with the confirmation and the limits on who may
+ * use it that `ArchiveButton` and `DeleteButton` have. Archive is for an
+ * Admin or Staff and Delete for an Admin, so a Viewer has no menu. An
+ * Archived item's keeps Delete alone, as its page's banner restores it
+ * (#740), so Staff have no menu on one.
  */
 export function ArchiveDeleteMenu({
   path,
@@ -657,13 +655,13 @@ export function ArchiveDeleteMenu({
   };
   const dialog = (which: "archive" | "delete") => ({ open: confirming === which, onOpenChange: (next: boolean) => !next && setConfirming(undefined), onCloseAutoFocus });
 
-  async function archive(next: boolean) {
+  async function archive() {
     setError(undefined);
     try {
-      await api("PUT", `${path}/archived`, { archived: next });
+      await api("PUT", `${path}/archived`, { archived: true });
       await onDone();
     } catch (caught) {
-      setError(codeTaken(caught) ?? failure(caught, next ? "It could not be Archived" : "It could not be restored"));
+      setError(failure(caught, "It could not be Archived"));
     }
   }
   async function remove() {
@@ -676,7 +674,7 @@ export function ArchiveDeleteMenu({
     }
   }
 
-  if (!mayChange) return null;
+  if (!mayChange || (archived && !isAdmin)) return null;
   return (
     <div className="grid justify-items-start gap-2 sm:justify-items-end">
       <DropdownMenu>
@@ -687,9 +685,7 @@ export function ArchiveDeleteMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-40">
-          {archived ? (
-            <DropdownMenuItem onSelect={() => void archive(false)}>Restore</DropdownMenuItem>
-          ) : (
+          {!archived && (
             <DropdownMenuItem
               onSelect={() => {
                 setError(undefined);
@@ -701,7 +697,7 @@ export function ArchiveDeleteMenu({
           )}
           {isAdmin && (
             <>
-              <DropdownMenuSeparator />
+              {!archived && <DropdownMenuSeparator />}
               <DropdownMenuItem
                 variant="destructive"
                 onSelect={() => {
@@ -722,7 +718,7 @@ export function ArchiveDeleteMenu({
         description={archiveText()}
         detail={naming && <StillNamedBy {...naming} />}
         confirmLabel="Archive"
-        onConfirm={() => void archive(true)}
+        onConfirm={() => void archive()}
       />
       <ConfirmDialog {...dialog("delete")} variant="destructive" title={`Delete ${name}?`} description={deleteText()} confirmLabel="Delete" onConfirm={() => void remove()} />
     </div>

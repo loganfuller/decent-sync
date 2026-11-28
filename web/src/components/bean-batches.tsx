@@ -1,6 +1,4 @@
 import { NavLink } from "react-router";
-import { Badge } from "@/components/ui/badge";
-import type { BeanBatchSummary } from "@/lib/api";
 
 /** The Library's lists, as links between them: Recipes first (#547), as the list most come for. */
 export function LibraryNav() {
@@ -35,7 +33,3 @@ export function LibraryNav() {
 
 export { atText, totalText, weightText } from "@/lib/remaining-weight";
 
-/** What may need someone's attention about a batch. */
-export function BatchBadges({ batch }: { batch: BeanBatchSummary }) {
-  return <div className="flex flex-wrap gap-1">{batch.archived && <Badge variant="secondary">Archived</Badge>}</div>;
-}

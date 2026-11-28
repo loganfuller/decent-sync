@@ -1307,6 +1307,9 @@ export interface BeanSummary {
   roaster: string | null;
   name: string | null;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   /**
    * The Locations offering it: each where one of its batches is, and each where it has no batch yet but a tablet
    * created it, linked a bean of its own to it or un-archived it. None while it is Archived.
@@ -1388,10 +1391,19 @@ export interface BeanBatchSummary {
   /** Its Batch Code, the roaster's own identifier for it; null where it has none. Absent from the release before (ADR-0025). */
   batchCode?: string | null;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   /** The Locations it is at, by name, with its remaining weight at each. */
   locations: BatchAtLocation[];
   /** The sum of its remaining weights over the Locations that track it, in grams; null where none does. Absent from the release before (ADR-0025). */
   totalRemainingWeight?: number | null;
+  /**
+   * The Locations it was at and has been finished at since, with when and the weight its count there last started
+   * from: zero where a Batch Move took all of it. The release before gives it with the read of one batch alone
+   * (ADR-0025), so a list's row may have none.
+   */
+  finished?: { location: Location; remainingWeight: number | null; finishedAt: string }[];
   /** When it joined the Library. */
   createdAt: string;
   /** The Location of the tablet that created it. */
@@ -1401,7 +1413,7 @@ export interface BeanBatchSummary {
 /** A Bean Batch with its content: Decaid's record fields, as the tablet that created it sent them. */
 export interface BeanBatch extends BeanBatchSummary {
   content: Record<string, unknown>;
-  /** The Locations it was at and has been finished at since, with when and the weight its count there last started from: zero where a Batch Move took all of it. */
+  /** As a list's row has it, and given by the release before too. */
   finished: { location: Location; remainingWeight: number | null; finishedAt: string }[];
   /** Whether its Bean is Archived, which takes it out of every Location as its own `archived` does. Absent from the release before (ADR-0025). */
   beanArchived?: boolean;
@@ -1452,6 +1464,9 @@ export interface GrinderSummary {
   burrs: string | null;
   burrType: string | null;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   /** The Location it belongs to, the one where it was created and the only one offering it; null if that Location no longer exists. */
   location: Location | null;
   /** When it joined the Library. */
@@ -1491,6 +1506,9 @@ export interface ProfileSummary {
   /** One of Decaid's bundled Profiles, which every tablet has already. */
   bundled: boolean;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   /** The Locations showing it, by name. None while it is Archived. */
   shownAt: ProfileAtLocation[];
   /** When it joined the Library. */
@@ -1752,6 +1770,9 @@ export interface EquipmentSummary {
   id: string;
   name: string | null;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   /** The Locations showing it, by name. None while it is Archived. */
   shownAt: ProfileAtLocation[];
   /** When it joined the Library. */
@@ -1795,6 +1816,9 @@ export interface Recipe {
   /** Its Recipe Slot there, 1 to 9, or null for none. */
   slot: number | null;
   archived: boolean;
+  /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
+  archivedAt?: string | null;
+  archivedBy?: EditSource | null;
   createdAt: string;
   /**
    * Its content in the Library's terms: `name`, `beverage`, `beanId`,

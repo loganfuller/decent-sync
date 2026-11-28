@@ -1,3 +1,5 @@
+import { ArchivedWhen } from "@/components/archived";
+import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useMayChange } from "@/auth";
@@ -25,7 +27,8 @@ export function BeansPage() {
   const view = useListView(ARCHIVED_VIEW);
   const restoring = useRestore(reload);
   const views = beans && listViews(beans, (bean) => bean.archived, (bean) => wordsMatch([bean.name, bean.roaster], view.search), view.second);
-  const shown = views?.shown ?? [];
+  // The Archived view lists the latest Archived first, and those with no day last (#740).
+  const shown = view.second ? latestArchivedFirst(views?.shown ?? []) : (views?.shown ?? []);
   const searched = view.search.trim() !== "";
 
   return (
@@ -68,6 +71,7 @@ export function BeansPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Roaster</TableHead>
+                <TableHead className="max-sm:hidden">Archived</TableHead>
                 {mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -82,8 +86,14 @@ export function BeansPage() {
                     <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">
                       {beanName(bean)}
                     </Link>
+                    <div className="sm:hidden">
+                      <ArchivedWhen item={bean} inline />
+                    </div>
                   </TableCell>
                   <TableCell>{bean.roaster ?? <span className="text-muted-foreground">-</span>}</TableCell>
+                  <TableCell className="max-sm:hidden">
+                    <ArchivedWhen item={bean} />
+                  </TableCell>
                   {mayChange && (
                     <TableCell className="text-right">
                       <RestoreButton restoring={restoring} path={`/beans/${bean.id}`} name={beanName(bean)} />

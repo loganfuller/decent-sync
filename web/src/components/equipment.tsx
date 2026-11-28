@@ -1,3 +1,5 @@
+import { ArchivedBanner, ArchivedWhen, ListBack } from "@/components/archived";
+import { latestArchivedFirst } from "@/lib/archived";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
@@ -13,7 +15,6 @@ import { ANY, NONE } from "@/components/record-lists";
 import { OrNone } from "@/components/records";
 import { ShownLocationsCard, shownAtText } from "@/components/shown-locations";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -35,11 +36,6 @@ export type EquipmentKind = "basket" | "tool";
 /** A Basket's or Tool's name as lists show it. */
 function equipmentName(kind: EquipmentKind, item: Pick<EquipmentSummary, "name">): string {
   return item.name ?? `Unnamed ${LIBRARY_KINDS[kind].name}`;
-}
-
-/** What may need someone's attention about a Basket or Tool. */
-function EquipmentBadges({ item }: { item: EquipmentSummary }) {
-  return <div className="flex flex-wrap gap-1">{item.archived && <Badge variant="secondary">Archived</Badge>}</div>;
 }
 
 /** The sizes DYE2 offers a basket, by its value. */
@@ -117,7 +113,8 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
       (item) => matches(kind, item, view.search) && (item.archived || shownAt === ANY || (shownAt === NONE ? item.shownAt.length === 0 : item.shownAt.some((here) => here.location.id === shownAt))),
       view.second,
     );
-  const shown = views?.shown ?? [];
+  // The Archived view lists the latest Archived first, and those with no day last (#740).
+  const shown = view.second ? latestArchivedFirst(views?.shown ?? []) : (views?.shown ?? []);
 
   return (
     <section className="grid gap-6">
@@ -198,6 +195,7 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                     <TableHead>Created at</TableHead>
                   </>
                 )}
+                {view.second && <TableHead className="max-sm:hidden">Archived</TableHead>}
                 {view.second && mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -212,6 +210,11 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                     <Link to={`${pages}/${item.id}`} className="underline-offset-4 hover:underline">
                       {equipmentName(kind, item)}
                     </Link>
+                    {view.second && (
+                      <div className="sm:hidden">
+                        <ArchivedWhen item={item} inline />
+                      </div>
+                    )}
                   </TableCell>
                   {kind === "basket" ? (
                     <>
@@ -236,6 +239,11 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                         <OrNone>{item.createdLocation?.name}</OrNone>
                       </TableCell>
                     </>
+                  )}
+                  {view.second && (
+                    <TableCell className="max-sm:hidden">
+                      <ArchivedWhen item={item} />
+                    </TableCell>
                   )}
                   {view.second && mayChange && (
                     <TableCell className="text-right">
@@ -284,11 +292,7 @@ export function EquipmentDetails({ kind, id }: { kind: EquipmentKind; id: string
     };
   }, [kind, name, path, changes]);
 
-  const back = (
-    <Link to={pages} className="text-sm text-muted-foreground hover:text-foreground">
-      ← {kind === "basket" ? "Baskets" : "Tools"}
-    </Link>
-  );
+  const back = <ListBack kind={kind} archived={item?.archived} />;
   if (notFound) {
     return (
       <section className="grid gap-4">
@@ -315,13 +319,10 @@ export function EquipmentDetails({ kind, id }: { kind: EquipmentKind; id: string
     <section className="grid gap-6">
       {back}
       <div className="grid gap-1">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          {title} <EquipmentBadges item={item} />
-        </h1>
-        <p className="text-muted-foreground">
-          {item.archived ? "Shown nowhere while Archived" : item.shownAt.length === 0 ? "Shown nowhere" : `Shown at ${shownAtText(item)}`}
-        </p>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <p className="text-muted-foreground">{item.archived || item.shownAt.length === 0 ? "Shown nowhere" : `Shown at ${shownAtText(item)}`}</p>
       </div>
+      <ArchivedBanner kind={kind} item={item} path={path} mayRestore={mayChange} onDone={changed} />
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
           <ArchiveButton path={path} name={title} archived={item.archived} effect="removed from every tablet's DYE2 list" naming={{ recipes: item.recipes, kind }} onDone={changed} />
@@ -334,7 +335,6 @@ export function EquipmentDetails({ kind, id }: { kind: EquipmentKind; id: string
         item={item}
         path={path}
         description="Where it is shown. Showing it at a Location writes it to the DYE2 list of each tablet there; hiding it there archives a Basket on those lists, or removes a Tool, which DYE2 cannot archive, and changes no other Location."
-        archivedNote="It is Archived, so it is shown nowhere and removed from every tablet's DYE2 list. Restoring it writes it again where it is shown below."
         onChanged={changed}
       />
 

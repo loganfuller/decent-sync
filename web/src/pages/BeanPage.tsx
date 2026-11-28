@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMayChange } from "@/auth";
+import { ArchivedBanner, HiddenRows, ListBack } from "@/components/archived";
 import { BatchCode } from "@/components/batch-name";
 import { BeanBadges, beanName, offeredAtText } from "@/components/beans";
 import { ItemHistoryCard } from "@/components/item-history";
@@ -15,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ApiError, api, type Bean } from "@/lib/api";
+import { ApiError, api, type Bean, type BeanBatchSummary } from "@/lib/api";
+import { batchIsCurrent, batchStatus, hiddenLine } from "@/lib/archived";
 import { batchCodeOf, batchOfBeanText, recordedDayText } from "@/lib/batch-name";
 import { LIBRARY_KINDS } from "@/lib/library-kinds";
 import { atLines, batchesCountText, totalText } from "@/lib/remaining-weight";
@@ -35,11 +37,10 @@ const CONTENT: [key: string, term: string][] = [
 /**
  * One Bean: its batches first (#732), then what it is and where it is
  * offered, and other Beans that may be the same coffee. Its Batches card
- * says beside its title how many of them are at a Location and what they
- * hold in all, has New Batch in its heading, and lists each batch by the day
- * it was roasted, which links to it, its Batch Code, the Locations it is at,
- * a line each with its remaining weight there, and its remaining weight in
- * all: the Bean is said once, by the page.
+ * (`BatchesCard`) says beside its title how many of them are at a Location
+ * and what they hold in all, and has New Batch in its heading: the Bean is
+ * said once, by the page. An Archived Bean's leads with the banner that says
+ * so and restores it (#740).
  */
 export function BeanPage() {
   const { id = "" } = useParams();
@@ -71,11 +72,7 @@ function BeanDetails({ id }: { id: string }) {
     };
   }, [id, changes]);
 
-  const back = (
-    <Link to="/library/beans" className="text-sm text-muted-foreground hover:text-foreground">
-      ← Beans
-    </Link>
-  );
+  const back = <ListBack kind="bean" archived={bean?.archived} />;
   if (notFound) {
     return (
       <section className="grid gap-4">
@@ -106,6 +103,7 @@ function BeanDetails({ id }: { id: string }) {
         </h1>
         <p className="text-muted-foreground">{bean.roaster ?? "No roaster recorded"}</p>
       </div>
+      <ArchivedBanner kind="bean" item={bean} path={`/beans/${id}`} mayRestore={mayChange} onDone={changed} />
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
           <ArchiveButton path={`/beans/${id}`} name={beanName(bean)} archived={bean.archived} naming={{ recipes: bean.recipes, kind: "bean" }} onDone={changed} />
@@ -113,78 +111,7 @@ function BeanDetails({ id }: { id: string }) {
         </div>
       )}
 
-      <Card role="region" aria-label="Batches" className="min-w-0">
-        <CardHeader>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <CardTitleWithInfo title="Batches">
-              <p>Its roasts, the latest first, each with its Batch Code, the Locations it is at and its remaining weight at each.</p>
-              <p>The line beside the title counts the batches at a Location, and adds up what the Locations that track them hold.</p>
-            </CardTitleWithInfo>
-            {/* An Archived Bean's batches are at no Location, whatever they were at. */}
-            {bean.batches.length > 0 && <p className="text-sm text-muted-foreground tabular-nums">{batchesCountText(bean.archived ? [] : bean.batches)}</p>}
-          </div>
-          {mayChange && !bean.archived && (
-            <CardAction>
-              <NewBatchDialog bean={bean} />
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent>
-          {bean.batches.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No batches yet.</p>
-          ) : (
-            <div className="min-w-0 rounded-lg border">
-              <Table aria-label="Batches">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Roasted</TableHead>
-                    <TableHead>Batch Code</TableHead>
-                    <TableHead>At</TableHead>
-                    <TableHead className="text-right">Remaining in all</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {bean.batches.map((batch) => {
-                    const code = batchCodeOf(batch);
-                    // An Archived batch, or one of an Archived Bean, is offered at no Location, whatever it was at.
-                    const offered = !batch.archived && !bean.archived;
-                    const total = offered ? totalText(batch) : undefined;
-                    return (
-                      <TableRow key={batch.id} className="align-top">
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            {/* Named in full for a screen reader, as its day alone leaves its code out. */}
-                            <Link to={`${LIBRARY_KINDS.beanBatch.pages}/${batch.id}`} aria-label={batchOfBeanText(batch)} className="font-medium underline-offset-4 hover:underline">
-                              {recordedDayText(batch.roastDate) ?? "No roast date"}
-                            </Link>
-                            {batch.archived && <Badge variant="secondary">Archived</Badge>}
-                          </div>
-                        </TableCell>
-                        <TableCell>{code === undefined ? <span className="text-muted-foreground">-</span> : <BatchCode code={code} plain />}</TableCell>
-                        <TableCell className="whitespace-normal">
-                          {!offered ? (
-                            <span className="text-muted-foreground">-</span>
-                          ) : batch.locations.length === 0 ? (
-                            <span className="text-muted-foreground">At no Location</span>
-                          ) : (
-                            atLines(batch.locations).map((here) => (
-                              <div key={here.id}>
-                                {here.name}
-                                {here.weight !== undefined && <span className="text-muted-foreground"> {here.weight}</span>}
-                              </div>
-                            ))
-                          )}
-                        </TableCell>
-                        <TableCell className={`text-right tabular-nums ${offered && batch.locations.some((here) => here.remainingWeight !== null) ? "" : "text-muted-foreground"}`}>{total ?? "-"}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <BatchesCard bean={bean} mayChange={mayChange} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -285,6 +212,141 @@ function BeanDetails({ id }: { id: string }) {
 
       <ItemHistoryCard key={changes} kind="bean" id={id} />
     </section>
+  );
+}
+
+/**
+ * A Bean's Batches card (#732, #740): its batches that are at a Location now
+ * and not Archived, each by the day it was roasted, which links to it, its
+ * Batch Code, the Locations it is at and its remaining weight in all. The
+ * rest, finished everywhere or Archived, are behind a line at its foot that
+ * says how many: shown, each has its Batch Code and its Status, and they are
+ * closed each time the page is opened. An Archived Bean's page, which is
+ * already where someone asked for it, lists every batch with its Status and
+ * has no such line.
+ */
+function BatchesCard({ bean, mayChange }: { bean: Bean; mayChange: boolean }) {
+  const current = bean.archived ? [] : bean.batches.filter(batchIsCurrent);
+  const rest = bean.archived ? bean.batches : bean.batches.filter((batch) => !batchIsCurrent(batch));
+  return (
+    <Card role="region" aria-label="Batches" className="min-w-0">
+      <CardHeader>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <CardTitleWithInfo title="Batches">
+            <p>Its roasts at a Location now, the latest first, each with its Batch Code, the Locations it is at and its remaining weight at each.</p>
+            <p>The line beside the title counts them, and adds up what the Locations that track them hold.</p>
+            <p>A batch finished at every Location, or Archived, is behind the line under them, with its Status. An Archived Bean lists every batch that way.</p>
+          </CardTitleWithInfo>
+          {/* An Archived Bean's batches are at no Location, whatever they were at. */}
+          {bean.batches.length > 0 && <p className="text-sm text-muted-foreground tabular-nums">{batchesCountText(current)}</p>}
+        </div>
+        {mayChange && !bean.archived && (
+          <CardAction>
+            <NewBatchDialog bean={bean} />
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {bean.batches.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No batches yet.</p>
+        ) : bean.archived ? (
+          <DoneBatchesTable label="Batches" batches={rest} />
+        ) : current.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No batch is at a Location now.</p>
+        ) : (
+          <div className="min-w-0 rounded-lg border">
+            <Table aria-label="Batches">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Roasted</TableHead>
+                  <TableHead>Batch Code</TableHead>
+                  <TableHead>At</TableHead>
+                  <TableHead className="text-right">Remaining in all</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {current.map((batch) => (
+                  <TableRow key={batch.id} className="align-top">
+                    <TableCell>
+                      <RoastedLink batch={batch} />
+                    </TableCell>
+                    <TableCell>
+                      <CodeOrNone batch={batch} />
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {atLines(batch.locations).map((here) => (
+                        <div key={here.id}>
+                          {here.name}
+                          {here.weight !== undefined && <span className="text-muted-foreground"> {here.weight}</span>}
+                        </div>
+                      ))}
+                    </TableCell>
+                    <TableCell className={`text-right tabular-nums ${batch.locations.some((here) => here.remainingWeight !== null) ? "" : "text-muted-foreground"}`}>{totalText(batch) ?? "-"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+        {!bean.archived && (
+          <HiddenRows count={rest.length} text={hiddenLine(rest.length, "finished or Archived batch.", "finished or Archived batches.")}>
+            <DoneBatchesTable label="Finished and Archived batches" batches={rest} />
+          </HiddenRows>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** A batch by the day it was roasted, linked to its page, and named in full for a screen reader, as its day alone leaves its code out. */
+function RoastedLink({ batch }: { batch: BeanBatchSummary }) {
+  return (
+    <Link to={`${LIBRARY_KINDS.beanBatch.pages}/${batch.id}`} aria-label={batchOfBeanText(batch)} className="font-medium underline-offset-4 hover:underline">
+      {recordedDayText(batch.roastDate) ?? "No roast date"}
+    </Link>
+  );
+}
+
+function CodeOrNone({ batch }: { batch: BeanBatchSummary }) {
+  const code = batchCodeOf(batch);
+  return code === undefined ? <span className="text-muted-foreground">-</span> : <BatchCode code={code} plain />;
+}
+
+/** Batches with what became of each: its Status, "Finished" with where and when it was last finished, or "Archived" with the day, as far as the server says (`batchStatus`). */
+function DoneBatchesTable({ label, batches }: { label: string; batches: BeanBatchSummary[] }) {
+  return (
+    <div className="min-w-0 rounded-lg border">
+      <Table aria-label={label}>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Roasted</TableHead>
+            <TableHead>Batch Code</TableHead>
+            <TableHead>Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {batches.map((batch) => {
+            const { status, detail } = batchStatus(batch);
+            return (
+              <TableRow key={batch.id} className="align-top">
+                <TableCell>
+                  <RoastedLink batch={batch} />
+                </TableCell>
+                <TableCell>
+                  <CodeOrNone batch={batch} />
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Badge variant={status === "Archived" ? "secondary" : "outline"}>{status}</Badge>
+                    {detail !== undefined && <span className="text-muted-foreground">{detail}</span>}
+                  </span>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 
