@@ -1310,6 +1310,10 @@ export interface BeanSummary {
   /** When it was Archived and what Archived it, from its history; each null while it is not Archived and where the server does not know it. Absent from the release before (ADR-0025). */
   archivedAt?: string | null;
   archivedBy?: EditSource | null;
+  /** How many of its batches are not Archived and are at a Location now, as the server counts them (#764). Absent from the release before (ADR-0025). */
+  batchesAtLocation?: number;
+  /** The sum of those batches' remaining weights over the Locations that track them, in grams; null where none tracks one, which is not zero. Absent from the release before (ADR-0025). */
+  totalRemainingWeight?: number | null;
   /**
    * The Locations offering it: each where one of its batches is, and each where it has no batch yet but a tablet
    * created it, linked a bean of its own to it or un-archived it. None while it is Archived.

@@ -3660,11 +3660,26 @@ Locations it has been finished at, each `{ location, remainingWeight,
 finishedAt }`.
 
 - `GET /api/beans` returns `{ beans }`, each `{ id, roaster, name, archived,
-  offeredAt, createdAt, createdLocation, likelyDuplicates }`, by name, then
-  roaster, ignoring case. `offeredAt` lists the Locations offering it, by
-  name, none while it is Archived. `likelyDuplicates` lists the other Beans,
-  not Archived, with the same roaster and name, each `{ id, roaster, name
-  }`: none for an Archived Bean, and none of it for another's (#739).
+  batchesAtLocation, totalRemainingWeight, offeredAt, createdAt,
+  createdLocation, likelyDuplicates }`, by name, then roaster, ignoring
+  case. `offeredAt` lists the Locations offering it, by name, none while it
+  is Archived. `likelyDuplicates` lists the other Beans, not Archived, with
+  the same roaster and name, each `{ id, roaster, name }`: none for an
+  Archived Bean, and none of it for another's (#739). `batchesAtLocation`
+  is how many of its batches are not Archived and are at a Location now,
+  each counted once however many Locations it is at, and
+  `totalRemainingWeight` the sum of those batches' `totalRemainingWeight`,
+  so over the Locations that track them, worked out as each is read
+  (ADR-0037): null where no Location tracks any of them, which is not zero,
+  an untracked batch being counted and adding no weight (#764). An Archived
+  Bean has 0 and null, as no Location offers its batches. They are what the
+  Beans list's **Batches** and **Remaining in all** columns show, and what
+  the line beside the title of the Batches card on a Bean's page says, which
+  that page counts from the `batches` of the same read. The list reads them
+  for every Bean at once (`heldByBeans`): one query for the batches at a
+  Location, one for the Shots and one for the Batch Moves, with no query per
+  Bean. The read of one Bean counts them from the `batches` it returns
+  (`batchesHeld`), so the two never differ within one answer.
 - `GET /api/beans/:id` returns `{ bean }`, the same with its `content`, its
   `batches`, as the Bean Batches list shows them, the latest roasted first,
   and its `recipes`, the Recipes that name it or any of its batches (The

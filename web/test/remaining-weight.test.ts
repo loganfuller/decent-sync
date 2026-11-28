@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BatchAtLocation, EditSource, ItemVersion } from "../src/lib/api";
-import { atLines, atText, barOf, batchesCountText, dayText, differenceText, enteredBy, leftHereText, leftText, movedLine, startText, totalLine, totalText, weightLine, weightLineParts, weightText } from "../src/lib/remaining-weight";
+import { atLines, atText, barOf, batchesCountText, beanBatchesCells, dayText, differenceText, enteredBy, leftHereText, leftText, movedLine, startText, totalLine, totalText, weightLine, weightLineParts, weightText } from "../src/lib/remaining-weight";
 
 // What the management interface writes of a Bean Batch's Remaining Weight at a Location (#706), with what Batch Moves have brought and taken since its count started (#704),
 // and what a batch's page, the list of batches and the Enter weight dialog lead with (#726).
@@ -33,6 +33,19 @@ describe("a batch's Remaining Weight in words", () => {
     expect(batchesCountText([batch({ locations: [], totalRemainingWeight: null })])).toBe("None at a Location");
     // The release before gives no total, so its weights are added up (ADR-0025).
     expect(batchesCountText([{ archived: false, locations: [here({}), here({ remainingWeight: 100 })] }])).toBe("1 at a Location, 3520 g in all");
+  });
+
+  it("words a Bean's two cells in the Beans list from what the server counted, each a dash where it has no batch at a Location (#764)", () => {
+    expect(beanBatchesCells({ batchesAtLocation: 4, totalRemainingWeight: 17090 })).toEqual({ batches: "4", remaining: "17090 g" });
+    expect(beanBatchesCells({ batchesAtLocation: 1, totalRemainingWeight: 981.5 })).toEqual({ batches: "1", remaining: "981.5 g" });
+    // Tracked and used up is a weight, not untracked.
+    expect(beanBatchesCells({ batchesAtLocation: 1, totalRemainingWeight: 0 })).toEqual({ batches: "1", remaining: "0 g" });
+    // At a Location, and none with a weight.
+    expect(beanBatchesCells({ batchesAtLocation: 2, totalRemainingWeight: null })).toEqual({ batches: "2", remaining: "Not tracked" });
+    // No batch at a Location.
+    expect(beanBatchesCells({ batchesAtLocation: 0, totalRemainingWeight: null })).toEqual({});
+    // The release before sends neither (ADR-0025).
+    expect(beanBatchesCells({})).toEqual({});
   });
 
   it("names each Location a batch is at with its weight there", () => {

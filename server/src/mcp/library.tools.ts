@@ -112,6 +112,16 @@ const beanSummary = z.object({
   offeredAt: z
     .array(location)
     .describe("The Locations offering it, by name: each where one of its Bean Batches is, and each where it has no batch yet but a tablet there created, linked or un-archived it. None while it is Archived."),
+  batchesAtLocation: z
+    .number()
+    .int()
+    .describe("How many of its Bean Batches are not Archived and are at a Location now. A batch at several Locations is counted once, and one finished at every Location is not counted. 0 for an Archived Bean."),
+  totalRemainingWeight: z
+    .number()
+    .nullable()
+    .describe(
+      "The sum of those batches' Remaining Weights over the Locations that track them, in grams. Null where no Location tracks any of them, which is untracked, not 0: an untracked batch is counted in batchesAtLocation and adds no weight here.",
+    ),
   createdAt: joinedAt,
   createdLocation,
   likelyDuplicates: z
@@ -801,6 +811,8 @@ function beanOf(bean: BeanSummary | BeanView): z.infer<typeof beanSummary> {
     name: bean.name,
     archived: bean.archived,
     ...archivedOf(bean, null),
+    batchesAtLocation: bean.batchesAtLocation,
+    totalRemainingWeight: bean.totalRemainingWeight,
     offeredAt: bean.offeredAt.map(locationOf),
     createdAt: timeAt(bean.createdAt, bean.createdLocation),
     createdLocation: maybeLocation(bean.createdLocation),

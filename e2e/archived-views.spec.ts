@@ -277,7 +277,7 @@ test("the columns that only ever said Archived are gone, the Recipes list keeps 
   await page.goto("/library/profiles");
   await expect(headers("Profiles")).toHaveText(["Title", "Author", "Shown at", "Created at", "Kind", "Versions"]);
   await page.goto("/library/beans");
-  await expect(headers("Beans")).toHaveText(["Name", "Roaster", "Offered at", "Created at", "Attention"]);
+  await expect(headers("Beans")).toHaveText(["Name", "Roaster", "Offered at", "Created at", "Attention", "Batches", "Remaining in all"]);
   // A Bean with no batch anywhere is offered nowhere, and is still current.
   await expect(rows(page.getByRole("table", { name: "Beans", exact: true })).filter({ has: item(page, "Guji Natural") }).getByRole("cell").nth(2)).toHaveText("Nowhere");
 

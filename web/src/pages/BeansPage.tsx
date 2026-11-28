@@ -11,11 +11,14 @@ import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BeanSummary } from "@/lib/api";
+import { beanBatchesCells } from "@/lib/remaining-weight";
 import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
- * The Library's Beans and where each is offered, found by name or roaster.
+ * The Library's Beans and where each is offered, found by name or roaster,
+ * each with how many of its batches are at a Location and what they hold in
+ * all, as the server counts them (#764).
  * It opens on those not Archived, one offered nowhere among them, and lists
  * the Archived ones in a view of their own, each restored from its row
  * (#738). Beans join the Library from tablets, or are created here.
@@ -111,24 +114,31 @@ export function BeansPage() {
                 <TableHead>Offered at</TableHead>
                 <TableHead>Created at</TableHead>
                 <TableHead>Attention</TableHead>
+                <TableHead className="text-right">Batches</TableHead>
+                <TableHead className="text-right">Remaining in all</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {shown.map((bean) => (
-                <TableRow key={bean.id}>
-                  <TableCell className="font-medium">
-                    <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">
-                      {beanName(bean)}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{bean.roaster ?? <span className="text-muted-foreground">-</span>}</TableCell>
-                  <TableCell>{offeredAtText(bean)}</TableCell>
-                  <TableCell>{bean.createdLocation?.name ?? <span className="text-muted-foreground">-</span>}</TableCell>
-                  <TableCell>
-                    <BeanBadges bean={bean} />
-                  </TableCell>
-                </TableRow>
-              ))}
+              {shown.map((bean) => {
+                const held = beanBatchesCells(bean);
+                return (
+                  <TableRow key={bean.id}>
+                    <TableCell className="font-medium">
+                      <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">
+                        {beanName(bean)}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{bean.roaster ?? <span className="text-muted-foreground">-</span>}</TableCell>
+                    <TableCell>{offeredAtText(bean)}</TableCell>
+                    <TableCell>{bean.createdLocation?.name ?? <span className="text-muted-foreground">-</span>}</TableCell>
+                    <TableCell>
+                      <BeanBadges bean={bean} />
+                    </TableCell>
+                    <TableCell className={`text-right tabular-nums ${held.batches === undefined ? "text-muted-foreground" : ""}`}>{held.batches ?? "-"}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${typeof bean.totalRemainingWeight === "number" && held.remaining !== undefined ? "" : "text-muted-foreground"}`}>{held.remaining ?? "-"}</TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
