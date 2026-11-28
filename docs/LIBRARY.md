@@ -1612,6 +1612,7 @@ plugin is read the same.
 | What the report holds | What it is read as |
 |---|---|
 | A visible record new to the Library, saved from a version of a Profile (`parentId`), with that version hidden on the tablet within `PROFILE_SAVE_WINDOW_MS` of the new record's creation | A Save: a new version of the Profile, current everywhere |
+| Records new to the Library saved one over another from such a version, each hidden within the window of the next's creation, the last visible | A Save for each in turn, as two Saves between reports leave them: each a new version, the last current everywhere |
 | The same hide, in a later report than the new record | The same Save: the separate Profile the record was first taken as is folded into the one it was saved from |
 | A record new to the Library saved from a Library version, otherwise | A separate Profile, shown at the tablet's Location: a Save As New, a Duplicate once edited, a save over a bundled Profile |
 | An earlier version visible on the tablet while it holds the current one hidden, deleted or no more, where the report changed either | A return to that version, everywhere |

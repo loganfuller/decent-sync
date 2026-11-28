@@ -338,7 +338,10 @@ function savedFrom(record: Readonly<Record<string, unknown>>): string | null {
  *   no edit of whether the Profile is shown. Saved from the current
  *   version, or after it became current, it is current everywhere; saved
  *   from an earlier one before the current one became current, it was never
- *   current. Where the hide arrives in a later report, the record was taken
+ *   current. A report after two Saves or more holds each record but the last
+ *   hidden, by the Save over it: each is a version of the Profile in turn,
+ *   current or never current as the first is. Where the hide arrives in a
+ *   later report, the record was taken
  *   as a separate Profile first: a Profile of that one version, which
  *   joined the Library from this tablet and was started from the Profile it
  *   was saved from, is folded into it (`fold`).
@@ -382,8 +385,36 @@ function readings(
   /** Hides that are part of a Save or a return, so no edit of whether the Profile is shown. */
   const taken = new Set<string>();
   const read: ProfileIntakeStep[] = [];
+  /** Whether the tablet hid `from`, which `profile` was saved from, within PROFILE_SAVE_WINDOW_MS of `profile`'s creation, by the two records' own times. */
+  const hidOnSave = (profile: ReportedProfile, from: string): boolean => {
+    const parent = byId.get(from);
+    const created = localMs(profile.record.createdAt);
+    const hidden = parent && !parent.visible && !parent.deleted ? localMs(parent.record.updatedAt) : null;
+    return created !== null && hidden !== null && createdAt(profile) !== null && Math.abs(hidden - created) <= PROFILE_SAVE_WINDOW_MS;
+  };
+  /** The records new to the Library saved from another new to it, by the one each was saved from. */
+  const savedOver = new Map<string, ReportedProfile[]>();
+  for (const profile of byId.values()) {
+    const from = profile.bundled ? null : savedFrom(profile.record);
+    if (from !== null && stepOf.get(profile.id)?.kind === "add" && stepOf.get(from)?.kind === "add") savedOver.set(from, [...(savedOver.get(from) ?? []), profile]);
+  }
+  /**
+   * The Saves a record new to the Library begins, in the order they were
+   * made: itself, where visible, or else itself and the Saves begun by one
+   * saved over it, as a report after two Saves holds them; null where none
+   * ends in a visible record.
+   */
+  const savesFrom = (profile: ReportedProfile, depth = 0): ReportedProfile[] | null => {
+    if (profile.visible) return [profile];
+    if (depth >= byId.size) return null;
+    for (const next of savedOver.get(profile.id) ?? []) {
+      const rest = hidOnSave(next, profile.id) ? savesFrom(next, depth + 1) : null;
+      if (rest) return [profile, ...rest];
+    }
+    return null;
+  };
 
-  // A Save, and every other record saved from a Library version.
+  // A Save, or several one over another, and every other record saved from a Library version.
   for (const profile of byId.values()) {
     const step = stepOf.get(profile.id);
     const from = profile.bundled ? null : savedFrom(profile.record);
@@ -392,19 +423,21 @@ function readings(
     const own = standings.versions.get(profile.id);
     if (!adding && !own) continue;
     const target = profileOf(from);
-    const parent = byId.get(from);
-    const created = localMs(profile.record.createdAt);
-    const hidden = parent && !parent.visible && !parent.deleted ? localMs(parent.record.updatedAt) : null;
     const at = createdAt(profile);
-    const saved = target !== null && profile.visible && created !== null && hidden !== null && at !== null && Math.abs(hidden - created) <= PROFILE_SAVE_WINDOW_MS;
-    if (!saved) {
+    const saves = target !== null && hidOnSave(profile, from) ? (adding ? savesFrom(profile) : profile.visible ? [profile] : null) : null;
+    if (target === null || at === null || saves === null) {
       if (adding) step.separate = true;
       continue;
     }
+    // A Save over one of these is current, or never was, as the first is.
     const current = from === target.currentVersionId || target.currentSince === null || at.getTime() > target.currentSince.getTime();
     if (adding) {
-      step.versionOf = target.id;
-      read.push({ kind: "save", profileId: target.id, version: profile.id, from, at, current });
+      let over = from;
+      for (const save of saves) {
+        (stepOf.get(save.id) as Extract<ProfileIntakeStep, { kind: "add" }>).versionOf = target.id;
+        read.push({ kind: "save", profileId: target.id, version: save.id, from: over, at: createdAt(save)!, current });
+        over = save.id;
+      }
     } else {
       // Taken as a separate Profile by an earlier report: folded only where that Profile is this save's own and nothing else's.
       const theirs = own ? standings.profiles.get(own.profileId) : undefined;

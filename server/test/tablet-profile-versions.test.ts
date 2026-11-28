@@ -7,7 +7,8 @@ import { type TestServer, startTestServer } from "./support/test-server.js";
 // Seam 1 for ticket #737: what a barista does to a Profile in Streamline,
 // read from the tablet's report as ADR-0038 has it. A Save is a new version,
 // current at every Location showing the Profile, credited to the Machine,
-// whether its two records arrive in one report or two; a Save As New and a
+// whether its two records arrive in one report or two, and two Saves in one
+// report as two versions in turn; a Save As New and a
 // save over a bundled Profile are each a separate Profile at the tablet's
 // Location; a Reset is a return to an earlier version; an earlier version
 // made visible beside the current one is hidden again; a save made before a
@@ -142,6 +143,34 @@ describe("A tablet's report read for what was done to a Profile's versions", { t
     await expectSaved("Saved", held, renamed, saved, "Saved cafe 1", 3);
     await expect.poll(async () => (await view(renamed)).title).toBe("Saved House Blend");
     await expect.poll(() => (held.lab.profiles().find((record) => record.id === renamed)?.profile as Record_ | undefined)?.title, { timeout: 20_000 }).toBe("Saved House Blend");
+  });
+
+  it("reads two Saves in one report as two new versions in turn, the last current everywhere", async () => {
+    const held = await scenario("Twice", 73771, 2);
+    held.lab.loseNetwork();
+    const saved = String((await held.lab.addProfile(derivedProfile("Twice House", 2.25), { parentId: held.first })).id);
+    const again = String((await held.lab.addProfile(derivedProfile("Twice House", 2.5), { parentId: saved })).id);
+    held.lab.restoreNetwork();
+    await expect.poll(() => shownAt("Twice", again), { timeout: 20_000 }).toEqual(held.everywhere);
+    expect(await shownAt("Twice", saved)).toEqual([]);
+    expect(await shownAt("Twice", held.first)).toEqual([]);
+    expect(await held.recipeProfile()).toBe(again);
+    // The cafe's tablet is written the last version in place of the first, and nothing of the one between, which no Location shows.
+    await holds(held.cafe, again, "visible");
+    await holds(held.cafe, held.first, "hidden");
+    expect(visibilityOn(held.cafe, saved)).toBeUndefined();
+    await holds(held.lab, saved, "hidden");
+    const read = await versionsOf(again);
+    expect(read.profile).toEqual({ profileId: held.profileId, currentVersionId: again });
+    expect(read.versions.map((version) => [version.id, version.number, version.current, version.neverCurrent])).toEqual([
+      [again, 3, true, false],
+      [saved, 2, false, false],
+      [held.first, 1, false, false],
+    ]);
+    expect(read.history.map((entry) => [entry.version.id, entry.as, entry.replaced?.id])).toEqual([
+      [again, "version", saved],
+      [saved, "version", held.first],
+    ]);
   });
 
   it("ends the same where the hide arrives in a later report: the separate Profile first made is folded into the one it was saved from", async () => {

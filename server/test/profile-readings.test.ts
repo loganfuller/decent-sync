@@ -149,6 +149,27 @@ describe.each(RECORDINGS)("reading a tablet's report of what Streamline $streaml
     expect(read(again.before, again.after, ids(again.before), then)).toEqual([`add ${third}: version of mine`, `save ${third} over ${second} in mine: current`]);
   });
 
+  it("reads two Saves in one report as two versions in turn, each current, the first hidden by the second", () => {
+    const { before } = step("save");
+    const { after } = step("saveAgain");
+    const known = standings({ stock, mine: { standing: profile(first, { startedFromId: "stock" }), versions: [first] } });
+    expect(read(before, after, ids(before), known)).toEqual([
+      `add ${second}: version of mine`,
+      `add ${third}: version of mine`,
+      `save ${second} over ${first} in mine: current`,
+      `save ${third} over ${second} in mine: current`,
+    ]);
+    // Saved over a version another had taken the place of, both are versions that were never current.
+    const newer = "profile:11111111111111111111";
+    const crossed = standings({ stock, mine: { standing: profile(newer, { currentSince: new Date(Date.parse(utc(gained(step("saveAgain")).createdAt)) + 60_000) }), versions: [newer, first] } });
+    expect(read(before, after, ids(before), crossed)).toEqual([
+      `add ${second}: version of mine`,
+      `add ${third}: version of mine`,
+      `save ${second} over ${first} in mine: never current`,
+      `save ${third} over ${second} in mine: never current`,
+    ]);
+  });
+
   it("reads a Save whose hide arrives in a later report as a separate Profile first, then folds that Profile into the one it was saved from", () => {
     const { before, after } = step("save");
     const caught = between(before, after, second);
