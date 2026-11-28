@@ -214,6 +214,8 @@ test("attaches a Profile to another from its page, after one confirmation that l
   const house = ((await (await page.request.get(`/api/profiles/${encodeURIComponent(ids["House Soak"]!)}`)).json()) as { profile: { profileId: string } }).profile.profileId;
 
   await page.goto(`/library/profiles/${encodeURIComponent(ids["Stray Soak"]!)}`);
+  // The stray gains a version while its page is open, which the dialog reads as it opens.
+  await publishVersion(page, ids["Stray Soak"]!, 51);
   // It is in the page's menu of more actions.
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Attach to another Profile" }).click();
@@ -222,7 +224,8 @@ test("attaches a Profile to another from its page, after one confirmation that l
   await dialog.getByLabel("Attach it to").click();
   await page.getByRole("option", { name: "House Soak" }).click();
   await expect(dialog.getByText("Stray Soak's steps become the current version of House Soak, under House Soak's title, author and notes.")).toBeVisible();
-  await expect(dialog.getByRole("region", { name: "What changed" })).toContainText("45 g, unless a Recipe sets a yield");
+  await expect(dialog.getByRole("region", { name: "What changed" })).toContainText("51 g, unless a Recipe sets a yield");
+  await expect(dialog.getByRole("region", { name: "What changed" })).not.toContainText("45 g");
   await expect(dialog.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Attach lab"]);
   await expect(dialog.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem")).toHaveText([/^House EspressoAttach lab/, /^Stray EspressoAttach lab/]);
   await dialog.getByRole("button", { name: "Attach", exact: true }).click();
@@ -230,8 +233,9 @@ test("attaches a Profile to another from its page, after one confirmation that l
   // The Profile it was attached to, at its own address, under its own title, with the stray's steps current.
   await expect(page).toHaveURL(new RegExp(`/library/profiles/${house}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("House Soak");
-  await expect(page.getByRole("status").filter({ hasText: "Version 2, attached from another Profile, is now this Profile's current version." })).toBeVisible();
-  await expect(await versionHistory(page)).toHaveText([/^Version 2 became current, attached from "Stray Soak"/]);
+  // The stray's two versions joined as Versions 2 and 3, with the history they had.
+  await expect(page.getByRole("status").filter({ hasText: "Version 3, attached from another Profile, is now this Profile's current version." })).toBeVisible();
+  await expect(await versionHistory(page)).toHaveText([/^Version 3 became current, attached from "Stray Soak"/, /^Version 3 became current/]);
   const recipes = page.getByRole("region", { name: "Recipes on this version" });
   await expect(recipes).toContainText("House Espresso");
   await expect(recipes).toContainText("Stray Espresso");

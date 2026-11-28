@@ -94,7 +94,8 @@ There is nothing to do, but two things differ from before:
   sending them.
 
 A Profile's page now lists its history, each change of its current version
-from this release on, and offers **Attach to another Profile** for a Profile
+from this release on, and offers **Attach to another Profile**, in its
+**More actions** menu (⋯), for a Profile
 that is really the newest version of another, such as an extra row the
 conversion above left.
 

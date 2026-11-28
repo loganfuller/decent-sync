@@ -461,7 +461,8 @@ export function AttachDialog({
   const mayChangeAt = useMayChangeAt();
   const [others, setOthers] = useState<ProfileSummary[]>();
   const [toId, setToId] = useState("");
-  const [own, setOwn] = useState<RecipeOnProfile[]>();
+  // The Profile attached, as read again when the dialog opens: it may have gained a version, or changed where it is shown, since the page read it.
+  const [own, setOwn] = useState<Reach>();
   const [reach, setReach] = useState<Reach>();
   const [attaching, setAttaching] = useState(false);
   const [error, setError] = useState<string>();
@@ -475,11 +476,11 @@ export function AttachDialog({
       ({ profiles }) => current && setOthers(profiles.filter((other) => !other.bundled && !other.archived && (other.profileId ?? other.id) !== ownId)),
       failed,
     );
-    api<{ recipes: RecipeOnProfile[] }>("GET", `/profiles/${encodeURIComponent(profile.id)}/recipes`).then(({ recipes }) => current && setOwn(recipes), failed);
+    readReach(ownId).then((read) => current && setOwn(read), failed);
     return () => {
       current = false;
     };
-  }, [open, ownId, profile.id]);
+  }, [open, ownId]);
 
   useEffect(() => {
     if (!open || toId === "") return;
@@ -499,12 +500,12 @@ export function AttachDialog({
     setError(undefined);
   };
 
-  const places = new Map([...shownAt(profile), ...(reach ? shownAt(reach.current) : [])].map((location) => [location.id, location]));
+  const places = new Map([...(own ? shownAt(own.current) : []), ...(reach ? shownAt(reach.current) : [])].map((location) => [location.id, location]));
   const showing = [...places.values()].sort((a, b) => a.name.localeCompare(b.name));
   const elsewhere = showing.filter((location) => !mayChangeAt(location.id));
   const target = reach && name(reach.current);
   const before = reach ? definitionOf(reach.current) : null;
-  const after = definitionOf(profile);
+  const after = own ? definitionOf(own.current) : null;
   const changes = before && after ? differences(before, after) : null;
 
   async function submit(event: FormEvent) {
@@ -584,7 +585,7 @@ export function AttachDialog({
                     )}
                   </section>
                 )}
-                <ReachLists showing={showing} recipes={[...reach.recipes, ...own]} elsewhere={elsewhere} />
+                <ReachLists showing={showing} recipes={[...reach.recipes, ...own.recipes]} elsewhere={elsewhere} />
               </>
             )}
 
