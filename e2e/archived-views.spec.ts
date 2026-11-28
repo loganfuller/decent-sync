@@ -293,6 +293,13 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await expect(refusal).toContainText("A code is one batch's until that batch is Archived.");
   await expect(refusal.getByRole("link")).toHaveAttribute("href", /^\/library\/bean-batches\//);
   await expect(row("LR-0405")).toHaveCount(1);
+
+  // Without the Beans the page can't tell a batch of an Archived Bean from a current one, so it says so and lists none.
+  await page.route("**/api/beans", (route) => route.fulfill({ status: 503, json: { message: "The Beans could not be read" } }));
+  await page.goto("/library/bean-batches");
+  await expect(page.getByRole("alert").filter({ hasText: "The Beans could not be read" })).toBeVisible();
+  await expect(page.getByText("LR-0380")).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Bean Batches", exact: true })).toHaveCount(0);
 });
 
 test("a search looks only in the view shown, counts its matches, and says what the other view has too, leading there with the search kept", async ({ page }) => {

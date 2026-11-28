@@ -31,15 +31,10 @@ export function BeanBatchesPage() {
   const mayChange = useMayChange();
   const view = useListView(ARCHIVED_VIEW);
   // With the Beans, which a new batch may be of, and which say whether a batch's Bean is Archived: a batch's own row
-  // doesn't. A list without them still shows, each batch then taken as of a Bean that is not.
+  // doesn't. Without them a batch of an Archived Bean would be listed as current, so a load that can't read them
+  // fails, and the list stays as last read, under the error.
   const load = useCallback(async () => {
-    const [{ batches }, beans] = await Promise.all([
-      api<{ batches: BeanBatchSummary[] }>("GET", "/bean-batches"),
-      api<{ beans: BeanSummary[] }>("GET", "/beans").then(
-        ({ beans }) => beans,
-        () => [] as BeanSummary[],
-      ),
-    ]);
+    const [{ batches }, { beans }] = await Promise.all([api<{ batches: BeanBatchSummary[] }>("GET", "/bean-batches"), api<{ beans: BeanSummary[] }>("GET", "/beans")]);
     return { batches, beans };
   }, []);
   const { data, error, reload } = usePolled(load, DETAILS_POLL_MS);
