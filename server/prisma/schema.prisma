@@ -1673,6 +1673,12 @@ model Draft {
   saves                 Int             @default(1)
   /// When it was started, by PostgreSQL's clock.
   createdAt             DateTime        @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
+  /// For one started from a Library Profile, that Profile's title, author
+  /// and notes as it read them then (`{ title, author, notes }`), which what
+  /// it changed of them is worked out against (#667, #736). Null for any
+  /// other, and for one a release before kept none of, which works them out
+  /// from the Profile's history instead (`textWhenStarted`).
+  startedText           Json?           @map("started_text") @db.JsonB
 
   following DraftFollowing?
   trials    DraftTrial[]
