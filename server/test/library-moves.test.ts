@@ -811,6 +811,19 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 300, measuredAgainst: 300 });
   });
 
+  it("takes no weight typed on a tablet's record of a batch finished at a Location as the initial amount of its next stay there (#763)", async () => {
+    const id = await batchAt(lab, { remainingWeight: 1000 });
+    expect((await put(id, lab, { atLocation: false })).status).toBe(200);
+    await expect.poll(() => held(lab.tablet, id)?.archived, { timeout: 15_000 }).toBe(true);
+    // A barista sets zero on the archived record: kept as a weight alone, while the batch is not there.
+    await lab.tablet.editBatch(held(lab.tablet, id)!.id, { weightRemaining: 0 });
+    await expect.poll(async () => (await versions(id))[0]?.fields, { timeout: 15_000 }).toEqual({ remainingWeight: 0 });
+
+    expect((await put(id, lab, { atLocation: true, remainingWeight: 900 })).status).toBe(200);
+    expect((await put(id, lab, { remainingWeight: 850 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
+  });
+
   it("reads a list of many moved batches with no query per batch", async () => {
     const url = new URL(adminDatabaseUrl());
     url.pathname = `/${server.database}`;

@@ -129,7 +129,9 @@ export async function movedSince(db: Pick<Prisma.TransactionClient, "$queryRaw">
  * (`seq`). Its initial amount is the first weight a count started from
  * since: a weight entered, the roasted weight a new batch starts with, or
  * the amount a move brought where it had none, each a version setting
- * `remainingWeight` at the Location. A weight cleared since starts it over,
+ * `remainingWeight` at the Location, while the batch is there: a weight
+ * typed on a tablet's record of a batch finished there, kept alone, is no
+ * stay's initial amount. A weight cleared since starts it over,
  * as nothing is known of the batch while it was untracked. The moves since
  * are those that count against the stay's counts from that one on, as
  * `movedSince` counts them against the current one, so a move re-tagged to a
@@ -161,14 +163,22 @@ export async function measuredAgainst(db: Pick<Prisma.TransactionClient, "$query
     counts: Set<string>;
   }
   const stays = new Map<string, Stay>();
+  // Where the batch has left and not been added again: a weight entered on a tablet's record of it there meanwhile is kept alone and starts no stay.
+  const away = new Set<string>();
+  const leave = (key: string) => {
+    stays.delete(key);
+    away.add(key);
+  };
   for (const version of versions) {
     const fields = typeof version.fields === "object" && version.fields !== null ? (version.fields as Record<string, unknown>) : {};
     // A move of all of it, kept at the Location joined, ends the stay at the Location left.
-    if (typeof fields.movedFrom === "string" && fields.movedAll === true) stays.delete(countKey(version.batchId, fields.movedFrom.toLowerCase()));
+    if (typeof fields.movedFrom === "string" && fields.movedAll === true) leave(countKey(version.batchId, fields.movedFrom.toLowerCase()));
     if (version.locationId === null) continue;
     const key = countKey(version.batchId, version.locationId);
-    if (fields.atLocation === false) stays.delete(key);
-    else if (Object.prototype.hasOwnProperty.call(fields, "remainingWeight")) {
+    if (fields.atLocation === false) leave(key);
+    else if (fields.atLocation === true) away.delete(key);
+    if (fields.atLocation === false || away.has(key)) continue;
+    if (Object.prototype.hasOwnProperty.call(fields, "remainingWeight")) {
       const weight = fields.remainingWeight;
       if (typeof weight !== "number") stays.delete(key);
       else {
