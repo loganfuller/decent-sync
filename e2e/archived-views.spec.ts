@@ -294,6 +294,20 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await expect(refusal.getByRole("link")).toHaveAttribute("href", /^\/library\/bean-batches\//);
   await expect(row("LR-0405")).toHaveCount(1);
 
+  // A restore allowed returns the batch to Current, as it is at a Location still, of a Bean that is not Archived.
+  const { batches } = (await (await page.request.get("/api/bean-batches")).json()) as { batches: { bean: { id: string; name: string | null } }[] };
+  const house = batches.find(({ bean }) => bean.name === "House Espresso")!.bean.id;
+  const restored = (await post<{ batch: { id: string } }>(page, "/api/bean-batches", { beanId: house, content: { roastDate: "2026-11-26", batchCode: "LR-0420" }, locations: [{ locationId: seeded.downtown.id }] })).batch.id;
+  await archive(page, `bean-batches/${restored}`);
+  await page.goto("/library/bean-batches?view=archived");
+  await row("LR-0420").getByRole("button", { name: /^Restore / }).click();
+  await expect(row("LR-0420")).toHaveCount(0);
+  await expect(control(page, "Bean Batches").getByRole("radio")).toHaveText(["Current 3", "Finished and Archived 3"]);
+  await choice(page, "Bean Batches", "Current").click();
+  await expect(rows(current).filter({ hasText: "LR-0420" })).toHaveCount(1);
+  // Gone again, so the later tests count the seed's batches alone.
+  expect((await page.request.delete(`/api/bean-batches/${restored}`)).status()).toBe(204);
+
   // Without the Beans the page can't tell a batch of an Archived Bean from a current one, so it says so and lists none.
   await page.route("**/api/beans", (route) => route.fulfill({ status: 503, json: { message: "The Beans could not be read" } }));
   await page.goto("/library/bean-batches");
@@ -348,6 +362,10 @@ test("a search looks only in the view shown, counts its matches, and says what t
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Downtown"]);
   await recipes.getByRole("searchbox").fill("river");
   await expect(recipes.getByRole("status")).toHaveText("1 of 2 Recipes");
+  await expect(recipes.getByRole("link", { name: "1 current Recipe matches too" })).toBeVisible();
+  // By its Bean alone: the current House is of House Espresso.
+  await recipes.getByRole("searchbox").fill("espresso");
+  await expect(recipes.getByRole("status")).toHaveText("0 of 2 Recipes");
   await expect(recipes.getByRole("link", { name: "1 current Recipe matches too" })).toBeVisible();
 
   await page.goto("/library/grinders?q=mythos");
