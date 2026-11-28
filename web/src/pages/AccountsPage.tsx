@@ -213,9 +213,9 @@ function describeRole({ role, locations }: { role: Role; locations: { name: stri
  * The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a column the
  * active have no use for. Below `md`, as on a phone, an account's email, role and when it was deactivated are lines
  * under its name rather than columns of their own, and its buttons are stacked, so every row's buttons are in view
- * without scrolling sideways (#751). At any width a name, email or Location with no space in it breaks anywhere, so
- * none widens the table past the screen, as on a tablet held upright. The buttons' cell is drawn at any width, so a
- * dialog open from a row stays open as a phone turns.
+ * without scrolling sideways (#751); there an email or Location with no space in it breaks anywhere. At any width a
+ * name with no space in it breaks anywhere too, so none widens the table past the screen, as on a tablet held
+ * upright. The buttons' cell is drawn at any width, so a dialog open from a row stays open as a phone turns.
  */
 function AccountTable({
   accounts,
@@ -256,7 +256,8 @@ function AccountTable({
         <TableBody>
           {accounts.map((account) => (
             <TableRow key={account.id}>
-              <TableCell className={`font-medium whitespace-normal [overflow-wrap:anywhere] ${narrow ? "align-top" : ""}`}>
+              {/* A name with no space in it breaks anywhere, wide keeping room for an ordinary word, so an ordinary name stays whole. */}
+              <TableCell className={`font-medium whitespace-normal [overflow-wrap:anywhere] ${narrow ? "align-top" : "min-w-32"}`}>
                 <span className="flex items-center gap-2">
                   {account.name}
                   {account.id === me && <Badge variant="secondary">You</Badge>}
@@ -271,8 +272,8 @@ function AccountTable({
               </TableCell>
               {!narrow && (
                 <>
-                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{account.email}</TableCell>
-                  <TableCell className="whitespace-normal [overflow-wrap:anywhere]">{describeRole(account)}</TableCell>
+                  <TableCell>{account.email}</TableCell>
+                  <TableCell className="whitespace-normal">{describeRole(account)}</TableCell>
                   {deactivated && <TableCell>{account.deactivatedAt && formatTime(account.deactivatedAt)}</TableCell>}
                 </>
               )}

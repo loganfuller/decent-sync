@@ -157,7 +157,7 @@ async function expectChosenStandsOut(chosen: Locator, other: Locator, theme: str
   expect(Math.max(unchosen.fill, unchosen.border), `${theme}: the other segment's fill or border against the track`).toBeLessThan(3);
 }
 
-/** That every button of a table's rows is in view at a phone's width, with nothing to scroll sideways to reach one (#751). */
+/** That every button of a table's rows is in view at the width just set, with nothing to scroll sideways to reach one (#751). */
 async function expectActionsInView(table: Locator, width: number) {
   await expect(table.getByRole("button").first()).toBeVisible();
   // Measured until the layout has settled at the width just set.
