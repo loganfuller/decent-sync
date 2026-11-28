@@ -140,6 +140,19 @@ Anything a barista enters on a tablet joins the Library by itself. You can enter
 
 The batch, with its Bean, is written to the tablets at that Location. Given a roasted weight, its remaining weight there starts at that weight; type another under **Remaining weight (g)** if some of it is already gone. A batch is created at one Location, so its weight is counted once, and reaches another by [a move](#move-a-bean-batch-to-another-location-or-finish-it-there).
 
+### See how much of each Bean there is
+
+The Beans list says how much of each Bean there is, in two columns at the right of each row:
+
+| Column | What it gives |
+|---|---|
+| **Batches** | How many of the Bean's batches are at a Location now. A batch at several Locations is counted once. |
+| **Remaining in all** | What those batches hold in all, in grams: the sum of their remaining weights over the Locations that track them. |
+
+A batch finished at every Location, or Archived, adds to neither. A batch that no Location tracks is counted under **Batches** and adds no weight, since untracked is not zero: a Bean whose batches are all untracked reads **Not tracked** under **Remaining in all**. A Bean with no batch at a Location has a dash in both.
+
+The two say what the line beside the title of the Bean's **Batches** card does, and how much is at each Location is on the Bean's page. The list's Archived view has neither column, as an Archived Bean's batches are at no Location.
+
 ### See a Bean's batches
 
 A Bean's page leads with its **Batches** card: its roasts that are at a Location now, the latest first. Beside the card's title is how many there are and what those Locations hold in all, such as "4 at a Location, 17090 g in all", or "none with a weight" where no Location tracks one.

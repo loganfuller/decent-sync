@@ -47,6 +47,19 @@ export function batchesCountText(batches: readonly { archived: boolean; location
   return `${here.length} at a Location, ${totals.length === 0 ? "none with a weight" : `${grams(totals.reduce((sum, total) => sum + total, 0))} in all`}`;
 }
 
+/**
+ * A Bean's two cells in the Beans list (#764), which say what that line
+ * does: how many of its batches are at a Location, and what the Locations
+ * that track them hold in all, "Not tracked" where none tracks one. Each is
+ * undefined, for a dash, where the Bean has no batch at a Location, and
+ * where the release before answered with neither, as it may during a deploy
+ * (ADR-0025). The server counts both; nothing here adds up batches.
+ */
+export function beanBatchesCells(bean: { batchesAtLocation?: number; totalRemainingWeight?: number | null }): { batches?: string; remaining?: string } {
+  if (bean.batchesAtLocation === undefined || bean.batchesAtLocation <= 0) return {};
+  return { batches: String(bean.batchesAtLocation), remaining: weightText(bean.totalRemainingWeight ?? null) };
+}
+
 /** Where a batch is, by Location name, with its Remaining Weight at each. */
 export function atText(locations: BatchAtLocation[]): string {
   return locations.length === 0 ? "Nowhere" : locations.map((here) => `${here.location.name} (${weightText(here.remainingWeight).toLowerCase()})`).join(", ");
