@@ -1,7 +1,7 @@
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { NO_DYE2_LISTS } from "../server/test/support/simulated-tablet.js";
 import { useFreshServer } from "./support/fresh-server.js";
-import { expectFits, textContrast } from "./support/layout.js";
+import { contrasts, expectFits, textContrast } from "./support/layout.js";
 import { rows } from "./support/locators.js";
 import { createLocation, signInAsAdmin } from "./support/seed.js";
 import { tabletAt } from "./support/tablets.js";
@@ -15,6 +15,7 @@ import { expectTip } from "./support/tooltips.js";
 // built plugin brings the Profiles; its serial is made up.
 const server = useFreshServer({ env: { SYNC_HEARTBEAT_SECONDS: "1" } });
 const PHONE = { width: 393, height: 852 };
+const TABLET = { width: 820, height: 1180 };
 const WIDE = { width: 1280, height: 800 };
 
 async function post<T>(page: Page, path: string, data: unknown): Promise<T> {
@@ -137,16 +138,49 @@ function lists(): List[] {
 }
 
 const control = (page: Page, title: string) => page.getByRole("radiogroup", { name: `Which ${title}` });
-const choice = (page: Page, title: string, name: string) => control(page, title).getByRole("radio", { name: new RegExp(`^${name} \\d+$`) });
+// A choice is named as its view and its count apart, "Archived, 2 items", where its text runs them together as "Archived 2" (#751).
+const choice = (page: Page, title: string, name: string) => control(page, title).getByRole("radio", { name: new RegExp(`^${name}, \\d+ items?$`) });
 const second = (list: List) => (list.title === "Bean Batches" ? "Finished and Archived" : "Archived");
 const item = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("link", { name, exact: true });
 
-/** Runs `work` with a page signed in as a new account: Staff working at the Location, or a Viewer. */
-async function asNew(page: Page, browser: Browser, role: "staff" | "viewer", locationId: string | undefined, work: (page: Page) => Promise<void>) {
+/**
+ * That a segmented control's chosen item is told apart from its track by its fill or its border at 3:1 or more, and
+ * its text reads, while the other item has neither, so it is the choice that stands out and not every item.
+ */
+async function expectChosenStandsOut(chosen: Locator, other: Locator, theme: string) {
+  await expect(chosen).toBeChecked();
+  await expect(other).not.toBeChecked();
+  const measured = await contrasts(chosen);
+  expect(Math.max(measured.fill, measured.border), `${theme}: the chosen segment's fill or border against the track`).toBeGreaterThanOrEqual(3);
+  expect(measured.text, `${theme}: the chosen segment's text`).toBeGreaterThanOrEqual(4.5);
+  const unchosen = await contrasts(other);
+  expect(Math.max(unchosen.fill, unchosen.border), `${theme}: the other segment's fill or border against the track`).toBeLessThan(3);
+}
+
+/** That every button of a table's rows is in view at the width just set, with nothing to scroll sideways to reach one (#751). */
+async function expectActionsInView(table: Locator, width: number) {
+  await expect(table.getByRole("button").first()).toBeVisible();
+  // Measured until the layout has settled at the width just set.
+  await expect
+    .poll(() =>
+      table.evaluate((element) => {
+        const container = element.parentElement!;
+        return {
+          scrolls: container.scrollWidth > container.clientWidth,
+          beyond: Math.max(...[...element.querySelectorAll("button")].map((button) => button.getBoundingClientRect().right)) > window.innerWidth,
+        };
+      }),
+    )
+    .toEqual({ scrolls: false, beyond: false });
+  expect(await table.page().evaluate(() => window.innerWidth)).toBe(width);
+}
+
+/** Runs `work` with a page signed in as a new account: Staff working at the Location, or a Viewer, named Sam Staff or Val Viewer unless `name` says otherwise. */
+async function asNew(page: Page, browser: Browser, role: "staff" | "viewer", locationId: string | undefined, work: (page: Page) => Promise<void>, name = role === "staff" ? "Sam Staff" : "Val Viewer") {
   const { link } = await post<{ link: string }>(page, "/api/invites", { email: `${role}-${Date.now()}@example.com`, role, locationIds: locationId ? [locationId] : [] });
   const context = await browser.newContext({ baseURL: server.url() });
   try {
-    const accepted = await context.request.post(`/api/invite-links/${new URL(link).pathname.split("/").at(-1)}/accept`, { data: { name: role === "staff" ? "Sam Staff" : "Val Viewer", password: "account password 1" } });
+    const accepted = await context.request.post(`/api/invite-links/${new URL(link).pathname.split("/").at(-1)}/accept`, { data: { name, password: "account password 1" } });
     expect(accepted.status()).toBe(201);
     await work(await context.newPage());
   } finally {
@@ -170,6 +204,7 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       await expect(table).not.toContainText("Archived");
       await expect(choice(page, list.title, "Current")).toBeChecked();
       await expect(control(page, list.title).getByRole("radio")).toHaveText([/^Current \d+$/, new RegExp(`^${second(list)} \\d+$`)]);
+      await expect(choice(page, list.title, second(list))).toBeVisible();
 
       // One toolbar: New, the search, named with no label drawn, and the control at the right end.
       const search = page.getByRole("search", { name: list.find });
@@ -198,6 +233,8 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       await page.emulateMedia({ colorScheme: "dark" });
       await expect(page.locator("html")).toHaveClass(/\bdark\b/);
       expect(await textContrast(archived.getByRole("button", { name: /^Restore / }).first()), "dark: Restore").toBeGreaterThanOrEqual(4.5);
+      // The chosen view is told apart by more than its text's brightness: its fill or border stands 3:1 from the track (#751).
+      await expectChosenStandsOut(choice(page, list.title, second(list)), choice(page, list.title, "Current"), "dark");
       await page.setViewportSize(PHONE);
       await expectFits(page, PHONE.width);
       // Back returns to the current view, opened afresh without the address naming one.
@@ -274,6 +311,9 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await expect(rows(current).filter({ hasText: "LR-0411" })).toHaveCount(1);
   await expect(rows(current).filter({ hasText: "LR-0405" })).toHaveCount(1);
   await expect(control(page, "Bean Batches").getByRole("radio")).toHaveText(["Current 2", "Finished and Archived 3"]);
+  // A screen reader hears each as a view and a count, not "Finished and Archived 3".
+  await expect(control(page, "Bean Batches").getByRole("radio").first()).toHaveAccessibleName("Current, 2 items");
+  await expect(control(page, "Bean Batches").getByRole("radio").last()).toHaveAccessibleName("Finished and Archived, 3 items");
 
   await choice(page, "Bean Batches", "Finished and Archived").click();
   const done = page.getByRole("table", { name: "Finished and Archived Bean Batches" });
@@ -326,23 +366,31 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
 test("a search looks only in the view shown, counts its matches, and says what the other view has too, leading there with the search kept", async ({ page }) => {
   await page.goto("/library/beans");
   const beans = page.getByRole("search", { name: "Find a Bean" });
+  // The status line is there, empty, before anything is typed, so the first search's count is heard as it changes (#751).
+  await expect(beans.getByRole("status")).toHaveText("");
   await beans.getByRole("searchbox").fill("guji");
   await expect(page).toHaveURL(/\/library\/beans\?q=guji$/);
   await expect(rows(page.getByRole("table", { name: "Beans", exact: true }))).toHaveText([/^Guji Natural/]);
-  await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans");
+  await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans, 1 Archived Bean matches too");
   // By roaster too, and what is hidden never just reads as no match.
   await beans.getByRole("searchbox").fill("lantern guji");
-  await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans");
+  await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans, 1 Archived Bean matches too");
   await beans.getByRole("searchbox").fill("guji lantern coffee");
   await expect(beans.getByRole("link", { name: "1 Archived Bean matches too" })).toBeVisible();
+  // The status line says the other view's matches too, so a screen reader typing hears more than a dead end (#751),
+  // and a search matching nothing here says so once, there, with no count of none (#751).
+  await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans, 1 Archived Bean matches too");
   await beans.getByRole("searchbox").fill("decaf");
-  await expect(page.getByText("No Bean matches.")).toBeVisible();
+  await expect(beans.getByRole("status")).toHaveText("No Bean matches, 1 Archived Bean matches too");
+  await expect(beans.getByRole("status").getByRole("link", { name: "1 Archived Bean matches too" })).toBeVisible();
+  await expect(page.getByRole("main").getByText(/No Bean matches|0 of/)).toHaveCount(1);
   await beans.getByRole("link", { name: "1 Archived Bean matches too" }).click();
   await expect(page).toHaveURL(/\/library\/beans\?q=decaf&view=archived$/);
   await expect(rows(page.getByRole("table", { name: "Archived Beans" }))).toHaveText([/^Old Decaf/]);
   await expect(beans.getByRole("status")).toHaveText("1 of 2 Beans");
   await beans.getByRole("searchbox").fill("o");
   await expect(beans.getByRole("link", { name: "2 current Beans match too" })).toBeVisible();
+  await expect(beans.getByRole("status")).toHaveText(/^\d+ of \d+ Beans, 2 current Beans match too$/);
   await beans.getByRole("link", { name: "2 current Beans match too" }).click();
   await expect(page).toHaveURL(/\/library\/beans\?q=o$/);
   await page.setViewportSize(PHONE);
@@ -352,8 +400,8 @@ test("a search looks only in the view shown, counts its matches, and says what t
   // Bean Batches, found as before, with the other view's line in its own words.
   await page.goto("/library/bean-batches?q=LR-03");
   const batches = page.getByRole("search", { name: "Find a batch" });
-  await expect(page.getByText("No batch matches.")).toBeVisible();
-  await expect(batches.getByRole("status")).toHaveText("0 of 2 batches");
+  await expect(batches.getByRole("status")).toHaveText("No batch matches, 2 finished or Archived batches match too");
+  await expect(page.getByRole("main").getByText(/No batch matches|0 of/)).toHaveCount(1);
   await batches.getByRole("link", { name: "2 finished or Archived batches match too" }).click();
   await expect(rows(page.getByRole("table", { name: "Finished and Archived Bean Batches" }))).toHaveCount(2);
   await batches.getByRole("searchbox").fill("LR-04");
@@ -362,17 +410,18 @@ test("a search looks only in the view shown, counts its matches, and says what t
   // Recipes by name, Bean or Profile; Grinders by model; Profiles by title; Baskets and Tools as before.
   await page.goto("/library/recipes?q=lantern");
   const recipes = page.getByRole("search", { name: "Find a Recipe" });
-  await expect(page.getByText("No Recipe matches.")).toBeVisible();
+  await expect(recipes.getByRole("status")).toHaveText("No Recipe matches, 1 Archived Recipe matches too");
+  await expect(page.getByRole("main").getByText(/No Recipe matches|0 of/)).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
   await recipes.getByRole("link", { name: "1 Archived Recipe matches too" }).click();
   await expect(rows(page.getByRole("table", { name: "Archived Recipes at Downtown" }))).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Downtown"]);
   await recipes.getByRole("searchbox").fill("river");
-  await expect(recipes.getByRole("status")).toHaveText("1 of 2 Recipes");
+  await expect(recipes.getByRole("status")).toHaveText("1 of 2 Recipes, 1 current Recipe matches too");
   await expect(recipes.getByRole("link", { name: "1 current Recipe matches too" })).toBeVisible();
   // By its Bean alone: the current House is of House Espresso.
   await recipes.getByRole("searchbox").fill("espresso");
-  await expect(recipes.getByRole("status")).toHaveText("0 of 2 Recipes");
+  await expect(recipes.getByRole("status")).toHaveText("No Recipe matches, 1 current Recipe matches too");
   await expect(recipes.getByRole("link", { name: "1 current Recipe matches too" })).toBeVisible();
 
   await page.goto("/library/grinders?q=mythos");
@@ -389,7 +438,7 @@ test("a search looks only in the view shown, counts its matches, and says what t
   await expect(baskets.getByRole("combobox", { name: "Shown at" })).toHaveCount(0);
   // A Location chosen with nothing typed narrows the current view alone: an Archived Basket, shown nowhere, matches no Location.
   await page.goto(`/library/baskets?shownAt=${seeded.riverside.id}`);
-  await expect(baskets.getByRole("status")).toHaveText("0 of 1 Basket");
+  await expect(baskets.getByRole("status")).toHaveText("No Basket matches");
   await expect(baskets.getByRole("link")).toHaveCount(0);
 });
 
@@ -465,6 +514,9 @@ test("Restore in a row restores the item without a confirmation and takes it out
 test("the accounts table opens on the active accounts, with the deactivated in a view of their own that has Reactivate", async ({ page, browser }) => {
   let samsId = "";
   await asNew(page, browser, "staff", seeded.downtown.id, async () => undefined);
+  // A name as long as one may be, with no space to break at, which a phone's table must still fit (#751).
+  const longName = "Wilhelmina".repeat(10);
+  await asNew(page, browser, "viewer", undefined, async () => undefined, longName);
   const { accounts } = (await (await page.request.get("/api/accounts")).json()) as { accounts: { id: string; name: string; deactivatedAt: string | null }[] };
   // The accounts earlier tests made are deactivated, all but the last, which this one deactivates on the page.
   const others = accounts.filter(({ name }) => name !== "Ada Admin");
@@ -480,7 +532,32 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   await expect(active).not.toContainText("Active");
   const which = page.getByRole("radiogroup", { name: "Which accounts" });
   await expect(which.getByRole("radio")).toHaveText(["Active 2", `Deactivated ${deactivated}`]);
+  await expect(which.getByRole("radio").first()).toHaveAccessibleName("Active, 2 accounts");
+  await expect(which.getByRole("radio").last()).toHaveAccessibleName(`Deactivated, ${deactivated} account${deactivated === 1 ? "" : "s"}`);
   await expect(which.getByRole("radio", { name: /^Active/ })).toBeChecked();
+  // A row's dialog stays open as the table folds to a phone's width and back, its button's cell drawn at both (#751).
+  await active.getByRole("button", { name: "Edit Sam Staff's role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Role of Sam Staff" });
+  await expect(roleDialog).toBeVisible();
+  // Read by selector, as the open dialog hides the page behind it from its roles.
+  const headers = page.locator('table[aria-label="Accounts"] th');
+  await page.setViewportSize(PHONE);
+  await expect(headers).toHaveText(["Name", "Actions"]);
+  await expect(roleDialog).toBeVisible();
+  await page.setViewportSize(WIDE);
+  await expect(headers).toHaveText(["Name", "Email", "Role", "Actions"]);
+  await expect(roleDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(roleDialog).toHaveCount(0);
+  // At a phone's width every row's buttons are in view, its email and role under its name (#751).
+  await page.setViewportSize(PHONE);
+  await expect(active.getByRole("columnheader")).toHaveText(["Name", "Actions"]);
+  await expect(rows(active).filter({ hasText: "Sam Staff" }).getByRole("cell").first()).toContainText("Staff at Downtown");
+  await expectActionsInView(active, PHONE.width);
+  await expect(active.getByRole("button", { name: "Reset Sam Staff's password" })).toBeInViewport();
+  await expectFits(page, PHONE.width);
+  await page.setViewportSize(WIDE);
+  await expect(active.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Actions"]);
 
   const sam = rows(active).filter({ has: page.getByRole("button", { name: "Deactivate Sam Staff" }) });
   await sam.getByRole("button", { name: "Deactivate Sam Staff" }).click();
@@ -506,7 +583,16 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize(PHONE);
+  await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Actions"]);
+  await expectActionsInView(gone, PHONE.width);
+  await expect(rows(gone).first().getByRole("cell").first()).toContainText(/Deactivated .*\d/);
+  await expect(gone.getByRole("button", { name: `Reactivate ${longName}` })).toBeInViewport();
   await expectFits(page, PHONE.width);
+  // As on an iPad held upright, where the table has its columns but not a desktop's room: the long name wraps there too.
+  await page.setViewportSize(TABLET);
+  await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Deactivated", "Actions"]);
+  await expectActionsInView(gone, TABLET.width);
+  await expectFits(page, TABLET.width);
   await page.setViewportSize(WIDE);
 
   // Reactivated, each leaves the view; with none left it says so, and the table opened afresh has no control.

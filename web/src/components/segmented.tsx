@@ -28,12 +28,18 @@ export function Segmented({
   );
 }
 
-/** One of a segmented control's choices. */
-export function SegmentedItem({ value, className, children }: { value: string; className?: string; children: ReactNode }) {
+/**
+ * One of a segmented control's choices, named by its text or by `aria-label`.
+ * The chosen one is a lighter fill in the light theme; in the dark theme,
+ * where a fill light enough to stand out would dim its text, it has a border
+ * at 3:1 or more against the control's track as well (#751).
+ */
+export function SegmentedItem({ value, className, children, "aria-label": ariaLabel }: { value: string; className?: string; children: ReactNode; "aria-label"?: string }) {
   return (
     <ToggleGroupItem
       value={value}
-      className={`h-full min-w-0 rounded-md! px-2.5 text-foreground/60 hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm dark:data-[state=on]:bg-input/30 ${className ?? ""}`}
+      aria-label={ariaLabel}
+      className={`h-full min-w-0 rounded-md! px-2.5 text-foreground/60 hover:bg-transparent hover:text-foreground data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm dark:border dark:border-transparent dark:data-[state=on]:border-muted-foreground/80 dark:data-[state=on]:bg-input/30 ${className ?? ""}`}
     >
       {children}
     </ToggleGroupItem>

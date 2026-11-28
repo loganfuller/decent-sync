@@ -5,11 +5,11 @@ import { LibraryNav } from "@/components/bean-batches";
 import { BeanBadges, beanName, offeredAtText } from "@/components/beans";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewBeanDialog } from "@/components/library-forms";
-import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BeanSummary } from "@/lib/api";
-import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
+import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
@@ -61,7 +61,6 @@ export function BeansPage() {
       {beans?.length === 0 && <p className="text-muted-foreground">No Beans yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
       {restoring.notice}
       {views && beans.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Bean is Archived." : <>Every Bean is <OtherView view={view}>Archived</OtherView>.</>}</p>}
-      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Bean matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label="Archived Beans">

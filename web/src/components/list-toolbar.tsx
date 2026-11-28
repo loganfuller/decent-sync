@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
-import { SEARCH, VIEW, withView } from "@/lib/list-views";
+import { SEARCH, VIEW, viewChoiceName, withView } from "@/lib/list-views";
 
 // The toolbar every Library list shares (#738), and the accounts' control:
 // the list's New button, its search, any other filter, and at the right end
@@ -48,18 +48,36 @@ export function useListView(name: string): ListView {
 
 /**
  * The control that chooses a list's view: two choices, each with how many
- * items it holds, named for a screen reader. Not drawn while the second view
- * would be empty, unless the address asks for it, nor before the counts are
- * known.
+ * items it holds, named for a screen reader as a view and a count, such as
+ * "Archived, 2 items", or with `noun`'s words, "Deactivated, 1 account". Not
+ * drawn while the second view would be empty, unless the address asks for
+ * it, nor before the counts are known.
  */
-export function ViewControl({ label, view, names, counts, className }: { label: string; view: ListView; names: [string, string]; counts: [number, number] | undefined; className?: string }) {
+export function ViewControl({
+  label,
+  view,
+  names,
+  counts,
+  noun = ["item", "items"],
+  className,
+}: {
+  label: string;
+  view: ListView;
+  names: [string, string];
+  counts: [number, number] | undefined;
+  noun?: [string, string];
+  className?: string;
+}) {
   if (!counts || (counts[1] === 0 && !view.second)) return null;
   return (
     // Pressing the one chosen would choose none: a list is always on one view.
     <Segmented label={label} value={view.second ? "second" : "first"} onValueChange={(value) => value !== "" && view.show(value === "second")} className={className}>
-      {(["first", "second"] as const).map((value, index) => (
-        <SegmentedItem key={value} value={value}>
-          {names[index]} <span className="font-normal tabular-nums">{counts[index]}</span>
+      {([
+        ["first", names[0], counts[0]],
+        ["second", names[1], counts[1]],
+      ] as const).map(([value, name, count]) => (
+        <SegmentedItem key={value} value={value} aria-label={viewChoiceName(name, count, ...noun)}>
+          {name} <span className="font-normal tabular-nums">{count}</span>
         </SegmentedItem>
       ))}
     </Segmented>
@@ -72,8 +90,10 @@ export function ViewControl({ label, view, names, counts, className }: { label: 
  * drawn above it, as its placeholder says what it finds by; `children`, any
  * other filter; `count`, how many the search found, once something is typed,
  * and beside it `elsewhere`, a link to the other view where it has matches
- * too; and the view's control at the right end, with `about`, what the
- * second view's items are, in a tooltip beside it while that view is shown.
+ * too, both in one status line, so a screen reader hears the link's matches
+ * as the count changes (#751); and the view's control at the right end, with
+ * `about`, what the second view's items are, in a tooltip beside it while
+ * that view is shown.
  */
 export function ListToolbar({
   label,
@@ -115,16 +135,23 @@ export function ListToolbar({
           <Input id={`${id}-search`} className="w-full pl-8" type="search" placeholder={placeholder} value={view.search} onChange={(event) => view.setSearch(event.target.value)} />
         </div>
         {children}
-        {count !== undefined && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {count}
-          </p>
-        )}
-        {elsewhere !== undefined && (
-          <Link to={view.other} className="text-sm underline underline-offset-4">
-            {elsewhere}
-          </Link>
-        )}
+        {/* There, empty and out of the row, before anything is typed: a screen reader hears a status line change, not one appearing. */}
+        <div role="status" className={count === undefined ? "sr-only" : "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"}>
+          {count !== undefined && (
+            <>
+              <span className="text-muted-foreground">{count}</span>
+              {elsewhere !== undefined && (
+                <>
+                  {/* Read as "No Bean matches, 1 Archived Bean matches too", where the two are drawn apart. */}
+                  <span className="sr-only">, </span>
+                  <Link to={view.other} className="underline underline-offset-4">
+                    {elsewhere}
+                  </Link>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
       {/* The tooltip before the control, so the control stays where it was clicked as the tooltip comes and goes. */}
       <div className="ml-auto flex items-center gap-2">
@@ -133,11 +160,6 @@ export function ListToolbar({
       </div>
     </div>
   );
-}
-
-/** How many of a view's items a search found, such as "2 of 12 Beans", once something is typed. */
-export function foundText(search: string, shown: number, of: number, one: string, many: string): string | undefined {
-  return search.trim() === "" ? undefined : `${shown} of ${of} ${of === 1 ? one : many}`;
 }
 
 /** A link to a list's other view, with its search and any other filter kept, as in "Every Bean is Archived." */

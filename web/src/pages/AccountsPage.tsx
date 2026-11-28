@@ -35,6 +35,7 @@ import {
   type Role,
 } from "@/lib/api";
 import { DEACTIVATED_VIEW, listViews } from "@/lib/list-views";
+import { useNarrowScreen } from "@/lib/use-screen";
 
 const LIST = new Intl.ListFormat(undefined, { type: "conjunction" });
 
@@ -128,7 +129,7 @@ export function AccountsPage() {
       )}
 
       {/* Drawn once an account is deactivated, so a server whose accounts are all active has the table alone. */}
-      <ViewControl label="Which accounts" view={view} names={["Active", "Deactivated"]} counts={views?.counts} className="-mb-3 justify-self-end" />
+      <ViewControl label="Which accounts" view={view} names={["Active", "Deactivated"]} counts={views?.counts} noun={["account", "accounts"]} className="-mb-3 justify-self-end" />
       {views?.shown.length === 0 && <p className="text-muted-foreground">{view.second ? "No account is deactivated." : "No account is active."}</p>}
       {views && views.shown.length > 0 && (
         <AccountTable
@@ -208,7 +209,14 @@ function describeRole({ role, locations }: { role: Role; locations: { name: stri
   return `Staff at ${LIST.format(locations.map((location) => location.name))}`;
 }
 
-/** The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a column the active have no use for. */
+/**
+ * The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a column the
+ * active have no use for. Below `md`, as on a phone, an account's email, role and when it was deactivated are lines
+ * under its name rather than columns of their own, and its buttons are stacked, so every row's buttons are in view
+ * without scrolling sideways (#751); there an email or Location with no space in it breaks anywhere. At any width a
+ * name with no space in it breaks anywhere too, so none widens the table past the screen, as on a tablet held
+ * upright. The buttons' cell is drawn at any width, so a dialog open from a row stays open as a phone turns.
+ */
 function AccountTable({
   accounts,
   deactivated,
@@ -226,15 +234,20 @@ function AccountTable({
   onDeactivate(account: ManagedAccount): Promise<void>;
   onReactivate(account: ManagedAccount): Promise<void>;
 }) {
+  const narrow = useNarrowScreen();
   return (
     <div className="min-w-0 rounded-lg border">
       <Table aria-label={deactivated ? "Deactivated accounts" : "Accounts"}>
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead>Role</TableHead>
-            {deactivated && <TableHead>Deactivated</TableHead>}
+            {!narrow && (
+              <>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                {deactivated && <TableHead>Deactivated</TableHead>}
+              </>
+            )}
             <TableHead>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -243,19 +256,29 @@ function AccountTable({
         <TableBody>
           {accounts.map((account) => (
             <TableRow key={account.id}>
-              <TableCell className="font-medium">
+              {/* A name with no space in it breaks anywhere, wide keeping room for an ordinary word, so an ordinary name stays whole. */}
+              <TableCell className={`font-medium whitespace-normal [overflow-wrap:anywhere] ${narrow ? "align-top" : "min-w-32"}`}>
                 <span className="flex items-center gap-2">
                   {account.name}
                   {account.id === me && <Badge variant="secondary">You</Badge>}
                 </span>
+                {narrow && (
+                  <span className="mt-1 grid gap-0.5 font-normal text-muted-foreground">
+                    <span>{account.email}</span>
+                    <span>{describeRole(account)}</span>
+                    {account.deactivatedAt && <span>Deactivated {formatTime(account.deactivatedAt)}</span>}
+                  </span>
+                )}
               </TableCell>
-              <TableCell>{account.email}</TableCell>
-              <TableCell className="whitespace-normal">{describeRole(account)}</TableCell>
-              {deactivated && (
-                <TableCell>{account.deactivatedAt && formatTime(account.deactivatedAt)}</TableCell>
+              {!narrow && (
+                <>
+                  <TableCell>{account.email}</TableCell>
+                  <TableCell className="whitespace-normal">{describeRole(account)}</TableCell>
+                  {deactivated && <TableCell>{account.deactivatedAt && formatTime(account.deactivatedAt)}</TableCell>}
+                </>
               )}
-              <TableCell>
-                <div className="flex flex-wrap justify-end gap-2">
+              <TableCell className={narrow ? "align-top" : undefined}>
+                <div className={narrow ? "flex flex-col gap-2" : "flex flex-wrap justify-end gap-2"}>
                   <EditAccess account={account} onSaved={onSaved} />
                   {account.deactivatedAt ? (
                     <Button variant="outline" aria-label={`Reactivate ${account.name}`} onClick={() => void onReactivate(account)}>

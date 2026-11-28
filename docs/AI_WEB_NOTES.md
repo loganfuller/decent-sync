@@ -5,6 +5,7 @@ Conventions of the management interface (`web/`) that no single file states.
 ## Components
 
 - Add shadcn/ui components with `npx shadcn add`, which writes them to `web/src/components/ui/` (`web/components.json`).
+- A few choices in one row are a `Segmented` (`web/src/components/segmented.tsx`); in the dark theme its chosen item has a border at 3:1 or more against the track, which a fill can't reach without dimming its text, and `contrasts` (`e2e/support/layout.ts`) measures it (#751).
 - A message of what came of something asked of a Machine, shown where it was asked (a Software Action's, a Settings Edit's), is a `StatusAlert` (`web/src/components/status-alert.tsx`): pending ones have no close button, a plain success goes by itself after 8 s unless hovered, focused or its tab is hidden, and the rest stay until dismissed.
 
 ## Naming a Bean Batch
@@ -26,6 +27,8 @@ Conventions of the management interface (`web/`) that no single file states.
 - Every Library list, and the accounts table, opens on what is current and has the rest in a second view (#738): split it with `listViews` (`web/src/lib/list-views.ts`) and draw its toolbar with `ListToolbar`, or `ViewControl` alone (`web/src/components/list-toolbar.tsx`), never a filter or checkbox of its own for Archived items.
 - The address keeps the view as `view` and the search as `q`; a list opened without `view` is on the first, and the control is not drawn while the second would be empty unless the address asks for it.
 - A search looks only in the view shown, and `elsewhere` links to the other view where it has matches too.
+- The count and the `elsewhere` link are one `role="status"` line, so a screen reader hears the other view's matches as it types; a search that finds nothing says "No Bean matches" there (`countText`), and the page draws no second line saying so (#751). The line is in the page before anything is typed, empty and `sr-only`, as a live region inserted with its message may not be announced; don't render it only once there is a count.
+- The view control names each choice as a view and its count, "Archived, 2 items" (`viewChoiceName`), its text being "Archived 2" (#751).
 - The current view names nothing Archived, so a list has no column whose only content is that badge. An Archived item is still named where history names it: its own page, a Shot, a History, a Recipe that uses it.
 - The Bean Batches list's second view holds what `batchDone` says is done: Archived, of an Archived Bean, which the list reads from `GET /beans` as a batch's row doesn't say it, or at no Location.
 - A row's Restore (`useRestore`, `RestoreButton`) is for whoever restores the item on its page, by the same route, and shows a refusal over the list as the page does, or which item it restored, focused as the row's button leaves, until the address changes.
@@ -58,6 +61,7 @@ Conventions of the management interface (`web/`) that no single file states.
 ## Phone width
 
 - Every page fits a phone's width, which `e2e/phone-width.spec.ts` checks.
+- Below `md` the accounts table has Name and Actions alone, the email, role and when deactivated under the name and the buttons stacked, so no row's buttons are behind a sideways scroll (#751); its Actions cell is drawn at either width, so a dialog open from it outlives a phone turning.
 - A table's bordered wrapper that is a grid item takes `min-w-0`, so the table scrolls in its own container rather than widening the page.
 - A Library item's History keeps its Changed column at least 16 rem wide (`CHANGED`, `web/src/components/item-history.tsx`), so in a narrow card the table scrolls sideways rather than breaking each value to a letter a line.
 - Below `md` (`useNarrowScreen`, `web/src/lib/use-screen.ts`) a Machine's Software tab renders lists in place of its tables, and its buttons at the default size. At either width a row keeps the same buttons (approving a plugin's update, its settings, making a Skin the default) and has the rest in a menu at its end (#678), whose dialogs open from `ConfirmDialog` or with their state held by the menu (`useMenuDialog`), and a row with nothing for the menu has none; `expectTabFits` in `e2e/phone-width.spec.ts` checks nothing in its cards reaches past them or scrolls sideways.

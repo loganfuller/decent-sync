@@ -47,11 +47,30 @@ export async function expectFits(page: Page, width: number) {
   expect(measured, `${new URL(page.url()).pathname} fits the screen`).toEqual({ scrollWidth: width, clientWidth: width });
 }
 
+/** Contrasts measured by WCAG's formula, each as a ratio of 1 to 21. */
+export interface Contrasts {
+  /** The element's text against its ground: every background behind it, its own included. */
+  text: number;
+  /** The element's own background against what is behind it, as a chosen segment's fill against its control's track. */
+  fill: number;
+  /** The element's border, drawn over its own background, against what is behind it. */
+  border: number;
+}
+
 /**
  * The contrast of an element's text against what is behind it, by WCAG's formula, as the browser computed both, once
  * the colours have settled: a badge fades from one theme's colours to the other's, and is neither's on the way.
  */
 export async function textContrast(element: Locator): Promise<number> {
+  return (await contrasts(element)).text;
+}
+
+/**
+ * How an element stands out from what is behind it, once the colours have settled: its text against its ground, and
+ * its fill and its border against its parent's ground, as a non-text element's edge needs 3:1 (WCAG 1.4.11). The
+ * border is its top edge's, as the browser computed it.
+ */
+export async function contrasts(element: Locator): Promise<Contrasts> {
   return element.evaluate(async (node) => {
     // A transition can start, or start again, while another is awaited, so look again until none is running.
     for (let pass = 0; pass < 5; pass++) {
@@ -78,10 +97,17 @@ export async function textContrast(element: Locator): Promise<number> {
       });
       return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
     };
+    const ratio = (one: number, other: number) => (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
     // Its ground is every background behind it, the page's, a card's and its own, each drawn over the one under it, as a chip's may be see-through.
-    const grounds: string[] = [];
-    for (let at: Element | null = node; at; at = at.parentElement) grounds.unshift(getComputedStyle(at).backgroundColor);
-    const [text, ground] = [luminance([...grounds, getComputedStyle(node).color]), luminance(grounds)];
-    return (Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
+    const behind: string[] = [];
+    for (let at: Element | null = node.parentElement; at; at = at.parentElement) behind.unshift(getComputedStyle(at).backgroundColor);
+    const style = getComputedStyle(node);
+    const grounds = [...behind, style.backgroundColor];
+    const [parent, ground] = [luminance(behind), luminance(grounds)];
+    return {
+      text: ratio(luminance([...grounds, style.color]), ground),
+      fill: ratio(ground, parent),
+      border: style.borderTopStyle === "none" || style.borderTopWidth === "0px" ? 1 : ratio(luminance([...grounds, style.borderTopColor]), parent),
+    };
   });
 }

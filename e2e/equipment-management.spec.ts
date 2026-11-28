@@ -84,7 +84,7 @@ test("an Admin creates a Basket at the lab, shows it at a cafe, edits it, Archiv
   await expect(filters.getByRole("status")).toHaveText("1 of 1 Basket");
   await filters.getByLabel("Shown at").click();
   await page.getByRole("option", { name: "Nowhere" }).click();
-  await expect(page.getByText("No Basket matches.")).toBeVisible();
+  await expect(filters.getByRole("status")).toHaveText("No Basket matches");
   await filters.getByLabel("Shown at").click();
   await page.getByRole("option", { name: "Any Location" }).click();
   await expect(page).toHaveURL(/\/library\/baskets$/);
@@ -94,7 +94,7 @@ test("an Admin creates a Basket at the lab, shows it at a cafe, edits it, Archiv
   await filters.getByLabel("Find a Basket").fill("high-FLOW");
   await expect(rows(list)).toHaveCount(1);
   await filters.getByLabel("Find a Basket").fill("precision");
-  await expect(page.getByText("No Basket matches.")).toBeVisible();
+  await expect(filters.getByRole("status")).toHaveText("No Basket matches");
   // The Status filter is gone (#738), and an address in its old form opens the current view.
   await expect(filters.getByLabel("Status")).toHaveCount(0);
   await page.goto("/library/baskets?status=archived");

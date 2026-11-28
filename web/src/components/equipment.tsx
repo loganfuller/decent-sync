@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api, type Equipment, type EquipmentSummary } from "@/lib/api";
 import { LIBRARY_KINDS } from "@/lib/library-kinds";
-import { ARCHIVED_VIEW, listViews, matchToo } from "@/lib/list-views";
+import { ARCHIVED_VIEW, countText, listViews, matchToo } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 // The Library's Baskets and Tools: DYE2's baskets and its equipment, which
@@ -134,7 +134,7 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
           view={view}
           about={<>Archived {title} are shown nowhere and removed from every tablet's DYE2 list. They are kept so past Shots still name them.</>}
           counts={views?.counts}
-          count={views && filtered ? `${shown.length} of ${views.of} ${views.of === 1 ? one : title}` : undefined}
+          count={views && filtered ? countText(shown.length, views.of, one, title) : undefined}
           elsewhere={views && view.search.trim() !== "" && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, `current ${one}`, `current ${title}`) : matchToo(views.elsewhere, `Archived ${one}`, `Archived ${title}`)) : undefined}
         >
           {!view.second && (
@@ -178,7 +178,6 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
       )}
       {restoring.notice}
       {views && items.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? `No ${one} is Archived.` : <>Every {one} is <OtherView view={view}>Archived</OtherView>.</>}</p>}
-      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No {one} matches.</p>}
       {shown.length > 0 && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label={view.second ? `Archived ${title}` : title}>

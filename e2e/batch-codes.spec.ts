@@ -90,7 +90,7 @@ test("a batch is given a Batch Code as it is created, shown on its page and in t
   await search.getByLabel("Find a batch").fill("guji lantern");
   await expect(rows(list)).toHaveCount(2);
   await search.getByLabel("Find a batch").fill("LR-9999");
-  await expect(page.getByText("No batch matches.")).toBeVisible();
+  await expect(search.getByRole("status")).toHaveText("No batch matches");
 
   // Cleared, the batch has none.
   await search.getByLabel("Find a batch").fill("LR-0413");

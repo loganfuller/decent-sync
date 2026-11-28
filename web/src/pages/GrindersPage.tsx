@@ -5,11 +5,11 @@ import { LibraryNav } from "@/components/bean-batches";
 import { grinderLocationText, grinderName } from "@/components/grinders";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewGrinderDialog } from "@/components/library-forms";
-import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type GrinderSummary } from "@/lib/api";
-import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
+import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
@@ -59,7 +59,6 @@ export function GrindersPage() {
       {grinders?.length === 0 && <p className="text-muted-foreground">No Grinders yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
       {restoring.notice}
       {views && grinders.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Grinder is Archived." : <>Every Grinder is <OtherView view={view}>Archived</OtherView>.</>}</p>}
-      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Grinder matches.</p>}
       {shown.length > 0 && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label={view.second ? "Archived Grinders" : "Grinders"}>
