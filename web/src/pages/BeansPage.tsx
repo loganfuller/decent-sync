@@ -5,16 +5,28 @@ import { LibraryNav } from "@/components/bean-batches";
 import { BeanBadges, beanName, offeredAtText } from "@/components/beans";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewBeanDialog } from "@/components/library-forms";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BeanSummary } from "@/lib/api";
+import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
-/** The Library's Beans and where each is offered. Beans join the Library from tablets, or are created here. */
+/**
+ * The Library's Beans and where each is offered, found by name or roaster.
+ * It opens on those not Archived, one offered nowhere among them, and lists
+ * the Archived ones in a view of their own, each restored from its row
+ * (#738). Beans join the Library from tablets, or are created here.
+ */
 export function BeansPage() {
   const mayChange = useMayChange();
   const load = useCallback(async () => (await api<{ beans: BeanSummary[] }>("GET", "/beans")).beans, []);
-  const { data: beans, error } = usePolled(load, DETAILS_POLL_MS);
+  const { data: beans, error, reload } = usePolled(load, DETAILS_POLL_MS);
+  const view = useListView(ARCHIVED_VIEW);
+  const restoring = useRestore(reload);
+  const views = beans && listViews(beans, (bean) => bean.archived, (bean) => wordsMatch([bean.name, bean.roaster], view.search), view.second);
+  const shown = views?.shown ?? [];
+  const searched = view.search.trim() !== "";
 
   return (
     <section className="grid gap-6">
@@ -28,11 +40,17 @@ export function BeansPage() {
           </p>
         </PageTitleWithInfo>
         <LibraryNav />
-        {mayChange && (
-          <div className="mt-2">
-            <NewBeanDialog />
-          </div>
-        )}
+        <ListToolbar
+          label="Beans"
+          action={mayChange && <NewBeanDialog />}
+          find="Find a Bean"
+          placeholder="Name or roaster"
+          view={view}
+          about={<>Archived Beans are offered nowhere and are on no tablet's list. They are kept so past Shots still name them.</>}
+          counts={views?.counts}
+          count={views && foundText(view.search, shown.length, views.of, "Bean", "Beans")}
+          elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Bean", "current Beans") : matchToo(views.elsewhere, "Archived Bean", "Archived Beans")) : undefined}
+        />
       </div>
 
       {error && (
@@ -41,7 +59,44 @@ export function BeansPage() {
         </Alert>
       )}
       {beans?.length === 0 && <p className="text-muted-foreground">No Beans yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
-      {beans && beans.length > 0 && (
+      {restoring.notice}
+      {views && beans.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Bean is Archived." : <>Every Bean is <OtherView view={view}>Archived</OtherView>.</>}</p>}
+      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Bean matches.</p>}
+      {shown.length > 0 && view.second && (
+        <div className="min-w-0 rounded-lg border">
+          <Table aria-label="Archived Beans">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Roaster</TableHead>
+                {mayChange && (
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((bean) => (
+                <TableRow key={bean.id}>
+                  <TableCell className="font-medium">
+                    <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">
+                      {beanName(bean)}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{bean.roaster ?? <span className="text-muted-foreground">-</span>}</TableCell>
+                  {mayChange && (
+                    <TableCell className="text-right">
+                      <RestoreButton restoring={restoring} path={`/beans/${bean.id}`} name={beanName(bean)} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {shown.length > 0 && !view.second && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label="Beans">
             <TableHeader>
@@ -54,7 +109,7 @@ export function BeansPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {beans.map((bean) => (
+              {shown.map((bean) => (
                 <TableRow key={bean.id}>
                   <TableCell className="font-medium">
                     <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">

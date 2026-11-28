@@ -120,9 +120,13 @@ test("Recipes lists name each Recipe's batch by its Bean and Batch Code over its
   // No ISO date is left in the list.
   await expect(slots).not.toContainText(/\d{4}-\d\d-\d\d/);
 
-  // The Library's Recipes tab lists them the same way; its Archived Recipe, shown on asking, reads Archived beside its
-  // name, and names its Bean, linked, over "No batch".
-  await page.goto("/library/recipes?archived=1");
+  // The Library's Recipes tab lists them the same way; its Archived Recipe, in the Archived view (#738), names its
+  // Bean, linked, over "No batch".
+  await page.goto("/library/recipes?view=archived");
+  const guest = rows(page.getByRole("table", { name: "Archived Recipes at Downtown" }));
+  await expect(guest).toHaveText([/^Guest KenyaKenya Nyeri AANo batch-Restore$/]);
+  await expect(guest.getByRole("link", { name: "Kenya Nyeri AA" })).toHaveAttribute("href", /^\/library\/beans\//);
+  await page.goto("/library/recipes");
   const atDowntown = page.getByRole("table", { name: "Recipes at Downtown" });
   await expect(atDowntown.getByRole("columnheader")).toHaveText(["Slot", "Recipe", "Bean Batch", "Profile", "Dose and yield", "Grinder", "Reference Shot"]);
   await expect(rows(atDowntown)).toHaveText([
@@ -130,12 +134,7 @@ test("Recipes lists name each Recipe's batch by its Bean and Batch Code over its
     new RegExp(String.raw`^2House PlainHouse EspressoRoasted ${roastDay("2026-11-10")}-`),
     /^3House UndatedHouse EspressoLR-0398No roast date-/,
     new RegExp(String.raw`^4House RistrettoHouse EspressoLR-0405Batch finished hereRoasted ${roastDay("2026-11-03")}-`),
-    /^-Guest KenyaArchivedKenya Nyeri AANo batch-20 g → 44 g-No reference$/,
   ]);
-  const guest = rows(atDowntown).last();
-  await expect(guest.getByRole("link", { name: "Kenya Nyeri AA" })).toHaveAttribute("href", /^\/library\/beans\//);
-  const [guestName, archived] = await boxes(guest.getByRole("link", { name: "Guest Kenya" }), guest.getByText("Archived", { exact: true }));
-  expect(archived!.x).toBeGreaterThan(guestName!.x + guestName!.width);
 
   // In the dark theme the code's chip still reads on its ground, and so does the day under it.
   for (const colorScheme of ["light", "dark"] as const) {

@@ -37,7 +37,7 @@ test("an Admin changes a Staff member's Locations and role, which their open ses
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Accounts" }).click();
   const row = accountRow(page, sam.email);
-  await expect(row.getByRole("cell")).toHaveText([sam.name, sam.email, "Staff at Uptown", "Active", /Edit role/]);
+  await expect(row.getByRole("cell")).toHaveText([sam.name, sam.email, "Staff at Uptown", /Edit role/]);
   await expect(accountRow(page, admin.email).getByRole("cell").first()).toHaveText(`${admin.name}You`);
 
   // Sam works at Belmont and the Lab too, which an open page shows once it loads again.
@@ -176,7 +176,12 @@ test("an Admin deactivates an account, which signs it out and refuses its sign-i
   const confirm = page.getByRole("alertdialog", { name: `Deactivate ${sam.name}?` });
   const refused = nextRefusedPoll(samsPage, `/api/machines/${uptown1.id}`);
   await confirm.getByRole("button", { name: "Deactivate" }).click();
-  await expect(row.getByRole("cell").nth(3)).toContainText("Deactivated");
+  // It leaves the active accounts for the Deactivated view (#738), which says when.
+  await expect(row).toHaveCount(0);
+  const which = page.getByRole("radiogroup", { name: "Which accounts" });
+  await which.getByRole("radio", { name: /^Deactivated/ }).click();
+  await expect(page).toHaveURL(/\/accounts\?view=deactivated$/);
+  await expect(row.getByRole("cell").nth(3)).toHaveText(/\d/);
   await expect(row.getByRole("button", { name: `Reset ${sam.name}'s password` })).toHaveCount(0);
 
   // Sam's open page is refused at its next poll and goes to sign-in, where signing in is refused.
@@ -187,7 +192,9 @@ test("an Admin deactivates an account, which signs it out and refuses its sign-i
   await expect(samsPage.getByRole("alert")).toHaveText("This account has been deactivated. Ask an Admin to reactivate it");
 
   await row.getByRole("button", { name: `Reactivate ${sam.name}` }).click();
-  await expect(row.getByRole("cell").nth(3)).toHaveText("Active");
+  await expect(page.getByText("No account is deactivated.")).toBeVisible();
+  await which.getByRole("radio", { name: /^Active/ }).click();
+  await expect(row.getByRole("button", { name: `Deactivate ${sam.name}` })).toBeVisible();
   await signIn(samsPage, { email: sam.email, password: newPassword });
   await expect(samsPage.getByRole("heading", { name: "Uptown 1", level: 1 })).toBeVisible();
   await samsPage.context().close();
@@ -365,7 +372,7 @@ test("the last active Admin cannot deactivate themselves", async ({ page }) => {
   await page.getByRole("alertdialog", { name: "Deactivate your own account?" }).getByRole("button", { name: "Deactivate" }).click();
 
   await expect(page.getByRole("alert")).toHaveText(`${admin.name} is the last active Admin. Make another account an Admin first`);
-  await expect(row.getByRole("cell").nth(3)).toHaveText("Active");
+  await expect(row.getByRole("button", { name: `Deactivate ${admin.name}` })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Accounts", level: 1 })).toBeVisible();
 });

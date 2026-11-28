@@ -21,6 +21,15 @@ Conventions of the management interface (`web/`) that no single file states.
 - While its list is open, or, where its list is always in view as in the Change batch dialog, while something is typed, it hears Escape on `window`, as the key goes down, and stops it there, so a dialog or popover around it, which listens on the document, stays open.
 - An option's accessible name is its `aria-label` (`optionName`): the batch in words, then its note and its weight. A spec reads its options with `expectOptions` (`e2e/support/locators.ts`).
 
+## List views
+
+- Every Library list, and the accounts table, opens on what is current and has the rest in a second view (#738): split it with `listViews` (`web/src/lib/list-views.ts`) and draw its toolbar with `ListToolbar`, or `ViewControl` alone (`web/src/components/list-toolbar.tsx`), never a filter or checkbox of its own for Archived items.
+- The address keeps the view as `view` and the search as `q`; a list opened without `view` is on the first, and the control is not drawn while the second would be empty unless the address asks for it.
+- A search looks only in the view shown, and `elsewhere` links to the other view where it has matches too.
+- The current view names nothing Archived, so a list has no column whose only content is that badge. An Archived item is still named where history names it: its own page, a Shot, a History, a Recipe that uses it.
+- The Bean Batches list's second view holds what `batchDone` says is done: Archived, of an Archived Bean, which the list reads from `GET /beans` as a batch's row doesn't say it, or at no Location.
+- A row's Restore (`useRestore`, `RestoreButton`) is for whoever restores the item on its page, by the same route, and shows a refusal over the list as the page does, or which item it restored, focused as the row's button leaves, until the address changes.
+
 ## Trend marks
 
 - A Trend's marks (#733) are HTML drawn over the chart, placed by `lineX` from `PLOT` in `web/src/lib/shot-trend.ts`, which the chart's axes take their sizes from too: change the value axis's width, the chart's margins or the time axis's padding or height there, never on the chart alone.

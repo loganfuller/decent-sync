@@ -167,7 +167,7 @@ A **Batch Code** is your own identifier for a roast, as on its label, such as `P
 - Give it in the **New Batch** dialog, or open the batch, press **Edit** on its **Roast** card, and fill in or change **Batch Code**. Emptying it clears it. Each change is in the batch's history.
 - One code means one batch. A code that another batch holds is refused, with a link to that batch, whatever its case and whatever spaces surround it: `pr-0470` can't be entered beside `PR-0470`.
 - An Archived batch's code is free to give to another batch. Restoring the Archived batch is then refused until one of the two has another code.
-- On the **Bean Batches** tab the **Batch Code** column shows each batch's code, and the search beside **New Batch** finds a batch by its code, its Bean or its roaster.
+- On the **Bean Batches** tab the **Batch Code** column shows each batch's code, and the search beside **New Batch** finds a batch by its code, its Bean or its roaster ([Find an item, and see what is Archived](#find-an-item-and-see-what-is-archived)).
 - The code is written to the tablets that hold the batch, where a Skin can show it. It is not set on a tablet: one changed there is put back.
 
 ### Add a Grinder, Basket or Tool
@@ -319,6 +319,26 @@ An edit that lost to another made without seeing it is not thrown away. It is ke
 
 A Lost Edit is for you to read: nothing needs doing unless the value that lost was the right one. To bring it back, edit the item and enter that value again.
 
+## Find an item, and see what is Archived
+
+Each of the Library's tabs opens on what is current, and has the same row of controls under the tabs' names:
+
+- **New**, for an Admin or Staff.
+- A search, kept in the address, with how many items it found beside it. It finds a Recipe by its name, its Bean or its Profile, a Bean by its name or roaster, a Bean Batch by its Bean, its roaster or its Batch Code, a Grinder by its model or burrs, a Profile by its title or author, and a Basket or Tool by its name or details.
+- **Shown at**, on the Baskets and Tools tabs, which lists what one Location shows, or what none does.
+- **Current** and **Archived**, each with how many items it holds. The choice is kept in the address, so a link opens the same view, and a tab opened afresh is on **Current**. It is drawn once the tab has something Archived.
+
+The **Archived** view lists only the Archived items, each with **Restore** at the end of its row for whoever may restore it on its page: an Admin, or Staff, a Recipe only at a Location they work at. Restoring asks for no confirmation and says what it restored, and the item returns to **Current**, a Bean Batch only if it is at a Location and its Bean is not Archived. A restore that is refused says why, as a Bean Batch's is when another batch has taken its Batch Code.
+
+A search looks only in the view you are on. Where the other view has matches too, a link beside the count says how many, such as "3 Archived Beans match too", and opens that view with the same search.
+
+Two tabs differ:
+
+- **Bean Batches** hides a batch finished at every Location too, as it is just as done, and a batch whose Bean is Archived. **Current** has the batches at a Location now, and the second view, **Finished and Archived**, the rest, with a **Status** of **Finished**, **Archived** or **Bean Archived**. **Restore** is on the Archived ones only: put a finished batch back at a Location from its own page, and restore a Bean to bring its batches back.
+- **Recipes** keeps a table for each Location in both views. The **Archived** view lists only the Locations that have an Archived Recipe.
+
+A Bean offered nowhere is still current: it may be new, or between roasts.
+
 ## Archive or delete
 
 Archive is the ordinary way to retire something. Delete is for a mistake.
@@ -332,7 +352,9 @@ Archive is the ordinary way to retire something. Delete is for a mistake.
 
 On a tablet, an Archived Bean, Bean Batch, Grinder or Profile is archived or hidden, and an Archived Recipe, Basket or Tool is removed from DYE2's lists until it is restored.
 
-To archive an item, open it and press **Archive**. For a Recipe or a Bean Batch, open **More** beside its name and choose **Archive**. The Recipes tab hides archived Recipes until you tick **Show archived**.
+To archive an item, open it and press **Archive**. For a Recipe or a Bean Batch, open **More** beside its name and choose **Archive**. An Archived item leaves its Library tab for the tab's **Archived** view, and is still named where history names it: by a Shot, in an item's History, and by a Recipe that still uses it.
+
+To restore an item, press **Restore** on its page or at the end of its row in the **Archived** view ([Find an item, and see what is Archived](#find-an-item-and-see-what-is-archived)).
 
 To delete an item, open it and press **Delete**, or choose **Delete** under **More** on a Recipe or a Bean Batch. The rules that keep a delete safe:
 

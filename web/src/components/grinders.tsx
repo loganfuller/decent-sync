@@ -6,7 +6,7 @@ export function grinderName(grinder: Pick<GrinderSummary, "model">): string {
   return grinder.model ?? "Unnamed Grinder";
 }
 
-/** Where a Grinder is offered: the Location it belongs to, unless it is Archived. */
+/** The Location a Grinder belongs to, by name. */
 export function grinderLocationText(grinder: GrinderSummary): string {
   return grinder.location?.name ?? "No Location";
 }

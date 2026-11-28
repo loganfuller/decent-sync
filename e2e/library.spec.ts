@@ -235,10 +235,15 @@ test("the Grinders list shows each Grinder's Location, and a Grinder's page show
   const table = page.getByRole("table", { name: "Grinders" });
   const row = (model: string) => rows(table).filter({ has: page.getByRole("link", { name: model, exact: true }) });
   await expect(row("E2E EK43")).toHaveText([
-    ["E2E EK43", "98mm Turkish", "Grinder cafe", ""].join(""),
-    ["E2E EK43", "98mm Turkish", "Grinder lab", ""].join(""),
+    ["E2E EK43", "98mm Turkish", "Grinder cafe"].join(""),
+    ["E2E EK43", "98mm Turkish", "Grinder lab"].join(""),
   ]);
-  await expect(row("E2E Encore")).toHaveText(["E2E Encore", "-", "Grinder lab", "Archived"].join(""));
+  // The Archived one is in the Archived view alone (#738), by its Location, with Restore.
+  await expect(table.getByRole("columnheader")).toHaveText(["Model", "Burrs", "Location"]);
+  await expect(row("E2E Encore")).toHaveCount(0);
+  await page.getByRole("radiogroup", { name: "Which Grinders" }).getByRole("radio", { name: /^Archived/ }).click();
+  await expect(rows(page.getByRole("table", { name: "Archived Grinders" }))).toHaveText(["E2E EncoreGrinder labRestore"]);
+  await page.goBack();
 
   await row("E2E EK43").nth(1).getByRole("link").click();
   await expect(page.getByRole("heading", { name: "E2E EK43", level: 1 })).toBeVisible();
@@ -292,8 +297,10 @@ test("the Grinders list shows each Grinder's Location, and a Grinder's page show
   await expect(field(grinder, "Default setting")).toHaveText("-");
   await expect(field(grinder, "Default RPM")).toHaveText("900");
 
+  // The Archived one is opened from the Archived view.
   await page.getByRole("link", { name: "← Grinders" }).click();
-  await row("E2E Encore").getByRole("link").click();
+  await page.getByRole("radiogroup", { name: "Which Grinders" }).getByRole("radio", { name: /^Archived/ }).click();
+  await page.getByRole("table", { name: "Archived Grinders" }).getByRole("link", { name: "E2E Encore", exact: true }).click();
   await expect(page.getByRole("heading", { name: "E2E Encore", level: 1 })).toBeVisible();
   await expect(field(page.getByLabel("In the Library", { exact: true }), "Offered")).toHaveText("Nowhere: Archived");
   await expect(field(page.getByLabel("Grinder", { exact: true }), "Setting")).toHaveText("Named positions: 1, 5, 10");

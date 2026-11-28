@@ -84,7 +84,9 @@ Accounts are deactivated, never deleted, so what each person changed stays recor
 1. Open **Accounts**, and choose **Deactivate** beside the account.
 2. Confirm with **Deactivate**.
 
-They are signed out everywhere, their Connected Apps are disconnected, and they can no longer sign in. The last active Admin can't be deactivated. **Reactivate** lets them sign in again with the same password and role. Their Connected Apps stay disconnected, so they connect each again from the app.
+They are signed out everywhere, their Connected Apps are disconnected, and they can no longer sign in. The last active Admin can't be deactivated.
+
+The accounts table opens on the active accounts. Once an account is deactivated, **Active** and **Deactivated** above the table choose which it lists, each with how many it holds. The **Deactivated** view says when each account was deactivated, and **Reactivate** beside one lets them sign in again with the same password and role. Their Connected Apps stay disconnected, so they connect each again from the app.
 
 To stop only an assistant, disconnect it under **Connected Apps** on the same page. See [See and disconnect your apps](../../guide/assistants/#see-and-disconnect-your-apps).
 

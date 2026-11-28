@@ -72,24 +72,33 @@ test("an Admin creates a Basket at the lab, shows it at a cafe, edits it, Archiv
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("button", { name: "Archive", exact: true })).toBeVisible();
 
-  // The list filters by the Locations showing it, by status and by name, keeping the filters in the address.
+  // The list filters by the Locations showing it and by name, keeping both in the address.
   await page.getByRole("link", { name: "← Baskets" }).click();
   const list = page.getByRole("table", { name: "Baskets" });
   await expect(rows(list).filter({ hasText: "Lab 20g High-flow" }).getByRole("cell").nth(3)).toHaveText("Roastery lab, Uptown");
-  const filters = page.getByRole("search", { name: "Filter Baskets" });
+  const filters = page.getByRole("search", { name: "Find a Basket" });
   await filters.getByLabel("Shown at").click();
   await page.getByRole("option", { name: "Uptown" }).click();
   await expect(page).toHaveURL(new RegExp(`shownAt=${cafe.id}`));
   await expect(rows(list).filter({ hasText: "Lab 20g High-flow" })).toHaveCount(1);
-  await filters.getByLabel("Status").click();
-  await page.getByRole("option", { name: "Archived", exact: true }).click();
-  await expect(page.getByText("No Baskets match these filters.")).toBeVisible();
-  await filters.getByRole("button", { name: "Clear filters" }).click();
-  await expect(filters.getByLabel("Status")).toHaveText("Any");
-  await filters.getByLabel("Search").fill("high-FLOW");
+  await expect(filters.getByRole("status")).toHaveText("1 of 1 Basket");
+  await filters.getByLabel("Shown at").click();
+  await page.getByRole("option", { name: "Nowhere" }).click();
+  await expect(page.getByText("No Basket matches.")).toBeVisible();
+  await filters.getByLabel("Shown at").click();
+  await page.getByRole("option", { name: "Any Location" }).click();
+  await expect(page).toHaveURL(/\/library\/baskets$/);
+  // The page has drawn the address's change before the search is typed into.
+  await expect(filters.getByLabel("Shown at")).toHaveText("Any Location");
   await expect(rows(list)).toHaveCount(1);
-  await filters.getByLabel("Search").fill("precision");
-  await expect(page.getByText("No Baskets match these filters.")).toBeVisible();
+  await filters.getByLabel("Find a Basket").fill("high-FLOW");
+  await expect(rows(list)).toHaveCount(1);
+  await filters.getByLabel("Find a Basket").fill("precision");
+  await expect(page.getByText("No Basket matches.")).toBeVisible();
+  // The Status filter is gone (#738), and an address in its old form opens the current view.
+  await expect(filters.getByLabel("Status")).toHaveCount(0);
+  await page.goto("/library/baskets?status=archived");
+  await expect(rows(list).filter({ hasText: "Lab 20g High-flow" })).toHaveCount(1);
 });
 
 test("a Tool's attributes are edited, and its history lists the edit", async ({ page }) => {

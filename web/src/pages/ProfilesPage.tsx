@@ -4,23 +4,32 @@ import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { DraftsCard } from "@/components/drafts";
 import { PageTitleWithInfo } from "@/components/info-tip";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { ProfileBadges, profilePagePath, profilePath, profileTitle } from "@/components/profiles";
 import { shownAtText } from "@/components/shown-locations";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type ProfileSummary } from "@/lib/api";
+import { ARCHIVED_VIEW, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
 /**
  * The Library's Profiles and the Locations showing each, with the Drafts
  * being written or changed here above them (#579), and New Profile, which
- * starts one. A Viewer sees no Drafts and starts none.
+ * starts one. A Viewer sees no Drafts and starts none. Profiles are found
+ * by title or author. The list opens on those not Archived, and lists the
+ * Archived ones in a view of their own, each restored from its row (#738).
  */
 export function ProfilesPage() {
   const mayChange = useMayChange();
   const load = useCallback(async () => (await api<{ profiles: ProfileSummary[] }>("GET", "/profiles")).profiles, []);
-  const { data: profiles, error } = usePolled(load, DETAILS_POLL_MS);
+  const { data: profiles, error, reload } = usePolled(load, DETAILS_POLL_MS);
+  const view = useListView(ARCHIVED_VIEW);
+  const restoring = useRestore(reload);
+  const views = profiles && listViews(profiles, (profile) => profile.archived, (profile) => wordsMatch([profile.title, profile.author], view.search), view.second);
+  const shown = views?.shown ?? [];
+  const searched = view.search.trim() !== "";
 
   return (
     <section className="grid gap-6">
@@ -36,16 +45,27 @@ export function ProfilesPage() {
           </p>
         </PageTitleWithInfo>
         <LibraryNav />
-        {mayChange && (
-          <div className="mt-2">
-            <Button asChild>
-              <Link to="/library/profiles/new">New Profile</Link>
-            </Button>
-          </div>
-        )}
+        <ListToolbar
+          label="Profiles"
+          action={
+            mayChange && (
+              <Button asChild>
+                <Link to="/library/profiles/new">New Profile</Link>
+              </Button>
+            )
+          }
+          find="Find a Profile"
+          placeholder="Title or author"
+          view={view}
+          about={<>Archived Profiles are shown nowhere and hidden on every tablet that holds them. They are kept so past Shots still name them.</>}
+          counts={views?.counts}
+          count={views && foundText(view.search, shown.length, views.of, "Profile", "Profiles")}
+          elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Profile", "current Profiles") : matchToo(views.elsewhere, "Archived Profile", "Archived Profiles")) : undefined}
+        />
       </div>
 
-      {mayChange && <DraftsCard />}
+      {/* Drafts are being written now, so they stand with what is current. */}
+      {mayChange && !view.second && <DraftsCard />}
 
       {error && (
         <Alert variant="destructive">
@@ -53,7 +73,45 @@ export function ProfilesPage() {
         </Alert>
       )}
       {profiles?.length === 0 && <p className="text-muted-foreground">No Profiles yet. They join the Library as tablets at a Location report them.</p>}
-      {profiles && profiles.length > 0 && (
+      {restoring.notice}
+      {views && profiles.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Profile is Archived." : <>Every Profile is <OtherView view={view}>Archived</OtherView>.</>}</p>}
+      {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Profile matches.</p>}
+      {shown.length > 0 && view.second && (
+        <div className="min-w-0 rounded-lg border">
+          <Table aria-label="Archived Profiles">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Title</TableHead>
+                <TableHead>Author</TableHead>
+                {mayChange && (
+                  <TableHead>
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                )}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((profile) => (
+                <TableRow key={profile.id}>
+                  <TableCell className="font-medium">
+                    <Link to={profilePagePath(profile)} className="underline-offset-4 hover:underline">
+                      {profileTitle(profile)}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{profile.author || <span className="text-muted-foreground">-</span>}</TableCell>
+                  {mayChange && (
+                    <TableCell className="text-right">
+                      {/* By the address of its page, as its page restores it. */}
+                      <RestoreButton restoring={restoring} path={`/profiles/${encodeURIComponent(profile.profileId ?? profile.id)}`} name={profileTitle(profile)} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {shown.length > 0 && !view.second && (
         <div className="min-w-0 rounded-lg border">
           <Table aria-label="Profiles">
             <TableHeader>
@@ -67,7 +125,7 @@ export function ProfilesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {profiles.map((profile) => (
+              {shown.map((profile) => (
                 <TableRow key={profile.id}>
                   <TableCell className="font-medium">
                     <Link to={profilePagePath(profile)} className="underline-offset-4 hover:underline">
