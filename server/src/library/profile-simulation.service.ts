@@ -1,3 +1,4 @@
+import { NOTHING } from "../accounts/scope.js";
 import { BadRequestException, ConflictException, Injectable } from "@nestjs/common";
 import {
   MACHINE_MODELS,
@@ -85,7 +86,7 @@ export class ProfileSimulationService {
    * samples show nothing of its puck's resistance.
    */
   async simulate(profileId: string, ask: SimulationAsk): Promise<ProfileSimulation> {
-    const item = await this.profiles.get(profileId);
+    const item = await this.profiles.get(profileId, NOTHING);
     const profile = item.profile;
     if (!profile) throw new ConflictException(`Profile ${profileId}'s profile can't be read as Decaid reads one, so it can't be simulated`);
     if (profile.steps.length > MAX_PROFILE_STEPS) throw new ConflictException(`Profile ${profileId} has ${profile.steps.length} steps, more than the ${MAX_PROFILE_STEPS} a machine takes, so it can't be simulated`);

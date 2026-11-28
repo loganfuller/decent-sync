@@ -16,6 +16,7 @@ import { ItemShotsCard } from "@/components/item-shots";
 import { textFieldsText, useStartDraft } from "@/components/drafts";
 import { Field, Fields } from "@/components/fields";
 import { CardTitleWithInfo, InfoTip } from "@/components/info-tip";
+import { ArchivedBanner, ListBack } from "@/components/archived";
 import { ArchiveButton, ContentForm, DeleteButton, PROFILE_FIELDS } from "@/components/library-forms";
 import { formatTime } from "@/components/machines";
 import { type GraphEditing, ProfileGraph } from "@/components/profile-graph";
@@ -131,11 +132,7 @@ function ProfileDetails({ id }: { id: string }) {
     };
   }, [path, changes]);
 
-  const back = (
-    <Link to="/library/profiles" className="text-sm text-muted-foreground hover:text-foreground">
-      ← Profiles
-    </Link>
-  );
+  const back = <ListBack kind="profile" archived={profile?.archived} />;
   if (profile === null) {
     return (
       <section className="grid gap-4">
@@ -241,6 +238,9 @@ function ProfileDetails({ id }: { id: string }) {
           )}
         </div>
       </div>
+
+      {/* Restored at the Profile's own page, as it is Archived there: an earlier version's says where that is. */}
+      <ArchivedBanner kind="profile" item={profile} path={path} mayRestore={mayChange && !current} onDone={changed} />
 
       {published?.profile.id === profile.id && <PublishedNotice published={published} />}
 

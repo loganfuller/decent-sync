@@ -238,6 +238,14 @@ describe("Changing the Library through an assistant", { timeout: 120_000 }, () =
         expect(comparable(result[kind]), kind).toEqual(comparable(await restItem(kind, ids[kind])));
         const [latest] = await versions(kind, ids[kind]);
         expect(latest, `${kind} ${archived}`).toMatchObject({ fields: { archived }, source: throughApp });
+        // When it was Archived and what Archived it (#740): the Connected App the account acted through, and neither once restored, in each read of it.
+        const since = archived ? { archivedAt: expect.stringMatching(ISO_TIME), archivedBy: throughApp } : { archivedAt: null, archivedBy: null };
+        expect(result[kind], `${kind} ${archived}`).toMatchObject(since);
+        expect((await assistant.call<Record<string, Record_>>("get_library_item", { kind, id: ids[kind] }))[kind], `${kind} ${archived}`).toMatchObject(since);
+        const found = await assistant.call<Record<string, Record_[]>>("find_library_items", { kind, archived, limit: 50 });
+        const listed = Object.values(found).find((entries): entries is Record_[] => Array.isArray(entries))!.find((item) => item.id === ids[kind]);
+        expect(listed, `${kind} ${archived}`).toMatchObject(since);
+        if (archived) expect(Date.parse(listed!.archivedAt as string), kind).toBe(Date.parse(result[kind]!.archivedAt as string));
         if (kind === "bean" && archived) {
           // An Archived Bean takes its batches with it.
           await expect.poll(() => held(tablet.beans(), made.bean)?.archived).toBe(true);

@@ -1,3 +1,4 @@
+import { archivedDay } from "@/lib/archived";
 import { useCallback, useMemo } from "react";
 import { Link } from "react-router";
 import { useMayChange } from "@/auth";
@@ -118,7 +119,11 @@ export function BeanBatchesPage() {
                           </Link>
                         </span>
                       ) : (
-                        <Badge variant={done === "archived" ? "secondary" : "outline"}>{done === "archived" ? "Archived" : "Finished"}</Badge>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <Badge variant={done === "archived" ? "secondary" : "outline"}>{done === "archived" ? "Archived" : "Finished"}</Badge>
+                          {/* The day it was Archived, and by what, where the server says (#740). */}
+                          {done === "archived" && archivedDay(batch) !== undefined && <span className="text-muted-foreground">on {archivedDay(batch)}</span>}
+                        </span>
                       )}
                     </TableCell>
                     {mayChange && (

@@ -93,7 +93,7 @@ test("the confirmation before Archive, from the button on a page, lists the Reci
   await expect(stillNamed(dialog).getByRole("link", { name: "Huila filter" })).toHaveAttribute("href", `/library/recipes/${made.filter}`);
   // Cancelled, nothing changes.
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toHaveCount(0);
 
   // One Recipe reads as one.
   dialog = await archiveFromButton(page, `/library/grinders/${made.grinder}`);
@@ -113,7 +113,7 @@ test("the confirmation before Archive, from the button on a page, lists the Reci
   await expect(stillNamed(dialog).getByRole("listitem")).toHaveText([atCafe, atLab]);
   await expect(stillNamed(dialog)).toContainText("They keep naming it until someone takes it out of them.");
   await dialog.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
   // The Recipes keep naming it.
   expect(((await (await page.request.get(`/api/recipes/${made.espresso}`)).json()) as { recipe: { content: { toolIds: string[] } } }).recipe.content.toolIds).toEqual([made.tool]);
 
@@ -135,7 +135,7 @@ test("the confirmation before Archive, from a batch's More menu, lists the Recip
   await expect(stillNamed(dialog)).toContainText("It keeps naming it until someone picks another Bean Batch for it.");
   await expect(stillNamed(dialog).getByRole("link", { name: "Huila espresso" })).toHaveAttribute("href", `/library/recipes/${made.espresso}`);
   await dialog.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
 });
 
 test("the confirmation before Archive is as before where no Recipe names the item, in both of its forms, and against the previous release's server", async ({ page }) => {
@@ -177,7 +177,7 @@ test("the confirmation before Archive is as before where no Recipe names the ite
     if (!path.includes("grinders")) await dialog.getByRole("button", { name: "Cancel" }).click();
   }
   await dialog.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
 });
 
 test("a Bean whose only duplicate is Archived shows no Likely duplicate badge and no card, and an Archived Bean shows neither", async ({ page }) => {
@@ -207,7 +207,7 @@ test("a Bean whose only duplicate is Archived shows no Likely duplicate badge an
 
   // Archiving one of the two settles it: the Bean kept has no badge and no card.
   await archiveFromButton(page, `/library/beans/${other}`).then((dialog) => dialog.getByRole("button", { name: "Archive" }).click());
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
   // The Archived one shows neither.
   await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Likely duplicate");
   await expect(card).toHaveCount(0);

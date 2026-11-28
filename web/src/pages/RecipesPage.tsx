@@ -8,6 +8,7 @@ import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "
 import { NewRecipeDialog, RecipesTable, recipeName } from "@/components/recipes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api, type Location, type Recipe } from "@/lib/api";
+import { latestArchivedFirst } from "@/lib/archived";
 import { ARCHIVED_VIEW, foundText, listViews, matchToo, wordsMatch } from "@/lib/list-views";
 import { DETAILS_POLL_MS, usePolled } from "@/lib/use-polled";
 
@@ -33,9 +34,11 @@ export function RecipesPage() {
   const restoring = useRestore(reload);
   const searched = view.search.trim() !== "";
   const matches = (recipe: Recipe) => wordsMatch([recipe.name, recipe.uses.bean?.name, recipe.uses.profile?.title], view.search);
+  // The Archived view lists the latest Archived first (#740).
+  const ordered = (recipes: Recipe[]) => (view.second ? latestArchivedFirst(recipes) : recipes);
   // Every Location's together, for the counts, and each Location's own, for its table.
   const views = data && listViews(data.flatMap(({ recipes }) => recipes), (recipe) => recipe.archived, matches, view.second);
-  const places = (data ?? []).map(({ location, recipes }) => ({ location, recipes, shown: listViews(recipes, (recipe) => recipe.archived, matches, view.second).shown }));
+  const places = (data ?? []).map(({ location, recipes }) => ({ location, recipes, shown: ordered(listViews(recipes, (recipe) => recipe.archived, matches, view.second).shown) }));
   // The Archived view has only the Locations with an Archived Recipe, and a search only those with a match.
   const listed = places.filter(({ recipes, shown }) => (searched ? shown.length > 0 : !view.second || recipes.some((recipe) => recipe.archived)));
 

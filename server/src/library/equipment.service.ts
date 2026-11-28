@@ -1,14 +1,16 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { Scope } from "../accounts/scope.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import type { EquipmentKind } from "./equipment.js";
 import { equipmentContent } from "./equipment-intake.js";
 import { KINDS } from "./kinds.js";
 import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Basket or Tool as the REST API lists it. */
-export interface EquipmentSummary {
+export interface EquipmentSummary extends ArchivedSince {
   id: string;
   /** Its name, from its content; null where its content has none. */
   name: string | null;
@@ -70,16 +72,17 @@ export class EquipmentService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Every item of the kind, by name, ignoring case. */
-  async list(kind: EquipmentKind): Promise<EquipmentSummary[]> {
+  async list(kind: EquipmentKind, scope: Scope): Promise<EquipmentSummary[]> {
     const items = await this.prisma.$queryRaw<ItemRow[]>`
       SELECT id::text AS id, content, archived, created_at AS "createdAt", created_location_id::text AS "createdLocationId"
       FROM ${Prisma.raw(KINDS[kind].table)}`;
     const places = await this.places(kind, null);
     const locations = await this.locations(items, places);
-    return items.map((item) => summary(item, places, locations)).sort((a, b) => compareText(a.name, b.name) || a.id.localeCompare(b.id));
+    const since = await archivedSince(this.prisma, kind, items, scope);
+    return items.map((item) => summary(item, places, locations, since)).sort((a, b) => compareText(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
-  async get(kind: EquipmentKind, id: string): Promise<EquipmentView> {
+  async get(kind: EquipmentKind, id: string, scope: Scope): Promise<EquipmentView> {
     const [item] = await this.prisma.$queryRaw<ItemRow[]>`
       SELECT id::text AS id, content, archived, created_at AS "createdAt", created_location_id::text AS "createdLocationId"
       FROM ${Prisma.raw(KINDS[kind].table)} WHERE id = ${id}::uuid`;
@@ -87,7 +90,7 @@ export class EquipmentService {
     const places = await this.places(kind, item.id);
     const locations = await this.locations([item], places);
     return {
-      ...summary(item, places, locations),
+      ...summary(item, places, locations, await archivedSince(this.prisma, kind, [item], scope)),
       locations: places
         .map((here) => ({ location: locations.get(here.locationId)!, shown: here.shown, since: here.decidedAt.toISOString() }))
         .sort((a, b) => a.location.name.localeCompare(b.location.name)),
@@ -122,12 +125,13 @@ function notFound(kind: EquipmentKind): NotFoundException {
   return new NotFoundException(`No such ${KINDS[kind].name}`);
 }
 
-function summary(item: ItemRow, places: readonly PlaceRow[], locations: ReadonlyMap<string, LocationView>): EquipmentSummary {
+function summary(item: ItemRow, places: readonly PlaceRow[], locations: ReadonlyMap<string, LocationView>, since: ReadonlyMap<string, ArchivedSince>): EquipmentSummary {
   const name = object(item.content).name;
   return {
     id: item.id,
     name: typeof name === "string" ? name : null,
     archived: item.archived,
+    ...(since.get(item.id) ?? NOT_ARCHIVED),
     shownAt: item.archived
       ? []
       : places

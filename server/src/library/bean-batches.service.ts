@@ -3,6 +3,7 @@ import type { Scope } from "../accounts/scope.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { type SourceView, viewSource, withSource } from "./history.service.js";
 import { type Count, type Moved, NOT_MOVED, type Used, countKey, grams, movedSince, remainingAfter, usedSince } from "./remaining-weight.js";
 
@@ -45,7 +46,7 @@ export interface MovedWith {
 }
 
 /** A Bean Batch as the REST API lists it. */
-export interface BeanBatchSummary {
+export interface BeanBatchSummary extends ArchivedSince {
   /** Its global id, which its record on each tablet carries. */
   id: string;
   /** The Bean it is a roast of. */
@@ -59,6 +60,13 @@ export interface BeanBatchSummary {
   locations: BatchAtLocation[];
   /** The sum of its remaining weights over the Locations that track it, in grams; null where none does. */
   totalRemainingWeight: number | null;
+  /**
+   * The Locations it was at and has been finished at since, by name, with
+   * when and the weight its count there last started from, which went with
+   * it: zero where a Batch Move took all of it. In a list too (#740), for
+   * the Status of one at no Location now.
+   */
+  finished: { location: LocationView; remainingWeight: number | null; finishedAt: string }[];
   /** When it joined the Library, by PostgreSQL's clock. */
   createdAt: string;
   /** The Location of the tablet that created it, if it still exists. */
@@ -73,8 +81,6 @@ export interface BeanBatchView extends BeanBatchSummary {
    * `weightRemaining`, which are each Location's.
    */
   content: Record<string, unknown>;
-  /** The Locations it was at and has been finished at since, by name, with when and the weight its count there last started from, which went with it: zero where a Batch Move took all of it. */
-  finished: { location: LocationView; remainingWeight: number | null; finishedAt: string }[];
   /** Whether its Bean is Archived, which takes it out of every Location as its own `archived` does (#732). */
   beanArchived: boolean;
   /**
@@ -225,13 +231,6 @@ export class BeanBatchesService {
     return this.read(async (db) => {
       const batch = await db.beanBatch.findUnique({ where: { id }, include: withPlaces });
       if (!batch) throw new NotFoundException("No such Bean Batch");
-      const finished = batch.locations
-        .flatMap((here) =>
-          here.addedAt !== null && here.finishedAt !== null
-            ? [{ location: viewLocation(here.location), remainingWeight: here.remainingWeight, finishedAt: here.finishedAt.toISOString() }]
-            : [],
-        )
-        .sort((a, b) => a.location.name.localeCompare(b.location.name));
       const view = (await this.summaries(db, [batch], scope))[0]!;
       const naming = await db.$queryRaw<{ id: string; content: Prisma.JsonValue; locationId: string | null; slot: number | null }[]>`
         SELECT id::text AS id, content, location_id::text AS "locationId", slot
@@ -253,7 +252,7 @@ export class BeanBatchesService {
           };
         })
         .sort((a, b) => compareText(a.location?.name ?? null, b.location?.name ?? null) || compareSlots(a.slot, b.slot) || compareText(a.name, b.name) || a.id.localeCompare(b.id));
-      return { ...view, content: object(batch.content), finished, beanArchived: batch.bean.archived, recipes };
+      return { ...view, content: object(batch.content), beanArchived: batch.bean.archived, recipes };
     });
   }
 
@@ -285,7 +284,8 @@ export class BeanBatchesService {
     const moved = await movedSince(db, counts);
     const versions = versionIds.length === 0 ? [] : await db.itemVersion.findMany({ where: { id: { in: versionIds } }, include: withSource });
     const startedBy = new Map(versions.map((version) => [version.id, viewSource(version, scope)]));
-    return batches.map((batch) => summary(batch, used, moved, startedBy));
+    const since = await archivedSince(db, "beanBatch", batches, scope);
+    return batches.map((batch) => ({ ...summary(batch, used, moved, startedBy), ...(since.get(batch.id) ?? NOT_ARCHIVED) }));
   }
 }
 
@@ -308,7 +308,7 @@ export function readBeanBatchId(id: string): string {
   return id;
 }
 
-function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: ReadonlyMap<string, Moved>, startedBy: ReadonlyMap<string, SourceView>): BeanBatchSummary {
+function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: ReadonlyMap<string, Moved>, startedBy: ReadonlyMap<string, SourceView>): Omit<BeanBatchSummary, keyof ArchivedSince> {
   const bean = object(batch.bean.content);
   const content = object(batch.content);
   // Every Location a move of the batch names has a row of its state here, finished or not, while it exists.
@@ -348,6 +348,13 @@ function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: Rea
     archived: batch.archived,
     locations,
     totalRemainingWeight: weights.length === 0 ? null : grams(weights.reduce((sum, weight) => sum + weight, 0)),
+    finished: batch.locations
+      .flatMap((here) =>
+        here.addedAt !== null && here.finishedAt !== null
+          ? [{ location: viewLocation(here.location), remainingWeight: here.remainingWeight, finishedAt: here.finishedAt.toISOString() }]
+          : [],
+      )
+      .sort((a, b) => a.location.name.localeCompare(b.location.name)),
     createdAt: batch.createdAt.toISOString(),
     createdLocation: batch.createdLocation ? viewLocation(batch.createdLocation) : null,
   };

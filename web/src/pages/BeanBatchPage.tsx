@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMayChange } from "@/auth";
 import { BatchCode } from "@/components/batch-name";
-import { BatchBadges } from "@/components/bean-batches";
+import { ArchivedBanner, ListBack } from "@/components/archived";
 import { ItemHistoryCard } from "@/components/item-history";
 import { Field, Fields } from "@/components/fields";
 import { CardTitleWithInfo } from "@/components/info-tip";
@@ -76,11 +76,7 @@ function BeanBatchDetails({ id }: { id: string }) {
     };
   }, [id, changes]);
 
-  const back = (
-    <Link to="/library/bean-batches" className="text-sm text-muted-foreground hover:text-foreground">
-      ← Bean Batches
-    </Link>
-  );
+  const back = <ListBack kind="beanBatch" archived={batch?.archived} />;
   if (notFound) {
     return (
       <section className="grid gap-4">
@@ -116,7 +112,6 @@ function BeanBatchDetails({ id }: { id: string }) {
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
             {batchTitle(batch)}
             {batchCodeOf(batch) !== undefined && <BatchCode code={batchCodeOf(batch)!} className="px-2 py-0.5 text-sm" />}
-            <BatchBadges batch={batch} />
           </h1>
           <p className="text-muted-foreground">
             <Link to={`/library/beans/${batch.bean.id}`} className="underline underline-offset-4">
@@ -127,6 +122,8 @@ function BeanBatchDetails({ id }: { id: string }) {
         </div>
         <ArchiveDeleteMenu path={`/bean-batches/${id}`} name={batchWords(batch)} archived={batch.archived} naming={{ recipes: batch.recipes, kind: "beanBatch" }} back="/library/bean-batches" onDone={changed} />
       </div>
+
+      <ArchivedBanner kind="beanBatch" item={batch} path={`/bean-batches/${id}`} mayRestore={mayChange} onDone={changed} />
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="grid min-w-0 grid-cols-1 gap-6 lg:col-span-2">

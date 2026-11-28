@@ -3,12 +3,13 @@ import type { Scope } from "../accounts/scope.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { type BeanBatchSummary, BeanBatchesService } from "./bean-batches.service.js";
 import { offeringLocations } from "./location-state.js";
 import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Bean as the REST API lists it. */
-export interface BeanSummary {
+export interface BeanSummary extends ArchivedSince {
   /** Its global id, which its record on each tablet carries. */
   id: string;
   /** Its roaster and name, from its content; null where its content has none. */
@@ -59,19 +60,20 @@ export class BeansService {
   ) {}
 
   /** Every Bean, by name, then roaster, ignoring case. */
-  async list(): Promise<BeanSummary[]> {
+  async list(scope: Scope): Promise<BeanSummary[]> {
     const beans = await this.prisma.bean.findMany({ include: withPlaces });
-    const views = await this.views(beans);
+    const views = await this.views(beans, scope);
     return views.sort((a, b) => compareText(a.name, b.name) || compareText(a.roaster, b.roaster) || a.id.localeCompare(b.id));
   }
 
   async get(id: string, scope: Scope): Promise<BeanView> {
     const bean = await this.prisma.bean.findUnique({ where: { id }, include: withPlaces });
     if (!bean) throw beanNotFound();
-    return { ...(await this.views([bean]))[0]!, content: content(bean), batches: await this.batches.ofBean(bean.id, scope), recipes: await recipesNaming(this.prisma, "bean", bean.id) };
+    return { ...(await this.views([bean], scope))[0]!, content: content(bean), batches: await this.batches.ofBean(bean.id, scope), recipes: await recipesNaming(this.prisma, "bean", bean.id) };
   }
 
-  private async views(beans: ListedBean[]): Promise<BeanSummary[]> {
+  private async views(beans: ListedBean[], scope: Scope): Promise<BeanSummary[]> {
+    const since = await archivedSince(this.prisma, "bean", beans, scope);
     const keys = [...new Set(beans.map((bean) => bean.matchKey))];
     const sharingKeys =
       keys.length === 0
@@ -84,6 +86,7 @@ export class BeansService {
       id: bean.id,
       ...names(bean.content),
       archived: bean.archived,
+      ...(since.get(bean.id) ?? NOT_ARCHIVED),
       offeredAt: (offering.get(bean.id) ?? []).flatMap((id) => locations.get(id) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
       createdAt: bean.createdAt.toISOString(),
       createdLocation: bean.createdLocation ? viewLocation(bean.createdLocation) : null,

@@ -137,7 +137,7 @@ test("the Bean Batches list shows each batch's Locations and its remaining weigh
   // Its Bean's page lists its batches, each by the day it was roasted, the Bean being said by the page (#732; e2e/batch-names.spec.ts).
   await page.getByRole("link", { name: "Batch Guji", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Batch Guji", level: 1 })).toBeVisible();
-  await expectTip(page.getByRole("main"), "Batches", /^Its roasts, the latest first, each with its Batch Code, the Locations it is at and its remaining weight at each\./);
+  await expectTip(page.getByRole("main"), "Batches", /^Its roasts at a Location now, the latest first, each with its Batch Code, the Locations it is at and its remaining weight at each\./);
   await expect(field(page.getByLabel("In the Library", { exact: true }), "Offered at")).toHaveText("Batch cafe, Batch lab");
   await expect(rows(page.getByRole("table", { name: "Batches" }))).toHaveText([[roastDay("2026-10-01"), "-", "Batch cafe not trackedBatch lab 180.5 g", "180.5 g"].join("")]);
 });
@@ -242,7 +242,7 @@ test("the Grinders list shows each Grinder's Location, and a Grinder's page show
   await expect(table.getByRole("columnheader")).toHaveText(["Model", "Burrs", "Location"]);
   await expect(row("E2E Encore")).toHaveCount(0);
   await page.getByRole("radiogroup", { name: "Which Grinders" }).getByRole("radio", { name: /^Archived/ }).click();
-  await expect(rows(page.getByRole("table", { name: "Archived Grinders" }))).toHaveText(["E2E EncoreGrinder labRestore"]);
+  await expect(rows(page.getByRole("table", { name: "Archived Grinders" }))).toHaveText([/^E2E EncoreGrinder lab\w{3} \d+ on Grinder lab group's tabletRestore$/]);
   await page.goBack();
 
   await row("E2E EK43").nth(1).getByRole("link").click();
@@ -302,7 +302,9 @@ test("the Grinders list shows each Grinder's Location, and a Grinder's page show
   await page.getByRole("radiogroup", { name: "Which Grinders" }).getByRole("radio", { name: /^Archived/ }).click();
   await page.getByRole("table", { name: "Archived Grinders" }).getByRole("link", { name: "E2E Encore", exact: true }).click();
   await expect(page.getByRole("heading", { name: "E2E Encore", level: 1 })).toBeVisible();
-  await expect(field(page.getByLabel("In the Library", { exact: true }), "Offered")).toHaveText("Nowhere: Archived");
+  // Archived on the lab's tablet, which its banner names by its Machine (#740).
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toContainText(/^Archived on \w{3} \d+ on Grinder lab group's tablet/);
+  await expect(field(page.getByLabel("In the Library", { exact: true }), "Offered")).toHaveText("Nowhere");
   await expect(field(page.getByLabel("Grinder", { exact: true }), "Setting")).toHaveText("Named positions: 1, 5, 10");
   await expect(field(page.getByLabel("Grinder", { exact: true }), "Small step")).toHaveText("1");
 });

@@ -195,9 +195,10 @@ test("moving a Recipe from slot 2 to slot 4 swaps the two, keeping its history, 
   await page.getByRole("link", { name: "Slots Brazil" }).click();
   await recipeAction(page, "Archive");
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByText("Archived, kept at Slots lab in no slot")).toBeVisible();
+  await expect(page.getByText("Kept at Slots lab in no slot")).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Move to|Put in) a slot$/ })).toHaveCount(0);
-  await recipeAction(page, "Restore");
+  // Restored from the banner its page leads with (#740).
+  await page.getByRole("region", { name: "Archived", exact: true }).getByRole("button", { name: "Restore" }).click();
   await expect(page.getByText("In no slot at Slots lab")).toBeVisible();
   await page.getByRole("button", { name: "Put in a slot" }).click();
   await move.getByLabel("Move it to").click();

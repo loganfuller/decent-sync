@@ -1,3 +1,6 @@
+import { RestoreButton, useRestore } from "@/components/list-toolbar";
+import { hiddenLine, latestArchivedFirst } from "@/lib/archived";
+import { ArchivedBanner, ArchivedCell, ArchivedHead, ArchivedUnder, HiddenRows, ListBack } from "@/components/archived";
 import { grindSettingOf } from "@decent-sync/protocol";
 import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -74,20 +77,15 @@ export function recipeName(recipe: Pick<Recipe, "name">): string {
   return recipe.name ?? "Unnamed Recipe";
 }
 
-/** What may need someone's attention about a Recipe, beside its name on its own page. */
+/** What may need someone's attention about a Recipe, beside its name on its own page. That it is Archived is said by the page's banner (#740). */
 function RecipeBadges({ recipe }: { recipe: Recipe }) {
-  return (
-    <div className="flex flex-wrap gap-1">
-      {recipe.archived && <Badge variant="secondary">Archived</Badge>}
-      {recipe.batchFinished && <Badge variant="destructive">Batch finished here</Badge>}
-    </div>
-  );
+  return <div className="flex flex-wrap gap-1">{recipe.batchFinished && <Badge variant="destructive">Batch finished here</Badge>}</div>;
 }
 
 /**
  * Where a Recipe is, under its name: "at Uptown" for one in a Recipe Slot,
- * which the badge beside its name gives, or that it is in none there, or
- * Archived, its Location linked to its page.
+ * which the badge beside its name gives, or that it is in none there, as an
+ * Archived one is, its Location linked to its page.
  */
 function Place({ recipe }: { recipe: Recipe }) {
   const here = recipe.location ? (
@@ -97,7 +95,7 @@ function Place({ recipe }: { recipe: Recipe }) {
   ) : (
     "a Location since removed"
   );
-  if (recipe.archived) return <>Archived, kept at {here} in no slot</>;
+  if (recipe.archived) return <>Kept at {here} in no slot</>;
   return recipe.slot === null ? <>In no slot at {here}</> : <>at {here}</>;
 }
 
@@ -167,16 +165,23 @@ function ItemLink({ to, children }: { to: string; children: string }) {
 
 /**
  * Each Location's Recipes on its page: its Recipe Slots, shared by every
- * Machine there, and its Recipes in no slot, kept there. Each not Archived is
- * on every tablet there, one in no slot found in DYE2's Select Recipe page.
- * Its info text says which slots Streamline's strip shows, as the server
- * does not work out which Skin a Location's tablets run (#502). An Admin, or
- * Staff working there, creates one there.
+ * Machine there, and its Recipes in no slot, kept there. Each is on every
+ * tablet there, one in no slot found in DYE2's Select Recipe page. Its
+ * Archived Recipes, which are on no tablet, are behind a line at its foot
+ * that says how many (#740): shown, they are a table of their own under it,
+ * each restored from its row by whoever restores it on its page, and they
+ * are closed each time the page is opened. Its info text says which slots
+ * Streamline's strip shows, as the server does not work out which Skin a
+ * Location's tablets run (#502). An Admin, or Staff working there, creates
+ * one there.
  */
 export function LocationRecipesCard({ location, recipes, onChanged }: { location: Location; recipes: Recipe[]; onChanged(): Promise<void> | void }) {
   const mayChange = useMayChangeAt()(location.id);
-  const slotted = recipes.filter((recipe) => recipe.slot !== null);
-  const unslotted = recipes.filter((recipe) => recipe.slot === null);
+  const kept = recipes.filter((recipe) => !recipe.archived);
+  const archived = latestArchivedFirst(recipes.filter((recipe) => recipe.archived));
+  const slotted = kept.filter((recipe) => recipe.slot !== null);
+  const unslotted = kept.filter((recipe) => recipe.slot === null);
+  const restoring = useRestore(onChanged);
   return (
     <Card role="region" aria-label="Recipes">
       <CardHeader>
@@ -209,6 +214,20 @@ export function LocationRecipesCard({ location, recipes, onChanged }: { location
             <RecipesTable label="Recipes in no slot" recipes={unslotted} slots={false} />
           </div>
         )}
+        {/* Said while there are none too, where the last was just restored. */}
+        {restoring.notice}
+        <HiddenRows
+          count={archived.length}
+          text={hiddenLine(archived.length, "Archived Recipe is kept here.", "Archived Recipes are kept here.")}
+        >
+          <RecipesTable
+            label="Archived Recipes"
+            recipes={archived}
+            slots={false}
+            archived
+            action={mayChange ? (recipe) => <RestoreButton restoring={restoring} path={`/recipes/${recipe.id}`} name={recipeName(recipe)} /> : undefined}
+          />
+        </HiddenRows>
       </CardContent>
     </Card>
   );
@@ -304,8 +323,10 @@ function ReferenceCell({ recipe }: { recipe: Recipe }) {
  * and yield, Grinder and setting, and its Reference Shot's duration. The
  * Library's Archived view (`archived`, #738), of Archived Recipes alone, says
  * "Archived" beside none and keeps only what tells two apart, the Bean Batch
- * and the Profile, so its Restore fits a phone's width. `action` ends each
- * row with what it returns, as that view ends one with Restore.
+ * and the Profile, with when each was Archived and by what (#740), which
+ * a phone's width writes under the name, so its Restore fits there.
+ * `action` ends each row with what it returns, as that view ends one with
+ * Restore.
  */
 export function RecipesTable({
   label,
@@ -330,7 +351,9 @@ export function RecipesTable({
             <TableHead>Recipe</TableHead>
             <TableHead>Bean Batch</TableHead>
             <TableHead>Profile</TableHead>
-            {!archived && (
+            {archived ? (
+              <ArchivedHead />
+            ) : (
               <>
                 <TableHead>Dose and yield</TableHead>
                 <TableHead>Grinder</TableHead>
@@ -357,6 +380,9 @@ export function RecipesTable({
                   <ItemLink to={`${pages}/${recipe.id}`}>{recipeName(recipe)}</ItemLink>
                   {recipe.archived && !archived && <Badge variant="secondary">Archived</Badge>}
                 </div>
+                {archived && (
+                  <ArchivedUnder item={recipe} />
+                )}
               </TableCell>
               <TableCell className="whitespace-normal">
                 <RecipeBatchCell recipe={recipe} />
@@ -364,7 +390,9 @@ export function RecipesTable({
               <TableCell className="whitespace-normal">
                 <OrNone>{recipe.uses.profile ? profileTitle(recipe.uses.profile) : undefined}</OrNone>
               </TableCell>
-              {!archived && (
+              {archived ? (
+                <ArchivedCell item={recipe} />
+              ) : (
                 <>
                   <TableCell>
                     <OrNone>{dialText(recipe.content)}</OrNone>
@@ -1609,9 +1637,7 @@ export function RecipeDetails({ id }: { id: string }) {
   if (notFound) {
     return (
       <section className="grid gap-4">
-        <Link to="/library/recipes" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Recipes
-        </Link>
+        <ListBack kind="recipe" />
         <p role="alert">There is no such Recipe.</p>
       </section>
     );
@@ -1638,9 +1664,14 @@ export function RecipeDetails({ id }: { id: string }) {
   return (
     // One column no wider than the page, so a wide table scrolls rather than widening it.
     <section className="grid grid-cols-1 gap-6">
-      <Link to={location ? `/locations/${location.id}` : "/locations"} className="text-sm text-muted-foreground hover:text-foreground">
-        ← {location?.name ?? "Locations"}
-      </Link>
+      {/* An Archived Recipe is on no Location's page until asked for: back to the view that lists it (#740). */}
+      {recipe.archived ? (
+        <ListBack kind="recipe" archived />
+      ) : (
+        <Link to={location ? `/locations/${location.id}` : "/locations"} className="text-sm text-muted-foreground hover:text-foreground">
+          ← {location?.name ?? "Locations"}
+        </Link>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="grid gap-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -1659,6 +1690,7 @@ export function RecipeDetails({ id }: { id: string }) {
         </div>
         <RecipeActions recipe={recipe} recipes={recipes} choices={choices} choicesError={choicesError} onReread={reread} mayChange={mayChange} mayCopy={mayCopy} onChanged={changed} />
       </div>
+      <ArchivedBanner kind="recipe" item={recipe} path={`/recipes/${encodeURIComponent(id)}`} mayRestore={mayChange} onDone={changed} />
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -1700,9 +1732,10 @@ type RecipeAction = "move" | "takeOut" | "copy" | "archive" | "delete";
  * A Recipe's actions, beside its name (#547): Edit, always in view, and the
  * rest in a menu, for those who may use each: moving it to a slot, which a
  * wide screen keeps in view too, taking it out of its slot, copying it to a
- * Location, Archiving or restoring it, and, for an Admin, deleting it, which
- * only a Recipe no Shot was pulled with allows. Nothing for an account that
- * may use none.
+ * Location, Archiving it, and, for an Admin, deleting it, which only a
+ * Recipe no Shot was pulled with allows. An Archived one is restored from
+ * its page's banner (#740), so its menu keeps what is left, and is not drawn
+ * with nothing in it. Nothing for an account that may use none.
  */
 function RecipeActions({
   recipe,
@@ -1761,7 +1794,7 @@ function RecipeActions({
     }
   }
   const takeOut = () => change(() => api("PUT", `${path}/slot`, { slot: null }), "The Recipe could not be taken out of its slot");
-  const archive = (archived: boolean) => change(() => api("PUT", `${path}/archived`, { archived }), archived ? "It could not be Archived" : "It could not be restored");
+  const archive = () => change(() => api("PUT", `${path}/archived`, { archived: true }), "It could not be Archived");
   const remove = () =>
     change(
       () => api("DELETE", path),
@@ -1772,6 +1805,8 @@ function RecipeActions({
   if (!mayChange && !mayCopy && !isAdmin) return null;
   const moveLabel = recipe.slot === null ? "Put in a slot" : "Move to a slot";
   const mayMove = mayChange && !recipe.archived;
+  // An Archived Recipe is in no slot and is restored from the banner: its menu has only the copy and the delete.
+  const hasMenu = mayCopy || isAdmin || (mayChange && !recipe.archived);
   return (
     <div className="grid justify-items-start gap-2 sm:justify-items-end">
       <div className="flex flex-wrap items-center gap-2">
@@ -1781,6 +1816,7 @@ function RecipeActions({
             {moveLabel}
           </Button>
         )}
+        {hasMenu && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button ref={more} variant="outline">
@@ -1797,7 +1833,7 @@ function RecipeActions({
             )}
             {mayChange && recipe.slot !== null && <DropdownMenuItem onSelect={() => open("takeOut")}>Take out of its slot</DropdownMenuItem>}
             {mayCopy && <DropdownMenuItem onSelect={() => open("copy")}>Copy to a Location</DropdownMenuItem>}
-            {mayChange && (recipe.archived ? <DropdownMenuItem onSelect={() => void archive(false)}>Restore</DropdownMenuItem> : <DropdownMenuItem onSelect={() => open("archive")}>Archive</DropdownMenuItem>)}
+            {mayChange && !recipe.archived && <DropdownMenuItem onSelect={() => open("archive")}>Archive</DropdownMenuItem>}
             {isAdmin && (
               <>
                 <DropdownMenuSeparator />
@@ -1808,6 +1844,7 @@ function RecipeActions({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
       {error && <FormError error={error} />}
 
@@ -1826,7 +1863,7 @@ function RecipeActions({
         title={`Archive ${title}?`}
         description={`It is offered nowhere from now on, and removed from every tablet's DYE2 recipes and taken out of its slot; restored, it is written to them again, kept at ${here} in no slot, but kept, so past Shots still name it. It can be restored.`}
         confirmLabel="Archive"
-        onConfirm={() => void archive(true)}
+        onConfirm={() => void archive()}
       />
       <ConfirmDialog
         {...confirming("delete")}

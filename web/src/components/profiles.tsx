@@ -21,12 +21,11 @@ export function profilePagePath(profile: Pick<ProfileSummary, "id" | "profileId"
   return profilePath(profile.profileId ?? profile.id);
 }
 
-/** What sets a Profile apart: one of Decaid's bundled Profiles, or Archived. */
+/** What sets a Profile apart: one of Decaid's bundled Profiles. That it is Archived is said by its page's banner (#740). */
 export function ProfileBadges({ profile }: { profile: ProfileSummary }) {
   return (
     <div className="flex flex-wrap gap-1">
       {profile.bundled && <Badge variant="outline">Bundled with Decaid</Badge>}
-      {profile.archived && <Badge variant="secondary">Archived</Badge>}
     </div>
   );
 }
@@ -42,7 +41,6 @@ export function ProfileLocationsCard({ profile, onChanged }: { profile: Profile;
       item={profile}
       path={`/profiles/${encodeURIComponent(profile.id)}`}
       description="Where it is shown. Showing it at a Location writes it to that Location's tablets, visible; hiding it there hides it on them, never deleting it, and changes no other Location."
-      archivedNote="It is Archived, so it is shown nowhere and hidden on every tablet. Restoring it shows it again where it is shown below."
       onChanged={onChanged}
     />
   );

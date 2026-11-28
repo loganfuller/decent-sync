@@ -35,6 +35,14 @@ Conventions of the management interface (`web/`) that no single file states.
 - The Bean Batches list's second view holds what `batchDone` says is done: Archived, of an Archived Bean, which the list reads from `GET /beans` as a batch's row doesn't say it, or at no Location.
 - A row's Restore (`useRestore`, `RestoreButton`) is for whoever restores the item on its page, by the same route, and shows a refusal over the list as the page does, or which item it restored, focused as the row's button leaves, until the address changes.
 
+## Archived items
+
+- An Archived item is listed only where someone asked for Archived items, and is still named where history names it (#740): a list inside another page, as a Location's Recipes and a Bean's Batches are, keeps its Archived or finished rows behind one line at its foot with `HiddenRows` (`web/src/components/archived.tsx`), closed each time the page opens, never among the rest with a badge.
+- An Archived item's page leads with `ArchivedBanner`, under its name and above its cards, which holds the page's only Restore: draw no Archived badge beside the name, no Restore among the page's buttons or in its More menu, and no note about being Archived in a card, as the banner says it. Its link back is `ListBack`, which leads to its list's Archived view while it is Archived.
+- When an item was Archived and by what are worded by `web/src/lib/archived.ts` alone (`archivedLine`, `archivedByText`, `batchStatus`), from `archivedAt` and `archivedBy`, which the previous release's server sends neither of (ADR-0025): each line then says "Archived" with no day and no name, and the Archived column a dash.
+- An Archived view's Archived column is `ArchivedHead` and `ArchivedCell`, and below `sm` they draw nothing and `ArchivedUnder` writes the same under the item's name, so a row's Restore stays in view on a phone; only one of the two is in the page at a time. The view is ordered by `latestArchivedFirst`.
+- A Profile's Versions, every item's History and the Shots lists are history, and name an Archived item as they always did.
+
 ## Trend marks
 
 - A Trend's marks (#733) are HTML drawn over the chart, placed by `lineX` from `PLOT` in `web/src/lib/shot-trend.ts`, which the chart's axes take their sizes from too: change the value axis's width, the chart's margins or the time axis's padding or height there, never on the chart alone.

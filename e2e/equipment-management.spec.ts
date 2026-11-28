@@ -65,7 +65,7 @@ test("an Admin creates a Basket at the lab, shows it at a cafe, edits it, Archiv
 
   await page.getByRole("button", { name: "Archive", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { name: "Lab 20g High-flow", level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
   // Each Location's choice is kept.
   await expect(shownAt("Uptown")).toBeChecked();
 
@@ -238,7 +238,7 @@ test("creating a Tool whose name the Library has is refused, with a link to that
   await expect(dialog.getByRole("alert")).toContainText("The Library has this Tool already, Archived");
   await expect(dialog.getByRole("alert")).toContainText("Restore it on its page instead.");
   await dialog.getByRole("link", { name: "Duplicate Puck Screen" }).click();
-  await expect(page.getByRole("heading", { name: "Duplicate Puck Screen", level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Restore" })).toBeVisible();
   const { tools } = (await (await page.request.get("/api/tools")).json()) as { tools: { name: string }[] };
   expect(tools.filter((tool) => tool.name.toLowerCase().includes("puck screen"))).toHaveLength(1);

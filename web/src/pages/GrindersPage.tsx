@@ -1,3 +1,5 @@
+import { ArchivedCell, ArchivedHead, ArchivedUnder } from "@/components/archived";
+import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useMayChange } from "@/auth";
@@ -25,7 +27,8 @@ export function GrindersPage() {
   const view = useListView(ARCHIVED_VIEW);
   const restoring = useRestore(reload);
   const views = grinders && listViews(grinders, (grinder) => grinder.archived, (grinder) => wordsMatch([grinder.model, grinder.burrs], view.search), view.second);
-  const shown = views?.shown ?? [];
+  // The Archived view lists the latest Archived first, and those with no day last (#740).
+  const shown = view.second ? latestArchivedFirst(views?.shown ?? []) : (views?.shown ?? []);
   const searched = view.search.trim() !== "";
 
   return (
@@ -67,6 +70,7 @@ export function GrindersPage() {
                 <TableHead>Model</TableHead>
                 {!view.second && <TableHead>Burrs</TableHead>}
                 <TableHead>Location</TableHead>
+                {view.second && <ArchivedHead />}
                 {view.second && mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -81,9 +85,15 @@ export function GrindersPage() {
                     <Link to={`/library/grinders/${grinder.id}`} className="underline-offset-4 hover:underline">
                       {grinderName(grinder)}
                     </Link>
+                    {view.second && (
+                      <ArchivedUnder item={grinder} />
+                    )}
                   </TableCell>
                   {!view.second && <TableCell>{grinder.burrs || <span className="text-muted-foreground">-</span>}</TableCell>}
                   <TableCell>{grinderLocationText(grinder)}</TableCell>
+                  {view.second && (
+                    <ArchivedCell item={grinder} />
+                  )}
                   {view.second && mayChange && (
                     <TableCell className="text-right">
                       <RestoreButton restoring={restoring} path={`/grinders/${grinder.id}`} name={grinderName(grinder)} />

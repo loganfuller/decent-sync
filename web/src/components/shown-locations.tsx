@@ -20,7 +20,7 @@ interface ShownItem {
 
 /** Where an item shown per Location is shown, by Location name. */
 export function shownAtText(item: Pick<ShownItem, "archived" | "shownAt">): string {
-  if (item.archived) return "Nowhere: Archived";
+  if (item.archived) return "Nowhere";
   return item.shownAt.length === 0 ? "Nowhere" : item.shownAt.map((here) => here.location.name).join(", ");
 }
 
@@ -29,20 +29,18 @@ export function shownAtText(item: Pick<ShownItem, "archived" | "shownAt">): stri
  * shows or hides it there, which is written to that Location's tablets; a
  * Viewer reads it as text. An Archived item is shown nowhere, but each
  * Location's choice is kept, so restoring it shows it again where it is
- * shown. `path` is the item's in the REST API; `description` and
- * `archivedNote` say what showing, hiding and Archiving do on tablets.
+ * shown, as its page's banner says (#740). `path` is the item's in the
+ * REST API; `description` says what showing and hiding do on tablets.
  */
 export function ShownLocationsCard({
   item,
   path,
   description,
-  archivedNote,
   onChanged,
 }: {
   item: ShownItem;
   path: string;
   description: ReactNode;
-  archivedNote: ReactNode;
   onChanged(): Promise<void> | void;
 }) {
   const mayChange = useMayChange();
@@ -83,7 +81,6 @@ export function ShownLocationsCard({
             <AlertDescription>{locationsError}</AlertDescription>
           </Alert>
         )}
-        {item.archived && <p className="text-sm text-muted-foreground">{archivedNote}</p>}
         {locations?.length === 0 ? (
           <p className="text-sm text-muted-foreground">There are no Locations yet.</p>
         ) : (

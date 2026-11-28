@@ -31,8 +31,8 @@ export class RecipesController {
   /** The Location's Recipes: those in its slots, in slot order, then the rest. */
   @AllowStaff()
   @Get("locations/:id/recipes")
-  async atLocation(@Param("id") id: string): Promise<{ recipes: RecipeView[] }> {
-    return { recipes: await this.recipes.atLocation(readLocationId(id).toLowerCase()) };
+  async atLocation(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ recipes: RecipeView[] }> {
+    return { recipes: await this.recipes.atLocation(readLocationId(id).toLowerCase(), scope) };
   }
 
   /** Creates one at a Location: `{ locationId, slot, content }`, `slot` a number, `next` or null (the default) for none. */
@@ -40,13 +40,13 @@ export class RecipesController {
   @Post("recipes")
   async create(@Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const { locationId, slot, content } = readNewRecipe(body);
-    return { recipe: await this.recipes.get(await this.edits.create(locationId, content, slot, managementEditor(session.account.id), session.scope)) };
+    return { recipe: await this.recipes.get(await this.edits.create(locationId, content, slot, managementEditor(session.account.id), session.scope), session.scope) };
   }
 
   @AllowStaff()
   @Get("recipes/:id")
-  async get(@Param("id") id: string): Promise<{ recipe: RecipeView }> {
-    return { recipe: await this.recipes.get(readRecipeId(id)) };
+  async get(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ recipe: RecipeView }> {
+    return { recipe: await this.recipes.get(readRecipeId(id), scope) };
   }
 
   /** Edits its content: `{ content }`, each field to change, null to clear it. */
@@ -55,7 +55,7 @@ export class RecipesController {
   async edit(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const recipeId = readRecipeId(id);
     await this.edits.edit(recipeId, readContentEdit("recipe", body), managementEditor(session.account.id), session.scope);
-    return { recipe: await this.recipes.get(recipeId) };
+    return { recipe: await this.recipes.get(recipeId, session.scope) };
   }
 
   /** Moves it to a slot, swapping with the Recipe there, or to the lowest free one, or takes it out of its slot: `{ slot }`, a number, `next` or null. */
@@ -64,7 +64,7 @@ export class RecipesController {
   async place(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const recipeId = readRecipeId(id);
     await this.edits.place(recipeId, readSlot(body), managementEditor(session.account.id), session.scope);
-    return { recipe: await this.recipes.get(recipeId) };
+    return { recipe: await this.recipes.get(recipeId, session.scope) };
   }
 
   /**
@@ -78,7 +78,7 @@ export class RecipesController {
   async reference(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const recipeId = readRecipeId(id);
     await this.edits.setReferenceShot(recipeId, readReferenceShot(body), managementEditor(session.account.id), session.scope);
-    return { recipe: await this.recipes.get(recipeId) };
+    return { recipe: await this.recipes.get(recipeId, session.scope) };
   }
 
   /**
@@ -92,7 +92,7 @@ export class RecipesController {
   @Post("recipes/:id/copies")
   async copy(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const copied = await this.edits.copy(readRecipeId(id), readRecipeCopy(body), managementEditor(session.account.id), session.scope);
-    return { recipe: await this.recipes.get(copied) };
+    return { recipe: await this.recipes.get(copied, session.scope) };
   }
 
   /** Archives it, which takes it out of its slot, or restores it, in no slot: `{ archived }`. */
@@ -101,7 +101,7 @@ export class RecipesController {
   async archive(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ recipe: RecipeView }> {
     const recipeId = readRecipeId(id);
     await this.edits.archive(recipeId, readArchived(body), managementEditor(session.account.id), session.scope);
-    return { recipe: await this.recipes.get(recipeId) };
+    return { recipe: await this.recipes.get(recipeId, session.scope) };
   }
 
   /**

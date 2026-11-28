@@ -1,11 +1,13 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import type { Scope } from "../accounts/scope.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Grinder as the REST API lists it. */
-export interface GrinderSummary {
+export interface GrinderSummary extends ArchivedSince {
   /** Its global id, which its record on each tablet carries. */
   id: string;
   /** Its model, burrs and burr type, from its content; null where its content has none. */
@@ -41,16 +43,18 @@ export class GrindersService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Every Grinder, by model, ignoring case, then by its Location's name. */
-  async list(): Promise<GrinderSummary[]> {
-    return (await this.prisma.grinder.findMany({ include: withLocation }))
-      .map(summary)
+  async list(scope: Scope): Promise<GrinderSummary[]> {
+    const grinders = await this.prisma.grinder.findMany({ include: withLocation });
+    const since = await archivedSince(this.prisma, "grinder", grinders, scope);
+    return grinders
+      .map((grinder) => summary(grinder, since))
       .sort((a, b) => compareText(a.model, b.model) || compareText(a.location?.name ?? null, b.location?.name ?? null) || a.id.localeCompare(b.id));
   }
 
-  async get(id: string): Promise<GrinderView> {
+  async get(id: string, scope: Scope): Promise<GrinderView> {
     const grinder = await this.prisma.grinder.findUnique({ where: { id }, include: withLocation });
     if (!grinder) throw grinderNotFound();
-    return { ...summary(grinder), content: object(grinder.content), recipes: await recipesNaming(this.prisma, "grinder", grinder.id) };
+    return { ...summary(grinder, await archivedSince(this.prisma, "grinder", [grinder], scope)), content: object(grinder.content), recipes: await recipesNaming(this.prisma, "grinder", grinder.id) };
   }
 }
 
@@ -64,7 +68,7 @@ function grinderNotFound(): NotFoundException {
   return new NotFoundException("No such Grinder");
 }
 
-function summary(grinder: ListedGrinder): GrinderSummary {
+function summary(grinder: ListedGrinder, since: ReadonlyMap<string, ArchivedSince>): GrinderSummary {
   const content = object(grinder.content);
   return {
     id: grinder.id,
@@ -72,6 +76,7 @@ function summary(grinder: ListedGrinder): GrinderSummary {
     burrs: text(content.burrs),
     burrType: text(content.burrType),
     archived: grinder.archived,
+    ...(since.get(grinder.id) ?? NOT_ARCHIVED),
     location: grinder.location ? viewLocation(grinder.location) : null,
     createdAt: grinder.createdAt.toISOString(),
   };

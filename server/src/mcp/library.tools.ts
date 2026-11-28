@@ -13,6 +13,7 @@ import {
 } from "@decent-sync/protocol";
 import * as z from "zod";
 import { READ } from "../connected-apps/oauth.js";
+import type { ArchivedSince } from "../library/archived-since.js";
 import { type BatchAtLocation, type BatchHere, type BeanBatchSummary, type BeanBatchView, BeanBatchesService, readBeanBatchId } from "../library/bean-batches.service.js";
 import { type BeanSummary, type BeanView, BeansService, readBeanId } from "../library/beans.service.js";
 import { type EquipmentSummary, type EquipmentView, EquipmentService, readEquipmentId } from "../library/equipment.service.js";
@@ -74,21 +75,6 @@ const decidedAt = z
   .array(z.object({ location, shown: z.boolean(), since: time("When that was last decided.") }))
   .describe("Each Location that has decided whether it shows it, by name, kept while it is Archived, so restoring it shows it again where it is shown. A Location not listed doesn't show it.");
 
-const beanSummary = z.object({
-  id,
-  roaster: z.string().nullable(),
-  name: z.string().nullable(),
-  archived: z.boolean(),
-  offeredAt: z
-    .array(location)
-    .describe("The Locations offering it, by name: each where one of its Bean Batches is, and each where it has no batch yet but a tablet there created, linked or un-archived it. None while it is Archived."),
-  createdAt: joinedAt,
-  createdLocation,
-  likelyDuplicates: z
-    .array(z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }))
-    .describe("The other Beans, not Archived, with the same roaster and name, ignoring case: likely duplicates, never merged. None for an Archived Bean."),
-});
-
 export const source = z
   .object({
     machine: z.object({ id, name: z.string() }).nullable().describe("The Machine whose tablet made it, if one did and it still exists."),
@@ -108,12 +94,42 @@ export const source = z
   })
   .describe("Where it came from: a Machine's tablet, or an account, in the management interface or through a Connected App.");
 
+/** When an item was Archived and what Archived it, as every kind's summary gives them. */
+const archivedSince = {
+  archivedAt: z
+    .string()
+    .nullable()
+    .describe("When it was Archived, from its history: the latest change to whether it is Archived. Null while it is not Archived, and where its history doesn't say."),
+  archivedBy: source.nullable().describe("What Archived it, as its history names that change's source: an account, in the management interface or through a Connected App, or the Machine whose tablet did. Null while it is not Archived, and where its history doesn't say."),
+};
+
+const beanSummary = z.object({
+  id,
+  roaster: z.string().nullable(),
+  name: z.string().nullable(),
+  archived: z.boolean(),
+  ...archivedSince,
+  offeredAt: z
+    .array(location)
+    .describe("The Locations offering it, by name: each where one of its Bean Batches is, and each where it has no batch yet but a tablet there created, linked or un-archived it. None while it is Archived."),
+  createdAt: joinedAt,
+  createdLocation,
+  likelyDuplicates: z
+    .array(z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }))
+    .describe("The other Beans, not Archived, with the same roaster and name, ignoring case: likely duplicates, never merged. None for an Archived Bean."),
+});
+
+const finishedAt = z
+  .array(z.object({ location, remainingWeight: z.number().nullable().describe("The weight its count there last started from, in grams, which went with it: 0 where a Batch Move took all of it."), finishedAt: time("When it was finished there.") }))
+  .describe("The Locations it was at and has been finished at since, by name.");
+
 const batchSummary = z.object({
   id,
   bean: z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }).describe("The Bean it is a roast of."),
   roastDate: z.string().nullable().describe("As Decaid recorded it."),
   batchCode: z.string().nullable().describe("Its Batch Code, the roaster's own identifier for it, which no other Bean Batch that is not Archived holds; null for none."),
   archived: z.boolean(),
+  ...archivedSince,
   locations: z
     .array(
       z.object({
@@ -149,6 +165,7 @@ const batchSummary = z.object({
     )
     .describe("The Locations it is at, by name, kept while it or its Bean is Archived, though neither is offered anywhere then."),
   totalRemainingWeight: z.number().nullable().describe("The sum of its Remaining Weights over the Locations that track it, in grams; null where none does."),
+  finished: finishedAt,
   createdAt: joinedAt,
   createdLocation,
 });
@@ -206,6 +223,7 @@ const profileSummary = z.object({
   beverageType: z.string().nullable(),
   bundled: z.boolean().describe("Whether it is one of Decaid's bundled Profiles, which every tablet has already."),
   archived: z.boolean(),
+  ...archivedSince,
   shownAt,
   createdAt: joinedAt,
   createdLocation,
@@ -217,6 +235,7 @@ const grinderSummary = z.object({
   burrs: z.string().nullable(),
   burrType: z.string().nullable(),
   archived: z.boolean(),
+  ...archivedSince,
   location: location.nullable().describe("The Location it belongs to, the only one offering it unless it is Archived."),
   createdAt: joinedAt,
 });
@@ -225,6 +244,7 @@ const equipmentSummary = z.object({
   id,
   name: z.string().nullable(),
   archived: z.boolean(),
+  ...archivedSince,
   shownAt,
   createdAt: joinedAt,
   createdLocation,
@@ -239,6 +259,7 @@ const recipe = z.object({
   location: location.nullable().describe("The Location it belongs to."),
   slot: z.number().int().nullable().describe("Its Recipe Slot at its Location; null for none."),
   archived: z.boolean(),
+  ...archivedSince,
   createdAt: joinedAt,
   content: content(
     "What it holds, in the Library's terms: name, beverage, beanId, beanBatchId, profileId, grinderId, basketId, toolIds and toolAttributes (a Tool's attributes for this Recipe, by the Tool's id), dose and yield in grams, ratio, grindSetting (a number, or text as typed), rpm, feedRate, brewTemperature in °C, and any steam, hot water and flush settings it holds (steamTemperature, steamDuration, steamFlow, steamStopTemperature, hotWaterTemperature, hotWaterDuration, hotWaterVolume, hotWaterFlow, flushTemperature, flushDuration and flushFlow, in °C, seconds, ml/s and ml), with DYE2's display modes steamMode and hotWaterMode. Each is left out where it holds none.",
@@ -403,9 +424,6 @@ export const beanItem = beanSummary.extend({
 /** A Bean Batch as get_library_item reads it, and as the tools changing one return it. */
 export const beanBatchItem = batchSummary.extend({
   content: content(`${RECORD_FIELDS} Its remaining weight and whether it is Archived are each Location's, so left out.`),
-  finished: z
-    .array(z.object({ location, remainingWeight: z.number().nullable().describe("The weight its count there last started from, in grams, which went with it: 0 where a Batch Move took all of it."), finishedAt: time("When it was finished there.") }))
-    .describe("The Locations it was at and has been finished at since, by name."),
   beanArchived: z.boolean().describe("Whether its Bean is Archived, which takes it out of every Location as its own archived does."),
   recipes: z
     .array(
@@ -565,7 +583,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "find_library_items",
     title: "Find Library items",
-    description: `Finds the Library's items of one kind, a page at a time, as the management interface lists them, by Location and name, and a Bean Batch by its Batch Code: Beans, Bean Batches, Profiles, Grinders, Baskets, Tools or Recipes. It gives the items that are not Archived, and with archived true the Archived ones alone, never both at once. Recipes come by Location, in Recipe Slot order, then those in no slot, each with its Reference Shot, and its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none. list_location_batches lists one Location's Bean Batches with the Recipes there that name each. ${ITEMS} ${PAGED} ${TIMES}`,
+    description: `Finds the Library's items of one kind, a page at a time, as the management interface lists them, by Location and name, and a Bean Batch by its Batch Code: Beans, Bean Batches, Profiles, Grinders, Baskets, Tools or Recipes. It gives the items that are not Archived, and with archived true the Archived ones alone, never both at once, each saying when it was Archived and what Archived it (archivedAt, archivedBy), from its history, both null where it doesn't say. Recipes come by Location, in Recipe Slot order, then those in no slot, each with its Reference Shot, and its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none. list_location_batches lists one Location's Bean Batches with the Recipes there that name each. ${ITEMS} ${PAGED} ${TIMES}`,
     inputSchema: findInput,
     outputSchema: findOutput,
     annotations: { readOnlyHint: true },
@@ -583,7 +601,7 @@ export class LibraryTools {
     };
     switch (input.kind) {
       case "bean": {
-        const { entries, ...rest } = paged(await this.beans.list(), (bean) => ({ archived: bean.archived, names: [bean.roaster, bean.name], at: bean.offeredAt }), beanOf);
+        const { entries, ...rest } = paged(await this.beans.list(scope), (bean) => ({ archived: bean.archived, names: [bean.roaster, bean.name], at: bean.offeredAt }), beanOf);
         return { ...rest, beans: entries };
       }
       case "beanBatch": {
@@ -601,22 +619,22 @@ export class LibraryTools {
         return { ...rest, beanBatches: entries };
       }
       case "profile": {
-        const { entries, ...rest } = paged(await this.profiles.list(), (profile) => ({ archived: profile.archived, names: [profile.title], at: shownLocations(profile) }), profileOf);
+        const { entries, ...rest } = paged(await this.profiles.list(scope), (profile) => ({ archived: profile.archived, names: [profile.title], at: shownLocations(profile) }), profileOf);
         return { ...rest, profiles: entries };
       }
       case "grinder": {
-        const { entries, ...rest } = paged(await this.grinders.list(), (grinder) => ({ archived: grinder.archived, names: [grinder.model], at: grinder.location ? [grinder.location] : [] }), grinderOf);
+        const { entries, ...rest } = paged(await this.grinders.list(scope), (grinder) => ({ archived: grinder.archived, names: [grinder.model], at: grinder.location ? [grinder.location] : [] }), grinderOf);
         return { ...rest, grinders: entries };
       }
       case "basket":
       case "tool": {
-        const { entries, ...rest } = paged(await this.equipment.list(input.kind), (item) => ({ archived: item.archived, names: [item.name], at: shownLocations(item) }), equipmentOf);
+        const { entries, ...rest } = paged(await this.equipment.list(input.kind, scope), (item) => ({ archived: item.archived, names: [item.name], at: shownLocations(item) }), equipmentOf);
         return input.kind === "basket" ? { ...rest, baskets: entries } : { ...rest, tools: entries };
       }
       case "recipe": {
         // A Recipe belongs to one Location: those of each, as the REST API lists a Location's.
         const locationIds = at === undefined ? (await this.locations.list()).map((location) => location.id) : [at];
-        const recipes = (await Promise.all(locationIds.map((locationId) => this.recipes.atLocation(locationId)))).flat();
+        const recipes = (await Promise.all(locationIds.map((locationId) => this.recipes.atLocation(locationId, scope)))).flat();
         const { entries, ...rest } = paged(recipes, (item) => ({ archived: item.archived, names: [item.name], at: item.location ? [item.location] : [] }), recipeOf);
         return { ...rest, recipes: entries };
       }
@@ -626,7 +644,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "get_library_item",
     title: "Get a Library item",
-    description: `Reads one Library item as the management interface shows it, by its kind and id, and when asked for, its history, such as what changed on a Recipe today and who changed it. A Bean Batch comes with the Recipes that name it (recipes), at any Location, each with its Location and Recipe Slot: what a Batch Move or a finish affects. A Bean, with those naming it or any of its Bean Batches, a Grinder, a Basket and a Tool come with theirs too, as a Profile's come from get_profile_versions: the Recipes set_archived would leave naming an item offered nowhere. A Recipe names its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none, beside its Bean (uses.bean). ${ITEMS} Each version of its history gives the fields an edit set, its first the item joining the Library; a Lost Edit among them (lost) gives the value of a field that did not apply and the edit it lost to (lostTo). historyField gives only the edits that set one field, such as a Recipe's grindSetting, its first among them. limit and offset page its history. ${PAGED} ${TIMES}`,
+    description: `Reads one Library item as the management interface shows it, by its kind and id, and when asked for, its history, such as what changed on a Recipe today and who changed it. An Archived item says when it was Archived and what Archived it (archivedAt, archivedBy), both null while it is not Archived. A Bean Batch comes with the Recipes that name it (recipes), at any Location, each with its Location and Recipe Slot: what a Batch Move or a finish affects. A Bean, with those naming it or any of its Bean Batches, a Grinder, a Basket and a Tool come with theirs too, as a Profile's come from get_profile_versions: the Recipes set_archived would leave naming an item offered nowhere. A Recipe names its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none, beside its Bean (uses.bean). ${ITEMS} Each version of its history gives the fields an edit set, its first the item joining the Library; a Lost Edit among them (lost) gives the value of a field that did not apply and the edit it lost to (lostTo). historyField gives only the edits that set one field, such as a Recipe's grindSetting, its first among them. limit and offset page its history. ${PAGED} ${TIMES}`,
     inputSchema: getInput,
     outputSchema: getOutput,
     annotations: { readOnlyHint: true },
@@ -712,20 +730,20 @@ export class LibraryTools {
         return { item: { beanBatch: batchViewOf(batch) }, ref: { kind, id: batch.id }, itemLocation: null };
       }
       case "profile": {
-        const profile = await this.profiles.get(readProfileId(itemId));
+        const profile = await this.profiles.get(readProfileId(itemId), scope);
         return { item: { profile: profileViewOf(profile) }, ref: { kind, id: profile.id }, itemLocation: null };
       }
       case "grinder": {
-        const grinder = await this.grinders.get(readGrinderId(itemId));
+        const grinder = await this.grinders.get(readGrinderId(itemId), scope);
         return { item: { grinder: { ...grinderOf(grinder), content: grinder.content, recipes: recipesOf(grinder.recipes) } }, ref: { kind, id: grinder.id }, itemLocation: grinder.location };
       }
       case "basket":
       case "tool": {
-        const item = equipmentViewOf(await this.equipment.get(kind, readEquipmentId(kind, itemId)));
+        const item = equipmentViewOf(await this.equipment.get(kind, readEquipmentId(kind, itemId), scope));
         return { item: kind === "basket" ? { basket: item } : { tool: item }, ref: { kind, id: item.id }, itemLocation: null };
       }
       case "recipe": {
-        const found = await this.recipes.get(readRecipeId(itemId));
+        const found = await this.recipes.get(readRecipeId(itemId), scope);
         return { item: { recipe: recipeOf(found) }, ref: { kind, id: found.id }, itemLocation: found.location };
       }
     }
@@ -776,6 +794,7 @@ function beanOf(bean: BeanSummary | BeanView): z.infer<typeof beanSummary> {
     roaster: bean.roaster,
     name: bean.name,
     archived: bean.archived,
+    ...archivedOf(bean, null),
     offeredAt: bean.offeredAt.map(locationOf),
     createdAt: timeAt(bean.createdAt, bean.createdLocation),
     createdLocation: maybeLocation(bean.createdLocation),
@@ -790,8 +809,10 @@ function batchOf(batch: BeanBatchSummary | BeanBatchView): z.infer<typeof batchS
     roastDate: batch.roastDate,
     batchCode: batch.batchCode,
     archived: batch.archived,
+    ...archivedOf(batch, null),
     locations: batch.locations.map((here) => ({ location: locationOf(here.location), ...stateOf(here, here.location) })),
     totalRemainingWeight: batch.totalRemainingWeight,
+    finished: batch.finished.map((here) => ({ location: locationOf(here.location), remainingWeight: here.remainingWeight, finishedAt: timeAt(here.finishedAt, here.location) })),
     createdAt: timeAt(batch.createdAt, batch.createdLocation),
     createdLocation: maybeLocation(batch.createdLocation),
   };
@@ -834,7 +855,6 @@ function batchViewOf(batch: BeanBatchView): NonNullable<GetOutput["beanBatch"]> 
   return {
     ...batchOf(batch),
     content: batch.content,
-    finished: batch.finished.map((here) => ({ location: locationOf(here.location), remainingWeight: here.remainingWeight, finishedAt: timeAt(here.finishedAt, here.location) })),
     beanArchived: batch.beanArchived,
     recipes: batch.recipes.map((recipe) => ({ ...recipe, location: maybeLocation(recipe.location) })),
   };
@@ -859,6 +879,7 @@ function profileOf(profile: ProfileSummary | ProfileView): z.infer<typeof profil
     beverageType: profile.beverageType,
     bundled: profile.bundled,
     archived: profile.archived,
+    ...archivedOf(profile, null),
     shownAt: shownOf(profile),
     createdAt: timeAt(profile.createdAt, profile.createdLocation),
     createdLocation: maybeLocation(profile.createdLocation),
@@ -886,6 +907,7 @@ function grinderOf(grinder: GrinderSummary | GrinderView): z.infer<typeof grinde
     burrs: grinder.burrs,
     burrType: grinder.burrType,
     archived: grinder.archived,
+    ...archivedOf(grinder, grinder.location),
     location: maybeLocation(grinder.location),
     createdAt: timeAt(grinder.createdAt, grinder.location),
   };
@@ -896,6 +918,7 @@ function equipmentOf(item: EquipmentSummary | EquipmentView): z.infer<typeof equ
     id: item.id,
     name: item.name,
     archived: item.archived,
+    ...archivedOf(item, null),
     shownAt: shownOf(item),
     createdAt: timeAt(item.createdAt, item.createdLocation),
     createdLocation: maybeLocation(item.createdLocation),
@@ -920,6 +943,7 @@ function recipeOf(found: RecipeView): z.infer<typeof recipe> {
     location: maybeLocation(found.location),
     slot: found.slot,
     archived: found.archived,
+    ...archivedOf(found, found.location),
     createdAt: timeAt(found.createdAt, found.location),
     content: found.content,
     uses: {
@@ -970,6 +994,11 @@ function profileVersionOf(version: ProfileVersionView): z.infer<typeof profileVe
 
 function recipeOnProfileOf({ recipe, loadedOn }: RecipeOnProfileView): z.infer<typeof profileVersionsOutput>["recipes"][number] {
   return { recipe: { id: recipe.id, name: recipe.name, location: maybeLocation(recipe.location), slot: recipe.slot }, loadedOn };
+}
+
+/** When an item was Archived, with the offset of the Location it belongs to, if one, as its history's times are given, and what Archived it. */
+function archivedOf(item: ArchivedSince, where: LocationView | null): { archivedAt: string | null; archivedBy: z.infer<typeof source> | null } {
+  return { archivedAt: item.archivedAt && timeAt(item.archivedAt, where), archivedBy: item.archivedBy && sourceOf(item.archivedBy) };
 }
 
 function sourceOf({ machine, tabletId, barista, account, connectedApp }: SourceView): z.infer<typeof source> {

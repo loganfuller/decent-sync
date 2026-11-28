@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useMayChange } from "@/auth";
 import { ItemHistoryCard } from "@/components/item-history";
 import { Field, Fields } from "@/components/fields";
-import { GrinderBadges, grinderLocationText, grinderName } from "@/components/grinders";
+import { ArchivedBanner, ListBack } from "@/components/archived";
+import { grinderLocationText, grinderName } from "@/components/grinders";
 import { CardTitleWithInfo } from "@/components/info-tip";
 import { ItemShotsCard } from "@/components/item-shots";
 import { ArchiveButton, ContentForm, DeleteButton, GRINDER_FIELDS, useMayChangeAt } from "@/components/library-forms";
@@ -68,11 +69,7 @@ function GrinderDetails({ id }: { id: string }) {
     };
   }, [id, changes]);
 
-  const back = (
-    <Link to="/library/grinders" className="text-sm text-muted-foreground hover:text-foreground">
-      ← Grinders
-    </Link>
-  );
+  const back = <ListBack kind="grinder" archived={grinder?.archived} />;
   if (notFound) {
     return (
       <section className="grid gap-4">
@@ -98,11 +95,10 @@ function GrinderDetails({ id }: { id: string }) {
     <section className="grid gap-6">
       {back}
       <div className="grid gap-1">
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          {grinderName(grinder)} <GrinderBadges grinder={grinder} />
-        </h1>
+        <h1 className="text-2xl font-semibold">{grinderName(grinder)}</h1>
         <p className="text-muted-foreground">{grinderLocationText(grinder)}</p>
       </div>
+      <ArchivedBanner kind="grinder" item={grinder} path={`/grinders/${id}`} mayRestore={mayChange} onDone={changed} />
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
           <ArchiveButton path={`/grinders/${id}`} name={grinderName(grinder)} archived={grinder.archived} naming={{ recipes: grinder.recipes, kind: "grinder" }} onDone={changed} />
@@ -123,7 +119,7 @@ function GrinderDetails({ id }: { id: string }) {
               <Field term="Location">
                 <OrNone>{grinder.location?.name}</OrNone>
               </Field>
-              <Field term="Offered">{grinder.archived ? "Nowhere: Archived" : grinder.location ? "Yes" : "Nowhere"}</Field>
+              <Field term="Offered">{grinder.archived || !grinder.location ? "Nowhere" : "Yes"}</Field>
               <Field term="Joined">{formatTime(grinder.createdAt)}</Field>
             </Fields>
           </CardContent>

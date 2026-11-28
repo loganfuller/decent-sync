@@ -5,6 +5,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
 import { profileOfSql, shotListedSql, shotPulledWithSql } from "../shots/links.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { CURRENT_FIELD, type CurrentAs } from "./current-version.js";
 import { type SourceView, viewSource, withSource } from "./history.service.js";
 import { accountModels } from "./profile-reach.js";
@@ -20,7 +21,7 @@ export interface StartedFromView {
  * A Profile as the REST API lists it (ADR-0038): the lasting Profile, read
  * through one of its Profile Versions, its current one in a list.
  */
-export interface ProfileSummary {
+export interface ProfileSummary extends ArchivedSince {
   /** Decaid's id of the version read, a hash of what the machine executes, the same on every tablet: in a list, the Profile's current version. */
   id: string;
   /** The Profile's own id, the server's, which stays as the Profile gains versions; null until the server has placed the row in a Profile, when it reads as a Profile of this one version. */
@@ -204,7 +205,7 @@ export class ProfilesService {
    * through its current version, and one for each row not yet placed in a
    * Profile, which reads as a Profile of one version.
    */
-  async list(): Promise<ProfileSummary[]> {
+  async list(scope: Scope): Promise<ProfileSummary[]> {
     const rows = await this.prisma.profile.findMany({ include: withPlaces });
     const byId = new Map(rows.map((row) => [row.id, row]));
     /** The latest version of each Profile whose current version is not its own, as after the previous release deleted that row: read as current until the server puts it right. */
@@ -216,9 +217,10 @@ export class ProfilesService {
       if (!held || (row.versionNumber ?? 0) > (held.versionNumber ?? 0)) standIn.set(profile.id, row);
     }
     const titles = this.startedFromTitles(rows);
-    return rows
-      .filter((row) => row.libraryProfile === null || row.libraryProfile.currentVersionId === row.id || standIn.get(row.libraryProfile.id) === row)
-      .map((row) => summary(row, titles))
+    const listed = rows.filter((row) => row.libraryProfile === null || row.libraryProfile.currentVersionId === row.id || standIn.get(row.libraryProfile.id) === row);
+    const since = await archivedSince(this.prisma, "profile", listed, scope);
+    return listed
+      .map((row) => ({ ...summary(row, titles), ...(since.get(row.id) ?? NOT_ARCHIVED) }))
       .sort((a, b) => compareText(a.title, b.title) || a.id.localeCompare(b.id));
   }
 
@@ -265,7 +267,8 @@ export class ProfilesService {
    * (`addressed`): a Profile's own id its current version, and a version's
    * Decaid id that version, which says whether it is the current one.
    */
-  async get(asked: string): Promise<ProfileView> {
+  async get(asked: string, scope: Scope): Promise<ProfileView> {
+    // `scope` decides only whether what Archived it names an account: a caller reading its steps alone passes NOTHING.
     const { versionId: id, currentVersionId } = await this.addressed(asked);
     const profile = await this.prisma.profile.findUnique({ where: { id }, include: withPlaces });
     if (!profile) throw profileNotFound();
@@ -277,7 +280,7 @@ export class ProfilesService {
       startedFromId === null ? null : this.prisma.profile.findUnique({ where: { id: startedFromId }, select: { id: true, content: true } }),
       currentVersionId === id ? null : this.prisma.profile.findUnique({ where: { id: currentVersionId }, select: { versionNumber: true } }),
     ]);
-    const [decided, machineModel, refused] = await Promise.all([
+    const [decided, machineModel, refused, since] = await Promise.all([
       this.prisma.profileLocation.findMany({ where: { profileId: id }, include: { location: true } }),
       this.machineModel(profile.archived ? [] : profile.locations.map((here) => here.locationId)),
       // The refusal of each Machine's tablet, as its sharing status picks it (sharing-status.ts): a tablet it no longer has never writes again to clear its own.
@@ -290,9 +293,11 @@ export class ProfilesService {
         )
         WHERE r.kind = 'profile' AND r.item_id = ${id} AND r.change = 'write'
         ORDER BY r.refused_at DESC, m.name`,
+      archivedSince(this.prisma, "profile", [profile], scope),
     ]);
     return {
       ...summary(profile, new Map(startedFrom ? [[startedFrom.id, titled(startedFrom.content).title]] : [])),
+      ...(since.get(profile.id) ?? NOT_ARCHIVED),
       content,
       profile: profileOf(content.profile),
       version: profile.versionNumber,
@@ -443,7 +448,7 @@ function profileNotFound(): NotFoundException {
 }
 
 /** A row as a list has it, with the title of the Profile its own was started from, by that one's current version's Decaid id. */
-function summary(profile: ListedProfile, titles: ReadonlyMap<string, string | null>): ProfileSummary {
+function summary(profile: ListedProfile, titles: ReadonlyMap<string, string | null>): Omit<ProfileSummary, keyof ArchivedSince> {
   const from = profile.libraryProfile?.startedFrom ?? null;
   return {
     id: profile.id,

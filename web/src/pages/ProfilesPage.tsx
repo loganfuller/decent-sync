@@ -1,3 +1,5 @@
+import { ArchivedCell, ArchivedHead, ArchivedUnder } from "@/components/archived";
+import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { useMayChange } from "@/auth";
@@ -28,7 +30,8 @@ export function ProfilesPage() {
   const view = useListView(ARCHIVED_VIEW);
   const restoring = useRestore(reload);
   const views = profiles && listViews(profiles, (profile) => profile.archived, (profile) => wordsMatch([profile.title, profile.author], view.search), view.second);
-  const shown = views?.shown ?? [];
+  // The Archived view lists the latest Archived first, and those with no day last (#740).
+  const shown = view.second ? latestArchivedFirst(views?.shown ?? []) : (views?.shown ?? []);
   const searched = view.search.trim() !== "";
 
   return (
@@ -82,6 +85,7 @@ export function ProfilesPage() {
               <TableRow>
                 <TableHead>Title</TableHead>
                 <TableHead>Author</TableHead>
+                <ArchivedHead />
                 {mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -96,8 +100,10 @@ export function ProfilesPage() {
                     <Link to={profilePagePath(profile)} className="underline-offset-4 hover:underline">
                       {profileTitle(profile)}
                     </Link>
+                    <ArchivedUnder item={profile} />
                   </TableCell>
                   <TableCell>{profile.author || <span className="text-muted-foreground">-</span>}</TableCell>
+                  <ArchivedCell item={profile} />
                   {mayChange && (
                     <TableCell className="text-right">
                       {/* By the address of its page, as its page restores it. */}

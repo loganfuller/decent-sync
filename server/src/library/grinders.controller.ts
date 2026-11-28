@@ -26,8 +26,8 @@ export class GrindersController {
 
   @AllowStaff()
   @Get()
-  async list(): Promise<{ grinders: GrinderSummary[] }> {
-    return { grinders: await this.grinders.list() };
+  async list(@CurrentScope() scope: Scope): Promise<{ grinders: GrinderSummary[] }> {
+    return { grinders: await this.grinders.list(scope) };
   }
 
   /** Creates a Grinder at a Location: `{ locationId, content }`, its model required. */
@@ -36,13 +36,13 @@ export class GrindersController {
   async create(@Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ grinder: GrinderView }> {
     const locationId = readGrinderLocation(body);
     const id = await this.edits.createGrinder(locationId, readNewContent("grinder", body), managementEditor(session.account.id), session.scope);
-    return { grinder: await this.grinders.get(id) };
+    return { grinder: await this.grinders.get(id, session.scope) };
   }
 
   @AllowStaff()
   @Get(":id")
-  async get(@Param("id") id: string): Promise<{ grinder: GrinderView }> {
-    return { grinder: await this.grinders.get(readGrinderId(id)) };
+  async get(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ grinder: GrinderView }> {
+    return { grinder: await this.grinders.get(readGrinderId(id), scope) };
   }
 
   /** Edits its content: `{ content }`, each field to change, null to clear it. */
@@ -51,7 +51,7 @@ export class GrindersController {
   async edit(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ grinder: GrinderView }> {
     const grinderId = readGrinderId(id);
     await this.edits.editGrinder(grinderId, readContentEdit("grinder", body), managementEditor(session.account.id), session.scope);
-    return { grinder: await this.grinders.get(grinderId) };
+    return { grinder: await this.grinders.get(grinderId, session.scope) };
   }
 
   /** Archives it or restores it: `{ archived }`. */
@@ -60,7 +60,7 @@ export class GrindersController {
   async archive(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ grinder: GrinderView }> {
     const grinderId = readGrinderId(id);
     await this.edits.archiveGrinder(grinderId, readArchived(body), managementEditor(session.account.id));
-    return { grinder: await this.grinders.get(grinderId) };
+    return { grinder: await this.grinders.get(grinderId, session.scope) };
   }
 
   /** Deletes it from the Library and every tablet that holds it, unless a Shot names it. Admins only. */
