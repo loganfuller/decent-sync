@@ -385,11 +385,19 @@ function readings(
   /** Hides that are part of a Save or a return, so no edit of whether the Profile is shown. */
   const taken = new Set<string>();
   const read: ProfileIntakeStep[] = [];
-  /** Whether the tablet hid `from`, which `profile` was saved from, within PROFILE_SAVE_WINDOW_MS of `profile`'s creation, by the two records' own times. */
+  /**
+   * Whether the tablet hid `from`, which `profile` was saved from, within
+   * PROFILE_SAVE_WINDOW_MS of `profile`'s creation, by the two records' own
+   * times. The hide must be one this report brings, as a change of a record
+   * the map holds or a record new to it: one the map holds already may be
+   * the server's own write, as when another version replaced `from`.
+   */
   const hidOnSave = (profile: ReportedProfile, from: string): boolean => {
     const parent = byId.get(from);
+    const hide = stepOf.get(from);
+    const reportedHide = (hide?.kind === "update" && hide.shown === false) || hide?.kind === "add";
     const created = localMs(profile.record.createdAt);
-    const hidden = parent && !parent.visible && !parent.deleted ? localMs(parent.record.updatedAt) : null;
+    const hidden = parent && reportedHide && !parent.visible && !parent.deleted ? localMs(parent.record.updatedAt) : null;
     return created !== null && hidden !== null && createdAt(profile) !== null && Math.abs(hidden - created) <= PROFILE_SAVE_WINDOW_MS;
   };
   /** The records new to the Library saved from another new to it, by the one each was saved from. */

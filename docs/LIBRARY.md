@@ -1627,7 +1627,11 @@ plugin is read the same.
   actions). It is judged by the two records' own times as Decaid wrote them,
   `createdAt` of the new and `updatedAt` of the hidden, both in the tablet's
   local time, so by neither the server's clock nor which report carried
-  them, and in either order. A record hidden outside it is only hidden.
+  them, and in either order. A record hidden outside it is only hidden. The
+  hide must be one the report brings, a change of a record the map holds or
+  a record new to it: a hide the map holds already may be the server's own
+  write, as when another version replaced the one saved from, so a record
+  saved from that is a separate Profile.
 - **A Save** adds the record's row to the Profile it was saved over, with
   the next number, and makes it current at the time the record was created
   (`createdAt`, placed in UTC by its distance from the record's `updatedAt`,

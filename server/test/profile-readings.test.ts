@@ -259,6 +259,16 @@ describe.each(RECORDINGS)("reading a tablet's report of what Streamline $streaml
     expect(read(before, apart, ids(before), known)).toEqual([`hides ${first}`, `add ${second}: separate`]);
   });
 
+  it("reads a Save As New as a separate Profile where the record it was saved from is hidden by the server's write, not by the report", () => {
+    const { before, after } = step("saveAsNew");
+    const made = gained(step("saveAsNew"));
+    // The server hid the original on the tablet a second after the copy was made, and the map holds the write's answer.
+    const late = new Date(Date.parse(utc(made.createdAt)) + 1_000).toISOString().replace("Z", "000");
+    const hide = (list: readonly DecaidRecord[]) => list.map((record) => (record.id === made.parentId ? { ...record, visibility: "hidden", updatedAt: late } : record));
+    const known = standings({ stock, mine: { standing: profile(made.parentId!), versions: [made.parentId!] } });
+    expect(read(hide(before), hide(after), ids(before), known)).toEqual([`add ${copy}: separate`]);
+  });
+
   it("reads nothing of an Archived Profile's versions", () => {
     const { before, after } = step("save");
     const known = standings({ stock, mine: { standing: profile(first, { archived: true }), versions: [first] } });

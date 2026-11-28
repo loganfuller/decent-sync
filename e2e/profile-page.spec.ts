@@ -60,16 +60,13 @@ const profilePage = (id: string) => `/library/profiles/${encodeURIComponent(id)}
 
 /**
  * Saves a Profile over another on the tablet, as Streamline's Save does: the
- * old one is hidden. Hidden first here, and seen hidden by the server, so the
- * new one is its Profile's next version whichever of the plugin's reports
- * carries it (ADR-0038).
+ * new one made, then the old one hidden, both in one report, so the new one
+ * is its Profile's next version (ADR-0038).
  */
 async function saveOver(page: Page, tablet: SimulatedTablet, over: unknown, profile: Fields): Promise<Fields> {
-  await tablet.setProfileVisibility(over, "hidden");
-  await expect
-    .poll(async () => ((await (await page.request.get(`/api/profiles/${encodeURIComponent(String(over))}`)).json()) as { profile: { shownAt: unknown[] } }).profile.shownAt)
-    .toEqual([]);
+  tablet.loseNetwork();
   const saved = await tablet.addProfile(profile, { parentId: over });
+  tablet.restoreNetwork();
   await waitForProfile(page, String(saved.id));
   return saved;
 }
