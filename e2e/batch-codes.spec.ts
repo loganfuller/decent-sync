@@ -134,14 +134,13 @@ test("a Batch Code another batch holds is refused with a link to that batch, cre
   await expect(field(page.getByLabel("Roast", { exact: true }), "Batch Code")).toHaveText("LR-0500");
 
   // Archived, its code is free: another batch takes it, and it is not restored while that batch holds it.
-  // Archive and Restore are under More, beside the batch's name (#726).
+  // Archive is under More, beside the batch's name (#726), and Restore in the banner an Archived batch's page leads with (#740).
   await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
   const taker = await createBatch(page, bean, { batchCode: "lr-0500", roastDate: "2026-11-21" });
-  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
+  await page.getByRole("region", { name: "Archived", exact: true }).getByRole("button", { name: "Restore" }).click();
   const refusal = page.getByRole("alert").filter({ hasText: "Another batch holds the Batch Code lr-0500" });
   await expect(refusal).toBeVisible();
   await refusal.getByRole("link", { name: `Colombia Huila, roasted ${roastDay("2026-11-21")}` }).click();

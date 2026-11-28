@@ -1,4 +1,4 @@
-import { ArchivedWhen } from "@/components/archived";
+import { ArchivedCell, ArchivedHead, ArchivedUnder } from "@/components/archived";
 import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
@@ -71,7 +71,7 @@ export function BeansPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Roaster</TableHead>
-                <TableHead className="max-sm:hidden">Archived</TableHead>
+                <ArchivedHead />
                 {mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -86,14 +86,10 @@ export function BeansPage() {
                     <Link to={`/library/beans/${bean.id}`} className="underline-offset-4 hover:underline">
                       {beanName(bean)}
                     </Link>
-                    <div className="sm:hidden">
-                      <ArchivedWhen item={bean} inline />
-                    </div>
+                    <ArchivedUnder item={bean} />
                   </TableCell>
                   <TableCell>{bean.roaster ?? <span className="text-muted-foreground">-</span>}</TableCell>
-                  <TableCell className="max-sm:hidden">
-                    <ArchivedWhen item={bean} />
-                  </TableCell>
+                  <ArchivedCell item={bean} />
                   {mayChange && (
                     <TableCell className="text-right">
                       <RestoreButton restoring={restoring} path={`/beans/${bean.id}`} name={beanName(bean)} />

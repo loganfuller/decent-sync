@@ -1,6 +1,6 @@
 import { RestoreButton, useRestore } from "@/components/list-toolbar";
 import { hiddenLine, latestArchivedFirst } from "@/lib/archived";
-import { ArchivedBanner, ArchivedWhen, HiddenRows, ListBack } from "@/components/archived";
+import { ArchivedBanner, ArchivedCell, ArchivedHead, ArchivedUnder, HiddenRows, ListBack } from "@/components/archived";
 import { grindSettingOf } from "@decent-sync/protocol";
 import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -352,7 +352,7 @@ export function RecipesTable({
             <TableHead>Bean Batch</TableHead>
             <TableHead>Profile</TableHead>
             {archived ? (
-              <TableHead className="max-sm:hidden">Archived</TableHead>
+              <ArchivedHead />
             ) : (
               <>
                 <TableHead>Dose and yield</TableHead>
@@ -381,9 +381,7 @@ export function RecipesTable({
                   {recipe.archived && !archived && <Badge variant="secondary">Archived</Badge>}
                 </div>
                 {archived && (
-                  <div className="sm:hidden">
-                    <ArchivedWhen item={recipe} inline />
-                  </div>
+                  <ArchivedUnder item={recipe} />
                 )}
               </TableCell>
               <TableCell className="whitespace-normal">
@@ -393,9 +391,7 @@ export function RecipesTable({
                 <OrNone>{recipe.uses.profile ? profileTitle(recipe.uses.profile) : undefined}</OrNone>
               </TableCell>
               {archived ? (
-                <TableCell className="max-sm:hidden">
-                  <ArchivedWhen item={recipe} />
-                </TableCell>
+                <ArchivedCell item={recipe} />
               ) : (
                 <>
                   <TableCell>

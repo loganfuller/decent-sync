@@ -1,4 +1,4 @@
-import { ArchivedWhen } from "@/components/archived";
+import { ArchivedCell, ArchivedHead, ArchivedUnder } from "@/components/archived";
 import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
@@ -70,7 +70,7 @@ export function GrindersPage() {
                 <TableHead>Model</TableHead>
                 {!view.second && <TableHead>Burrs</TableHead>}
                 <TableHead>Location</TableHead>
-                {view.second && <TableHead className="max-sm:hidden">Archived</TableHead>}
+                {view.second && <ArchivedHead />}
                 {view.second && mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -86,17 +86,13 @@ export function GrindersPage() {
                       {grinderName(grinder)}
                     </Link>
                     {view.second && (
-                      <div className="sm:hidden">
-                        <ArchivedWhen item={grinder} inline />
-                      </div>
+                      <ArchivedUnder item={grinder} />
                     )}
                   </TableCell>
                   {!view.second && <TableCell>{grinder.burrs || <span className="text-muted-foreground">-</span>}</TableCell>}
                   <TableCell>{grinderLocationText(grinder)}</TableCell>
                   {view.second && (
-                    <TableCell className="max-sm:hidden">
-                      <ArchivedWhen item={grinder} />
-                    </TableCell>
+                    <ArchivedCell item={grinder} />
                   )}
                   {view.second && mayChange && (
                     <TableCell className="text-right">

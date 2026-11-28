@@ -124,7 +124,7 @@ test("Recipes lists name each Recipe's batch by its Bean and Batch Code over its
   // Bean, linked, over "No batch".
   await page.goto("/library/recipes?view=archived");
   const guest = rows(page.getByRole("table", { name: "Archived Recipes at Downtown" }));
-  await expect(guest).toHaveText([/^Guest KenyaKenya Nyeri AANo batch-Restore$/]);
+  await expect(guest).toHaveText([/^Guest KenyaKenya Nyeri AANo batch-\w{3} \d+ by youRestore$/]);
   await expect(guest.getByRole("link", { name: "Kenya Nyeri AA" })).toHaveAttribute("href", /^\/library\/beans\//);
   await page.goto("/library/recipes");
   const atDowntown = page.getByRole("table", { name: "Recipes at Downtown" });
@@ -267,8 +267,15 @@ test("a Bean's page leads with its Batches card: New Batch in its heading, how m
   await expect(table.getByRole("link", { name: `LR-0412 roasted ${roastDay("2026-11-17")}`, exact: true })).toHaveAttribute("href", batchPage(both));
   await expect(row(`Roasted ${roastDay("2026-11-10")}`)).toHaveText([roastDay("2026-11-10"), "-", "Downtown", "Not tracked"]);
   await expect(table.getByRole("link", { name: `Roasted ${roastDay("2026-11-10")}`, exact: true })).toHaveAttribute("href", batchPage(untracked));
-  await expect(row("LR-0399 no roast date")).toHaveText(["No roast date", "LR-0399", "At no Location", "-"]);
-  await expect(row(`LR-0390 roasted ${roastDay("2026-11-03")}`)).toHaveText([`${roastDay("2026-11-03")}Archived`, "LR-0390", "-", "-"]);
+  // The one at no Location now and the Archived one are behind the line at the card's foot (#740, archived-items.spec.ts).
+  await expect(rows(table)).toHaveCount(2);
+  await expect(batches.getByText("2 finished or Archived batches.")).toBeVisible();
+  await expect(batches.getByRole("link", { name: "LR-0399 no roast date", exact: true })).toHaveCount(0);
+  await batches.getByRole("button", { name: "Show them" }).click();
+  const rest = rows(batches.getByRole("table", { name: "Finished and Archived batches" }));
+  await expect(rest.filter({ has: page.getByRole("link", { name: "LR-0399 no roast date", exact: true }) }).getByRole("cell").first()).toHaveText("No roast date");
+  await expect(rest.filter({ has: page.getByRole("link", { name: `LR-0390 roasted ${roastDay("2026-11-03")}`, exact: true }) })).toContainText("Archived");
+  await batches.getByRole("button", { name: "Hide them" }).click();
   await expect(row(`LR-0412 roasted ${roastDay("2026-11-17")}`).nth(3)).toHaveCSS("text-align", "right");
   // The Bean is said once, by the page: no row repeats it, and none holds an ISO date.
   await expect(table).not.toContainText("Ethiopia Guji Natural");
@@ -294,12 +301,14 @@ test("a Bean's page leads with its Batches card: New Batch in its heading, how m
   await expectFits(page, 393);
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  // Its Bean Archived, its batches are at no Location, though each keeps its own state; restored, they are back where they were.
+  // Its Bean Archived, its batches are at no Location, though each keeps its own state, which its page lists as each one's Status (#740); restored, they are back where they were.
   await put(page, `/api/beans/${guji}/archived`, { archived: true });
   await page.reload();
   await expect(batches.getByText("None at a Location")).toBeVisible();
-  await expect(row(`LR-0412 roasted ${roastDay("2026-11-17")}`)).toHaveText([roastDay("2026-11-17"), "LR-0412", "-", "-"]);
-  await expect(row(`Roasted ${roastDay("2026-11-10")}`)).toHaveText([roastDay("2026-11-10"), "-", "-", "-"]);
+  await expect(table.getByRole("columnheader")).toHaveText(["Roasted", "Batch Code", "Status"]);
+  await expect(rows(table)).toHaveCount(4);
+  await expect(row(`LR-0412 roasted ${roastDay("2026-11-17")}`)).toHaveText([roastDay("2026-11-17"), "LR-0412", "Not Archivedkept at Downtown, Riverside"]);
+  await expect(row(`Roasted ${roastDay("2026-11-10")}`)).toHaveText([roastDay("2026-11-10"), "-", "Not Archivedkept at Downtown"]);
   await put(page, `/api/beans/${guji}/archived`, { archived: false });
   await page.reload();
   await expect(batches.getByText("2 at a Location, 5090 g in all")).toBeVisible();

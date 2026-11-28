@@ -4,14 +4,17 @@ import { useAuth } from "@/auth";
 import { FormError, codeTaken, failure } from "@/components/library-forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { TableCell, TableHead } from "@/components/ui/table";
 import { api } from "@/lib/api";
 import { ARCHIVED_MEANS, type ArchivedItem, archivedByText, archivedDay, archivedLine, listBack } from "@/lib/archived";
 import type { LibraryKind } from "@/lib/library-kinds";
+import { useScreen } from "@/lib/use-screen";
 
 // An Archived item where someone asked for it (#740): the banner its own
 // page leads with, which says when it was Archived and by what and holds
-// Restore; the link back to the view of its list that holds it; and the
-// Archived column of that view.
+// Restore; the link back to the view of its list that holds it; the Archived
+// column of that view; and the line a card inside another page keeps what
+// is Archived behind.
 
 /** The id of the account reading, which a line says "you" for. */
 function useReaderId(): string | undefined {
@@ -98,25 +101,55 @@ export function ListBack({ kind, archived = false }: { kind: LibraryKind; archiv
   );
 }
 
-/**
- * When an Archived item was Archived, as its list's Archived view says it:
- * the day, with what Archived it in muted text beside it, and a dash where
- * the server said neither. `inline` writes it as one muted line, "Archived
- * 30 Oct by Sam Staff", for under an item's name at a phone's width, where
- * the column is not drawn.
- */
-export function ArchivedWhen({ item, inline = false }: { item: ArchivedItem; inline?: boolean }) {
+/** Whether the window is a phone's width, below Tailwind's `sm`, where an Archived view has no Archived column and says it under each name. */
+function usePhoneWidth(): boolean {
+  return useScreen("(max-width: 639.98px)");
+}
+
+/** When an item was Archived and by what, as a list's Archived view words them; neither where the server said none. */
+function useArchivedWords(item: ArchivedItem): { day: string | undefined; by: string | undefined } {
   const readerId = useReaderId();
-  const day = archivedDay(item);
-  const by = archivedByText(item.archivedBy, readerId);
-  if (inline) return day === undefined && by === undefined ? null : <span className="text-xs font-normal text-muted-foreground">{["Archived", day, by].filter(Boolean).join(" ")}</span>;
-  if (day === undefined && by === undefined) return <span className="text-muted-foreground">-</span>;
+  return { day: archivedDay(item), by: archivedByText(item.archivedBy, readerId) };
+}
+
+/** The heading of an Archived view's Archived column (#740), which a phone's width has no room for. */
+export function ArchivedHead() {
+  return usePhoneWidth() ? null : <TableHead>Archived</TableHead>;
+}
+
+/**
+ * An Archived view's Archived cell: the day the item was Archived, with
+ * what Archived it in muted text beside it, and a dash where the server said
+ * neither, as the release before does (ADR-0025). Not drawn at a phone's
+ * width, where `ArchivedUnder` says it under the item's name.
+ */
+export function ArchivedCell({ item }: { item: ArchivedItem }) {
+  const { day, by } = useArchivedWords(item);
+  if (usePhoneWidth()) return null;
   return (
-    <span className="whitespace-normal">
-      {day}
-      {by !== undefined && <span className="text-muted-foreground">{day === undefined ? by : ` ${by}`}</span>}
-    </span>
+    <TableCell className="whitespace-normal">
+      {day === undefined && by === undefined ? (
+        <span className="text-muted-foreground">-</span>
+      ) : (
+        <>
+          {day}
+          {by !== undefined && <span className="text-muted-foreground">{day === undefined ? by : ` ${by}`}</span>}
+        </>
+      )}
+    </TableCell>
   );
+}
+
+/**
+ * At a phone's width, one muted line under an Archived item's name in its
+ * list's Archived view, "Archived 30 Oct by Sam Staff", in place of the
+ * column, so the row's Restore stays in view. Nothing at a wider one, or
+ * where the server said neither.
+ */
+export function ArchivedUnder({ item }: { item: ArchivedItem }) {
+  const { day, by } = useArchivedWords(item);
+  if (!usePhoneWidth() || (day === undefined && by === undefined)) return null;
+  return <div className="text-xs font-normal whitespace-normal text-muted-foreground">{["Archived", day, by].filter(Boolean).join(" ")}</div>;
 }
 
 /**

@@ -198,7 +198,7 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       await page.goto(list.path);
       const [first, rest] = list.tables;
       const table = page.getByRole("table", { name: first, exact: true });
-      // It opens on the current view, which names nothing Archived: no badge, no "Nowhere: Archived".
+      // It opens on the current view, which names nothing Archived.
       await expect(item(table, list.current)).toBeVisible();
       await expect(item(page.getByRole("main"), list.archived)).toHaveCount(0);
       await expect(table).not.toContainText("Archived");
@@ -320,7 +320,8 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await expect(done.getByRole("columnheader")).toHaveText(["Batch", "Batch Code", "Status", "Actions"]);
   const row = (code: string) => rows(done).filter({ hasText: code });
   await expect(row("LR-0398").getByRole("cell").nth(2)).toHaveText("Finished");
-  await expect(row("LR-0405").getByRole("cell").nth(2)).toHaveText("Archived");
+  // With the day it was Archived (#740).
+  await expect(row("LR-0405").getByRole("cell").nth(2)).toHaveText(/^Archivedon \w{3} \d+$/);
   // A batch of an Archived Bean is at its Location still, and says whose it is, the Bean linked.
   await expect(row("LR-0380").getByRole("cell").nth(2)).toHaveText("Bean ArchivedOld Decaf");
   await expect(row("LR-0380").getByRole("link", { name: "Old Decaf", exact: true })).toHaveAttribute("href", /^\/library\/beans\//);

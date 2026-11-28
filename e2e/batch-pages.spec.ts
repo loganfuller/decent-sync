@@ -284,14 +284,15 @@ test("Archive and Delete are under More beside a batch's name, each asking first
   await expect(archiving).toContainText("It is offered nowhere from now on, and archived on every tablet that holds it, but kept, so past Shots still name it. It can be restored.");
   await archiving.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("main").getByRole("button", { name: "More", exact: true })).toBeFocused();
-  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Archived");
-  // Confirmed, it is Archived, and the menu restores it.
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toHaveCount(0);
+  // Confirmed, it is Archived: the menu keeps Delete alone, and the banner restores it (#740).
   await (await menu(page)).filter({ hasText: "Archive" }).click();
   await archiving.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Archived");
-  await expect(await menu(page)).toHaveText(["Restore", "Delete"]);
-  await page.getByRole("menuitem", { name: "Restore", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).not.toContainText("Archived");
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
+  await expect(await menu(page)).toHaveText(["Delete"]);
+  await page.keyboard.press("Escape");
+  await page.getByRole("region", { name: "Archived", exact: true }).getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toHaveCount(0);
 
   // Staff, working at any Location, have Archive and no Delete; a Viewer has no menu.
   await asNew(page, browser, "staff", riverside, async (samsPage) => {

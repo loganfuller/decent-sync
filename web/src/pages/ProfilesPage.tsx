@@ -1,4 +1,4 @@
-import { ArchivedWhen } from "@/components/archived";
+import { ArchivedCell, ArchivedHead, ArchivedUnder } from "@/components/archived";
 import { latestArchivedFirst } from "@/lib/archived";
 import { useCallback } from "react";
 import { Link } from "react-router";
@@ -85,7 +85,7 @@ export function ProfilesPage() {
               <TableRow>
                 <TableHead>Title</TableHead>
                 <TableHead>Author</TableHead>
-                <TableHead className="max-sm:hidden">Archived</TableHead>
+                <ArchivedHead />
                 {mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -100,14 +100,10 @@ export function ProfilesPage() {
                     <Link to={profilePagePath(profile)} className="underline-offset-4 hover:underline">
                       {profileTitle(profile)}
                     </Link>
-                    <div className="sm:hidden">
-                      <ArchivedWhen item={profile} inline />
-                    </div>
+                    <ArchivedUnder item={profile} />
                   </TableCell>
                   <TableCell>{profile.author || <span className="text-muted-foreground">-</span>}</TableCell>
-                  <TableCell className="max-sm:hidden">
-                    <ArchivedWhen item={profile} />
-                  </TableCell>
+                  <ArchivedCell item={profile} />
                   {mayChange && (
                     <TableCell className="text-right">
                       {/* By the address of its page, as its page restores it. */}

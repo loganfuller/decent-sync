@@ -1,4 +1,4 @@
-import { ArchivedBanner, ArchivedWhen, ListBack } from "@/components/archived";
+import { ArchivedBanner, ArchivedCell, ArchivedHead, ArchivedUnder, ListBack } from "@/components/archived";
 import { latestArchivedFirst } from "@/lib/archived";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -195,7 +195,7 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                     <TableHead>Created at</TableHead>
                   </>
                 )}
-                {view.second && <TableHead className="max-sm:hidden">Archived</TableHead>}
+                {view.second && <ArchivedHead />}
                 {view.second && mayChange && (
                   <TableHead>
                     <span className="sr-only">Actions</span>
@@ -211,9 +211,7 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                       {equipmentName(kind, item)}
                     </Link>
                     {view.second && (
-                      <div className="sm:hidden">
-                        <ArchivedWhen item={item} inline />
-                      </div>
+                      <ArchivedUnder item={item} />
                     )}
                   </TableCell>
                   {kind === "basket" ? (
@@ -241,9 +239,7 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
                     </>
                   )}
                   {view.second && (
-                    <TableCell className="max-sm:hidden">
-                      <ArchivedWhen item={item} />
-                    </TableCell>
+                    <ArchivedCell item={item} />
                   )}
                   {view.second && mayChange && (
                     <TableCell className="text-right">

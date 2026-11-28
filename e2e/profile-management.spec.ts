@@ -82,8 +82,10 @@ test("a Profile is Archived, keeping where it was shown, restored, and deleted b
   await expect(stillNamed.getByRole("link", { name: "Bloom espresso" })).toHaveAttribute("href", `/library/recipes/${naming.recipe.id}`);
   await expect(stillNamed).toContainText("It keeps naming it until someone picks another Profile for it.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByRole("heading", { name: "Retired Bloom", level: 1 })).toContainText("Archived");
-  await expect(page.getByText(/It is Archived, so it is shown nowhere/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toBeVisible();
+  // The banner says what the Locations card's note did (#740).
+  await expect(page.getByRole("region", { name: "Archived", exact: true })).toContainText("It is shown nowhere and hidden on every tablet");
+  await expect(page.getByText(/It is Archived, so it is shown nowhere/)).toHaveCount(0);
   // Each Location's choice is kept.
   await expect(page.getByRole("switch", { name: "Shown at Archive cafe" })).toBeChecked();
 
