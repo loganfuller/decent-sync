@@ -48,8 +48,8 @@ test("the Beans list shows each Bean and the Locations offering it, and a Bean's
   // What explains a page or a card is in a tooltip beside its title.
   await expectTip(page.getByRole("main"), "Beans", /^The coffees in the Library\. A Bean entered on a tablet joins the Library/);
   await expect(rows(page.getByRole("table", { name: "Beans" }))).toHaveText([
-    ["Guji Hambela", "Roux Bakehouse", "Roastery lab, Uptown", "Roastery lab", ""].join(""),
-    ["Washed Heirloom", "Sandbox Coffee Roasters", "Uptown", "Uptown", ""].join(""),
+    ["Guji Hambela", "Roux Bakehouse", "Roastery lab, Uptown", "Roastery lab", "", "-", "-"].join(""),
+    ["Washed Heirloom", "Sandbox Coffee Roasters", "Uptown", "Uptown", "", "-", "-"].join(""),
   ]);
 
   await page.getByRole("link", { name: "Guji Hambela" }).click();

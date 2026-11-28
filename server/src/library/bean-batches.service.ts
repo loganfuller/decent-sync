@@ -141,6 +141,32 @@ export interface BatchHere extends Omit<BatchAtLocation, "location"> {
   recipes: RecipeHere[];
 }
 
+/**
+ * What a Bean's batches at a Location hold, as the Beans list and the line
+ * beside the title of a Bean's Batches card say it (#764).
+ */
+export interface BatchesHeld {
+  /** How many of the Bean's batches are not Archived and are at a Location now. A batch at several is counted once; none of an Archived Bean's is. */
+  batchesAtLocation: number;
+  /** The sum of those batches' remaining weights over the Locations that track them, in grams; null where no Location tracks one of them, which is not zero. */
+  totalRemainingWeight: number | null;
+}
+
+/** What a Bean with no batch at a Location holds, as an Archived Bean does. */
+export const NONE_HELD: BatchesHeld = { batchesAtLocation: 0, totalRemainingWeight: null };
+
+/**
+ * What the batches given hold, all of one Bean that is not Archived: those
+ * not Archived and at a Location now, and the sum of their totals, each
+ * worked out as a batch's own is (`summary`), so an untracked batch is
+ * counted and adds no weight.
+ */
+export function batchesHeld(batches: readonly Pick<BeanBatchSummary, "archived" | "locations" | "totalRemainingWeight">[]): BatchesHeld {
+  const here = batches.filter((batch) => !batch.archived && batch.locations.length > 0);
+  const totals = here.flatMap((batch) => (batch.totalRemainingWeight === null ? [] : [batch.totalRemainingWeight]));
+  return { batchesAtLocation: here.length, totalRemainingWeight: totals.length === 0 ? null : grams(totals.reduce((sum, total) => sum + total, 0)) };
+}
+
 const withPlaces = {
   bean: { select: { id: true, content: true, archived: true } },
   createdLocation: true,
@@ -227,6 +253,30 @@ export class BeanBatchesService {
     });
   }
 
+  /**
+   * What each of the Beans given holds at Locations now (`batchesHeld`), by
+   * Bean id, with no entry for a Bean with no batch at one: read for all of
+   * them at once, as a list of batches is, in one query for the batches, one
+   * for the Shots and one for the moves, however many Beans there are. Only
+   * batches that are not Archived, of a Bean that is not, and at a Location
+   * now are read, as a Location's list reads them (`atLocation`).
+   */
+  async heldByBeans(beanIds: readonly string[]): Promise<Map<string, BatchesHeld>> {
+    if (beanIds.length === 0) return new Map();
+    return this.read(async (db) => {
+      const batches = await db.beanBatch.findMany({
+        where: { beanId: { in: [...beanIds] }, archived: false, bean: { archived: false }, locations: { some: { addedAt: { not: null }, finishedAt: null } } },
+        include: withPlaces,
+      });
+      const counts = countsOf(batches);
+      const used = await usedSince(db, counts);
+      const moved = await movedSince(db, counts);
+      const ofBean = new Map<string, ReturnType<typeof summary>[]>();
+      for (const batch of batches) ofBean.set(batch.beanId, [...(ofBean.get(batch.beanId) ?? []), summary(batch, used, moved, new Map())]);
+      return new Map([...ofBean].map(([beanId, summaries]) => [beanId, batchesHeld(summaries)]));
+    });
+  }
+
   async get(id: string, scope: Scope): Promise<BeanBatchView> {
     return this.read(async (db) => {
       const batch = await db.beanBatch.findUnique({ where: { id }, include: withPlaces });
@@ -275,9 +325,7 @@ export class BeanBatchesService {
    * there are.
    */
   private async summaries(db: Prisma.TransactionClient, batches: ListedBatch[], scope: Scope): Promise<BeanBatchSummary[]> {
-    const counts = batches.flatMap((batch) =>
-      batch.locations.flatMap((here): Count[] => (tracked(here) ? [{ batchId: batch.id, locationId: here.locationId, at: here.remainingWeightAt, versionId: here.remainingWeightVersionId }] : [])),
-    );
+    const counts = countsOf(batches);
     const versionIds = counts.flatMap((count) => (count.versionId === null ? [] : [count.versionId]));
     // One after another, as a transaction's queries go over its one connection.
     const used = await usedSince(db, counts);
@@ -287,6 +335,13 @@ export class BeanBatchesService {
     const since = await archivedSince(db, "beanBatch", batches, scope);
     return batches.map((batch) => ({ ...summary(batch, used, moved, startedBy), ...(since.get(batch.id) ?? NOT_ARCHIVED) }));
   }
+}
+
+/** The count of each batch at each Location that tracks it. */
+function countsOf(batches: readonly ListedBatch[]): Count[] {
+  return batches.flatMap((batch) =>
+    batch.locations.flatMap((here): Count[] => (tracked(here) ? [{ batchId: batch.id, locationId: here.locationId, at: here.remainingWeightAt, versionId: here.remainingWeightVersionId }] : [])),
+  );
 }
 
 /** A Location's state of a batch that has it there with a weight its count starts from: tracked there. */
