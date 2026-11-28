@@ -228,7 +228,9 @@ export class ShotsService {
    * its most recent spelling (`baristaNamesSql`), as the Barista filter
    * finds every spelling. Null stands for the Shots that recorded none, or
    * are linked to none: a Bean names neither roaster nor name, and a
-   * Barista's name may be blank.
+   * Barista's name may be blank. Each linked item says whether it is
+   * Archived (#739), a Bean Batch also where its Bean is: Shots are history,
+   * so it stays a choice, and the filters list it apart.
    */
   async filterOptions() {
     return this.prisma.$transaction(
@@ -248,29 +250,29 @@ export class ShotsService {
         const linked = (rows: { value: string | null }[]) => rows.flatMap((row) => (row.value === null ? [] : [row.value]));
         const unlinked = (rows: { value: string | null }[]) => (rows.some((row) => row.value === null) ? [null] : []);
         const [batches, grinders, recipes, baskets] = await Promise.all([
-          tx.beanBatch.findMany({ where: { id: { in: linked(batchIds) } }, select: batchLink }),
-          tx.grinder.findMany({ where: { id: { in: linked(grinderIds) } }, select: { ...grinderLink, location: true } }),
-          tx.recipe.findMany({ where: { id: { in: linked(recipeIds) } }, select: { ...recipeLink, location: true } }),
-          tx.basket.findMany({ where: { id: { in: linked(basketIds) } }, select: basketLink }),
+          tx.beanBatch.findMany({ where: { id: { in: linked(batchIds) } }, select: { ...batchLink, archived: true, bean: { select: { ...batchLink.bean.select, archived: true } } } }),
+          tx.grinder.findMany({ where: { id: { in: linked(grinderIds) } }, select: { ...grinderLink, archived: true, location: true } }),
+          tx.recipe.findMany({ where: { id: { in: linked(recipeIds) } }, select: { ...recipeLink, archived: true, location: true } }),
+          tx.basket.findMany({ where: { id: { in: linked(basketIds) } }, select: { ...basketLink, archived: true } }),
         ]);
         return {
           beans,
           baristas: baristas.map((row) => row.name),
           profiles: profiles.map((row) => row.value),
-          beanBatches: [...batches.map(viewBatchLink).sort(byBatchName), ...unlinked(batchIds)],
+          beanBatches: [...batches.map((batch) => ({ ...viewBatchLink(batch), archived: batch.archived || batch.bean.archived })).sort(byBatchName), ...unlinked(batchIds)],
           grinders: [
             ...grinders
-              .map((grinder) => ({ ...viewGrinderLink(grinder), location: grinder.location ? viewLocation(grinder.location) : null }))
+              .map((grinder) => ({ ...viewGrinderLink(grinder), archived: grinder.archived, location: grinder.location ? viewLocation(grinder.location) : null }))
               .sort((a, b) => compareText(a.model, b.model) || compareText(a.location?.name ?? null, b.location?.name ?? null) || a.id.localeCompare(b.id)),
             ...unlinked(grinderIds),
           ],
           recipes: [
             ...recipes
-              .map((recipe) => ({ ...viewRecipeLink(recipe), location: recipe.location ? viewLocation(recipe.location) : null }))
+              .map((recipe) => ({ ...viewRecipeLink(recipe), archived: recipe.archived, location: recipe.location ? viewLocation(recipe.location) : null }))
               .sort((a, b) => compareText(a.name, b.name) || compareText(a.location?.name ?? null, b.location?.name ?? null) || a.id.localeCompare(b.id)),
             ...unlinked(recipeIds),
           ],
-          baskets: [...baskets.map(viewBasketLink).sort((a, b) => compareText(a.name, b.name) || a.id.localeCompare(b.id)), ...unlinked(basketIds)],
+          baskets: [...baskets.map((basket) => ({ ...viewBasketLink(basket), archived: basket.archived })).sort((a, b) => compareText(a.name, b.name) || a.id.localeCompare(b.id)), ...unlinked(basketIds)],
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },

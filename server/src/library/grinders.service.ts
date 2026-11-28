@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Grinder as the REST API lists it. */
 export interface GrinderSummary {
@@ -26,6 +27,8 @@ export interface GrinderSummary {
 export interface GrinderView extends GrinderSummary {
   /** Decaid's record fields, as the tablet that created it sent them, those this server does not know included. */
   content: Record<string, unknown>;
+  /** The Recipes, not Archived, that name it, at any Location: what Archiving it leaves naming a Grinder offered nowhere (`recipesNaming`). */
+  recipes: NamingRecipe[];
 }
 
 const withLocation = { location: true } as const satisfies Prisma.GrinderInclude;
@@ -47,7 +50,7 @@ export class GrindersService {
   async get(id: string): Promise<GrinderView> {
     const grinder = await this.prisma.grinder.findUnique({ where: { id }, include: withLocation });
     if (!grinder) throw grinderNotFound();
-    return { ...summary(grinder), content: object(grinder.content) };
+    return { ...summary(grinder), content: object(grinder.content), recipes: await recipesNaming(this.prisma, "grinder", grinder.id) };
   }
 }
 

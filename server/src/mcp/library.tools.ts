@@ -18,6 +18,7 @@ import { type BeanSummary, type BeanView, BeansService, readBeanId } from "../li
 import { type EquipmentSummary, type EquipmentView, EquipmentService, readEquipmentId } from "../library/equipment.service.js";
 import { type GrinderSummary, type GrinderView, GrindersService, readGrinderId } from "../library/grinders.service.js";
 import { MAX_BATCH_CODE_LENGTH } from "../library/item-input.js";
+import type { NamingRecipe } from "../library/naming-recipes.js";
 import { HistoryService, type LostEditView, MAX_HISTORY_FIELD, type SourceView, type VersionView } from "../library/history.service.js";
 import { type ProfileSummary, type ProfileVersionView, type ProfileView, ProfilesService, readProfileId } from "../library/profiles.service.js";
 import { type RecipeOnProfileView, type RecipeView, RecipesService, readRecipeId } from "../library/recipes.service.js";
@@ -61,7 +62,7 @@ export const TIMES =
 
 /** What the Library's items hold, for the descriptions of the tools that read or change them. */
 export const ITEMS =
-  "An item's content is its record's fields, as the tablet that created it sent them and as edited since, Decaid's names for a Bean's, Bean Batch's, Grinder's and Profile's, and DYE2's for a Basket's and Tool's. A Grinder's also holds, under DYE2's names, its feedRate note and the range and default of its setting and of its RPM (settingMin, settingMax, settingDefault, rpmMin, rpmMax, rpmDefault), where 0 is a value: a tablet's steppers stop at the range, and a Machine takes the default, or the middle of the range, as a barista picks the Grinder on it. A Recipe's content is in the Library's terms: dose and yield in grams, brewTemperature in °C, grindSetting as typed, and any steam, hot water and flush settings in °C, seconds, ml/s and ml. A Bean Batch's remainingWeight at a Location is its Remaining Weight there, in grams, worked out as it is read: the weight its count there starts from (entered), which is the weight last entered there or the amount a Batch Move brought where it had none, less the dose of each Shot linked to the batch that was pulled there since (used), plus what Batch Moves have brought there since and less what they have taken away (moved), never below 0. One with no weight at a Location is untracked there: its remainingWeight there is null, not 0, and Shots take nothing from it. A Batch Move takes a batch from one Location it is at to another, all of it or part of its weight, and never changes the batch's total. A Profile marked bundled is one of Decaid's own, which every tablet has. A Bean's likelyDuplicates are other Beans with the same roaster and name, ignoring case, never merged.";
+  "An item's content is its record's fields, as the tablet that created it sent them and as edited since, Decaid's names for a Bean's, Bean Batch's, Grinder's and Profile's, and DYE2's for a Basket's and Tool's. A Grinder's also holds, under DYE2's names, its feedRate note and the range and default of its setting and of its RPM (settingMin, settingMax, settingDefault, rpmMin, rpmMax, rpmDefault), where 0 is a value: a tablet's steppers stop at the range, and a Machine takes the default, or the middle of the range, as a barista picks the Grinder on it. A Recipe's content is in the Library's terms: dose and yield in grams, brewTemperature in °C, grindSetting as typed, and any steam, hot water and flush settings in °C, seconds, ml/s and ml. A Bean Batch's remainingWeight at a Location is its Remaining Weight there, in grams, worked out as it is read: the weight its count there starts from (entered), which is the weight last entered there or the amount a Batch Move brought where it had none, less the dose of each Shot linked to the batch that was pulled there since (used), plus what Batch Moves have brought there since and less what they have taken away (moved), never below 0. One with no weight at a Location is untracked there: its remainingWeight there is null, not 0, and Shots take nothing from it. A Batch Move takes a batch from one Location it is at to another, all of it or part of its weight, and never changes the batch's total. A Profile marked bundled is one of Decaid's own, which every tablet has. A Bean's likelyDuplicates are the other Beans, not Archived, with the same roaster and name, ignoring case, never merged: Archiving one of two settles it, and an Archived Bean has none.";
 
 const time = (what: string) => z.string().describe(what);
 const joinedAt = time("When it joined the Library.");
@@ -85,7 +86,7 @@ const beanSummary = z.object({
   createdLocation,
   likelyDuplicates: z
     .array(z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }))
-    .describe("Other Beans with the same roaster and name, ignoring case: likely duplicates, never merged."),
+    .describe("The other Beans, not Archived, with the same roaster and name, ignoring case: likely duplicates, never merged. None for an Archived Bean."),
 });
 
 export const source = z
@@ -329,7 +330,7 @@ const findInput = z.object({
   locationId: id
     .optional()
     .describe(
-      "Those this Location offers: a Bean offered there, a Bean Batch at it, and a Profile, Basket or Tool shown there, none of them while Archived, nor a Bean Batch whose Bean is; and a Grinder or Recipe belonging to it, Archived or not.",
+      "Those this Location offers: a Bean offered there, a Bean Batch at it, and a Profile, Basket or Tool shown there, none of them while Archived, nor a Bean Batch whose Bean is; and a Grinder or Recipe belonging to it, those Archived only with archived true.",
     ),
   name: z
     .string()
@@ -341,8 +342,11 @@ const findInput = z.object({
     .min(1)
     .max(MAX_BATCH_CODE_LENGTH)
     .optional()
-    .describe("For Bean Batches only: those holding exactly this Batch Code, ignoring case and the spaces around it. At most one that is not Archived holds a code; an Archived one that held it comes too unless archived is false."),
-  archived: z.boolean().optional().describe("true for those Archived alone, false for those not Archived alone; both if not given."),
+    .describe("For Bean Batches only: those holding exactly this Batch Code, ignoring case and the spaces around it. At most one that is not Archived holds a code; an Archived one that held it comes with archived true."),
+  archived: z
+    .boolean()
+    .optional()
+    .describe("true for those Archived alone; false, or not given, for those not Archived alone. By the item's own state: a Bean Batch finished at every Location is not Archived, and comes with no Location, and one whose Bean alone is Archived comes too."),
   ...page,
   offset: page.offset.describe("How many to skip: the previous page's offset plus its length."),
 });
@@ -376,8 +380,25 @@ const getInput = z.object({
 
 const listed = <T extends z.ZodType>(entry: T, what: string) => z.object({ ...pageOutput, entries: z.array(entry) }).optional().describe(what);
 
+/** The Recipes naming an item, as get_library_item gives them for a Bean, Grinder, Basket or Tool: what Archiving it leaves naming something offered nowhere. */
+const namingRecipes = (what = "it") =>
+  z
+    .array(
+      z.object({
+        id,
+        name: z.string().nullable(),
+        location: location.nullable().describe("The Location it belongs to."),
+        slot: z.number().int().nullable().describe("Its Recipe Slot at its Location; null for none."),
+      }),
+    )
+    .describe(`The Recipes, not Archived, that name ${what}, at any Location, by Location, slot and name. Archiving the item leaves each naming it, offered nowhere, until the Recipe is edited. get_library_item reads each whole.`);
+
 /** A Bean as get_library_item reads it, and as the tools changing one return it. */
-export const beanItem = beanSummary.extend({ content: content(RECORD_FIELDS), batches: z.array(batchSummary).describe("Its Bean Batches, the latest roasted first.") });
+export const beanItem = beanSummary.extend({
+  content: content(RECORD_FIELDS),
+  batches: z.array(batchSummary).describe("Its Bean Batches, the latest roasted first."),
+  recipes: namingRecipes("it or any of its Bean Batches"),
+});
 
 /** A Bean Batch as get_library_item reads it, and as the tools changing one return it. */
 export const beanBatchItem = batchSummary.extend({
@@ -440,9 +461,9 @@ export const itemOutput = z.object({
         .describe("The Machines whose tablets refused its write, the latest first, with why: as Decaid answering under another id, which means Decaid computes its id otherwise than Decent Sync, or a model that can't run it."),
     })
     .optional(),
-  grinder: grinderSummary.extend({ content: content(RECORD_FIELDS) }).optional(),
-  basket: equipmentSummary.extend({ locations: decidedAt }).optional(),
-  tool: equipmentSummary.extend({ locations: decidedAt }).optional(),
+  grinder: grinderSummary.extend({ content: content(RECORD_FIELDS), recipes: namingRecipes() }).optional(),
+  basket: equipmentSummary.extend({ locations: decidedAt, recipes: namingRecipes() }).optional(),
+  tool: equipmentSummary.extend({ locations: decidedAt, recipes: namingRecipes() }).optional(),
   recipe: recipe.optional(),
 });
 
@@ -539,7 +560,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "find_library_items",
     title: "Find Library items",
-    description: `Finds the Library's items of one kind, a page at a time, as the management interface lists them, by Location, name and whether Archived, and a Bean Batch by its Batch Code: Beans, Bean Batches, Profiles, Grinders, Baskets, Tools or Recipes. Recipes come by Location, in Recipe Slot order, then those in no slot, each with its Reference Shot, and its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none. list_location_batches lists one Location's Bean Batches with the Recipes there that name each. ${ITEMS} ${PAGED} ${TIMES}`,
+    description: `Finds the Library's items of one kind, a page at a time, as the management interface lists them, by Location and name, and a Bean Batch by its Batch Code: Beans, Bean Batches, Profiles, Grinders, Baskets, Tools or Recipes. It gives the items that are not Archived, and with archived true the Archived ones alone, never both at once. Recipes come by Location, in Recipe Slot order, then those in no slot, each with its Reference Shot, and its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none. list_location_batches lists one Location's Bean Batches with the Recipes there that name each. ${ITEMS} ${PAGED} ${TIMES}`,
     inputSchema: findInput,
     outputSchema: findOutput,
     annotations: { readOnlyHint: true },
@@ -600,7 +621,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "get_library_item",
     title: "Get a Library item",
-    description: `Reads one Library item as the management interface shows it, by its kind and id, and when asked for, its history, such as what changed on a Recipe today and who changed it. A Bean Batch comes with the Recipes that name it (recipes), at any Location, each with its Location and Recipe Slot: what a Batch Move or a finish affects. A Recipe names its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none, beside its Bean (uses.bean). ${ITEMS} Each version of its history gives the fields an edit set, its first the item joining the Library; a Lost Edit among them (lost) gives the value of a field that did not apply and the edit it lost to (lostTo). historyField gives only the edits that set one field, such as a Recipe's grindSetting, its first among them. limit and offset page its history. ${PAGED} ${TIMES}`,
+    description: `Reads one Library item as the management interface shows it, by its kind and id, and when asked for, its history, such as what changed on a Recipe today and who changed it. A Bean Batch comes with the Recipes that name it (recipes), at any Location, each with its Location and Recipe Slot: what a Batch Move or a finish affects. A Bean, with those naming it or any of its Bean Batches, a Grinder, a Basket and a Tool come with theirs too, as a Profile's come from get_profile_versions: the Recipes set_archived would leave naming an item offered nowhere. A Recipe names its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none, beside its Bean (uses.bean). ${ITEMS} Each version of its history gives the fields an edit set, its first the item joining the Library; a Lost Edit among them (lost) gives the value of a field that did not apply and the edit it lost to (lostTo). historyField gives only the edits that set one field, such as a Recipe's grindSetting, its first among them. limit and offset page its history. ${PAGED} ${TIMES}`,
     inputSchema: getInput,
     outputSchema: getOutput,
     annotations: { readOnlyHint: true },
@@ -679,7 +700,7 @@ export class LibraryTools {
     switch (kind) {
       case "bean": {
         const bean = await this.beans.get(readBeanId(itemId), scope);
-        return { item: { bean: { ...beanOf(bean), content: bean.content, batches: bean.batches.map(batchOf) } }, ref: { kind, id: bean.id }, itemLocation: null };
+        return { item: { bean: { ...beanOf(bean), content: bean.content, batches: bean.batches.map(batchOf), recipes: recipesOf(bean.recipes) } }, ref: { kind, id: bean.id }, itemLocation: null };
       }
       case "beanBatch": {
         const batch = await this.batches.get(readBeanBatchId(itemId), scope);
@@ -691,7 +712,7 @@ export class LibraryTools {
       }
       case "grinder": {
         const grinder = await this.grinders.get(readGrinderId(itemId));
-        return { item: { grinder: { ...grinderOf(grinder), content: grinder.content } }, ref: { kind, id: grinder.id }, itemLocation: grinder.location };
+        return { item: { grinder: { ...grinderOf(grinder), content: grinder.content, recipes: recipesOf(grinder.recipes) } }, ref: { kind, id: grinder.id }, itemLocation: grinder.location };
       }
       case "basket":
       case "tool": {
@@ -713,14 +734,14 @@ interface Filtered {
   at: readonly LocationView[];
 }
 
-/** The items at the Location, if one is given, whose names have each word of the name given, ignoring case, and Archived or not as asked. */
+/** The items at the Location, if one is given, whose names have each word of the name given, ignoring case, and those not Archived unless the Archived are asked for, which then come alone (#739). */
 function chosen<T>(items: readonly T[], input: FindInput, locationId: string | undefined, filtered: (item: T) => Filtered): T[] {
   const words = (input.name ?? "").toLowerCase().split(/\s+/).filter((word) => word !== "");
   return items.filter((item) => {
     const { archived, names, at } = filtered(item);
     const text = names.filter((name) => name !== null).join(" ").toLowerCase();
     return (
-      (input.archived === undefined || archived === input.archived) &&
+      archived === (input.archived ?? false) &&
       (locationId === undefined || at.some((here) => here.id === locationId)) &&
       words.every((word) => text.includes(word))
     );
@@ -877,8 +898,12 @@ function equipmentOf(item: EquipmentSummary | EquipmentView): z.infer<typeof equ
   };
 }
 
+function recipesOf(recipes: readonly NamingRecipe[]): z.infer<ReturnType<typeof namingRecipes>> {
+  return recipes.map(({ id, name, location: where, slot }) => ({ id, name, location: maybeLocation(where), slot }));
+}
+
 function equipmentViewOf(item: EquipmentView): NonNullable<GetOutput["basket"]> {
-  return { ...equipmentOf(item), locations: decidedOf(item) };
+  return { ...equipmentOf(item), locations: decidedOf(item), recipes: recipesOf(item.recipes) };
 }
 
 function recipeOf(found: RecipeView): z.infer<typeof recipe> {

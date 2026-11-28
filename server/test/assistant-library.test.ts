@@ -256,11 +256,15 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
 
   it("finds every kind's items as the REST API lists them, from the tablet and the REST API, each time with the offset of the Location it happened at", async () => {
     for (const kind of EVERY_KIND) {
-      const rest = await restList(kind);
-      const found = await find(kind);
-      expect(rest.length, kind).toBeGreaterThan(0);
-      expect(comparable(found.items), kind).toEqual(comparable(rest));
-      expect(found, kind).toMatchObject({ total: rest.length, offset: 0, more: false });
+      // The items that are not Archived, and the Archived ones when asked for, alone (#739): together, the REST API's list.
+      const all = await restList(kind);
+      for (const archived of [false, true]) {
+        const rest = all.filter((item) => item.archived === archived);
+        const found = await find(kind, archived ? { archived } : {});
+        if (!archived) expect(rest.length, kind).toBeGreaterThan(0);
+        expect(comparable(found.items), kind).toEqual(comparable(rest));
+        expect(found, kind).toMatchObject({ total: rest.length, offset: 0, more: false });
+      }
     }
 
     const byName = async (kind: Kind, name: string, field = "name") => (await find(kind)).items.find((item) => item[field] === name)!;
@@ -301,13 +305,16 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
       const rest = await restList(kind);
       const locationsOf_ = (item: Record_) => locationsOf(kind, item, archivedBeans);
       for (const [filter, keeps] of [
-        [{ locationId: harbor.id }, (item: Record_) => locationsOf_(item).includes(harbor.id)],
-        [{ locationId: uptown.id.toUpperCase() }, (item: Record_) => locationsOf_(item).includes(uptown.id)],
+        [{}, (item: Record_) => item.archived === false],
+        [{ archived: false }, (item: Record_) => item.archived === false],
+        [{ locationId: harbor.id }, (item: Record_) => item.archived === false && locationsOf_(item).includes(harbor.id)],
+        [{ locationId: uptown.id.toUpperCase() }, (item: Record_) => item.archived === false && locationsOf_(item).includes(uptown.id)],
         [{ archived: true }, (item: Record_) => item.archived === true],
         [{ archived: false, locationId: harbor.id }, (item: Record_) => item.archived === false && locationsOf_(item).includes(harbor.id)],
         [{ archived: true, locationId: harbor.id }, (item: Record_) => item.archived === true && locationsOf_(item).includes(harbor.id)],
-        [{ name: " FIXTURE " }, (item: Record_) => nameOf(kind, item).includes("fixture")],
-        [{ name: "harbor 15G" }, (item: Record_) => nameOf(kind, item).includes("harbor") && nameOf(kind, item).includes("15g")],
+        [{ name: " FIXTURE " }, (item: Record_) => item.archived === false && nameOf(kind, item).includes("fixture")],
+        [{ name: "harbor 15G" }, (item: Record_) => item.archived === false && nameOf(kind, item).includes("harbor") && nameOf(kind, item).includes("15g")],
+        [{ name: "harbor", archived: true }, (item: Record_) => item.archived === true && nameOf(kind, item).includes("harbor")],
       ] as const) {
         const found = await find(kind, filter);
         expect(comparable(found.items), `${kind} ${JSON.stringify(filter)}`).toEqual(comparable(rest.filter(keeps)));
@@ -330,12 +337,14 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
     // Harbor offers one batch: neither the one Archived nor the one whose Bean is, though both are listed at Harbor.
     expect(await names("beanBatch", { locationId: harbor.id }, "id")).toEqual([made.batch]);
     expect(await names("beanBatch", { locationId: harbor.id, archived: true }, "id")).toEqual([]);
-    const atHarbor = (await find("beanBatch", { name: "harbor" })).items;
-    expect(atHarbor.map((batch) => [(batch.bean as Record_).name, batch.archived, (batch.locations as { location: LocationView }[]).map((here) => here.location.name)])).toEqual([
+    // By the batch's own state: the one whose Bean alone is Archived is given with the rest, and the one Archived itself when asked for.
+    const batchesNamed = async (filter: Record_) =>
+      (await find("beanBatch", { name: "harbor", ...filter })).items.map((batch) => [(batch.bean as Record_).name, batch.archived, (batch.locations as { location: LocationView }[]).map((here) => here.location.name)]);
+    expect(await batchesNamed({})).toEqual([
       ["Harbor Kenya", false, ["Harbor"]],
-      ["Harbor Sidamo", true, ["Harbor"]],
       ["Harbor Sumatra", false, ["Harbor"]],
     ]);
+    expect(await batchesNamed({ archived: true })).toEqual([["Harbor Sidamo", true, ["Harbor"]]]);
 
     // A Location that doesn't exist is refused, as the REST API refuses a Location's Recipes, for every kind.
     const nowhere = randomUUID();
@@ -349,7 +358,7 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
   });
 
   it("pages each list as the REST API's would be, at most 50 a page, saying how many match and whether more follow", async () => {
-    const rest = await restList("recipe");
+    const rest = (await restList("recipe")).filter((recipe) => recipe.archived === false);
     expect(rest.length).toBeGreaterThan(6);
     const pages: unknown[] = [];
     for (let offset = 0; ; offset += 3) {
@@ -522,7 +531,7 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
       });
       expect(comparable(read.history.entries), who).toEqual(comparable(historyEntries(await restItem("recipe", made.espresso, "/history", rest))));
       expect(read.history.entries.slice(0, 2).map((version) => version.source.account?.name), who).toEqual([null, null]);
-      for (const kind of EVERY_KIND) expect(comparable((await find(kind, {}, theirs)).items), `${who} ${kind}`).toEqual(comparable(await restList(kind, rest)));
+      for (const kind of EVERY_KIND) expect(comparable((await find(kind, {}, theirs)).items), `${who} ${kind}`).toEqual(comparable((await restList(kind, rest)).filter((item) => item.archived === false)));
     }
   });
 });

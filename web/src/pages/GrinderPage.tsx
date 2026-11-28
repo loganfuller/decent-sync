@@ -105,7 +105,7 @@ function GrinderDetails({ id }: { id: string }) {
       </div>
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
-          <ArchiveButton path={`/grinders/${id}`} name={grinderName(grinder)} archived={grinder.archived} onDone={changed} />
+          <ArchiveButton path={`/grinders/${id}`} name={grinderName(grinder)} archived={grinder.archived} naming={{ recipes: grinder.recipes, kind: "grinder" }} onDone={changed} />
           <DeleteButton path={`/grinders/${id}`} name={grinderName(grinder)} back="/library/grinders" />
         </div>
       )}

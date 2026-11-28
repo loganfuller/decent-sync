@@ -125,7 +125,7 @@ function BeanBatchDetails({ id }: { id: string }) {
             {batch.bean.roaster && `, by ${batch.bean.roaster}`}
           </p>
         </div>
-        <ArchiveDeleteMenu path={`/bean-batches/${id}`} name={batchWords(batch)} archived={batch.archived} back="/library/bean-batches" onDone={changed} />
+        <ArchiveDeleteMenu path={`/bean-batches/${id}`} name={batchWords(batch)} archived={batch.archived} naming={{ recipes: batch.recipes, kind: "beanBatch" }} back="/library/bean-batches" onDone={changed} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">

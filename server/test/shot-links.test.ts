@@ -26,8 +26,8 @@ interface ShotView {
 }
 
 interface FilterOptions {
-  beanBatches: ({ id: string; batchCode: string | null } | null)[];
-  grinders: ({ id: string; model: string | null; location: LocationView | null } | null)[];
+  beanBatches: ({ id: string; batchCode: string | null; archived: boolean } | null)[];
+  grinders: ({ id: string; model: string | null; archived: boolean; location: LocationView | null } | null)[];
 }
 
 const env = { SYNC_HELLO_TIMEOUT_SECONDS: "2", SYNC_HEARTBEAT_SECONDS: "1" };
@@ -172,17 +172,38 @@ describe("Shots linked to the Library", () => {
     const batchInList = async () => (await api.get<{ shots: ShotView[] }>(`/shots?beanBatchId=${batch.id}&limit=100`)).shots.map((shot) => shot.beanBatch);
     const offered = async () => (await api.get<FilterOptions>("/shots/filters")).beanBatches.find((one) => one?.id === batch.id);
     expect(await batchInList()).toEqual([1, 2, 3].map(() => ({ ...named, batchCode: null })));
-    expect(await offered()).toEqual({ ...named, batchCode: null });
+    expect(await offered()).toEqual({ ...named, batchCode: null, archived: false });
     await api.send("PATCH", `/bean-batches/${batch.id}`, { content: { batchCode: "LR-1001" } });
     expect((await viewShot("linked-lab-shot")).beanBatch).toEqual({ ...named, batchCode: "LR-1001" });
     expect(await batchInList()).toEqual([1, 2, 3].map(() => ({ ...named, batchCode: "LR-1001" })));
-    expect(await offered()).toEqual({ ...named, batchCode: "LR-1001" });
+    expect(await offered()).toEqual({ ...named, batchCode: "LR-1001", archived: false });
     expect(options.grinders).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: labGrinder.id, model: "Linked lab EK43", location: lab }),
         expect.objectContaining({ id: cafeGrinder.id, model: "Linked cafe EK43", location: cafe }),
       ]),
     );
+
+    // An Archived item stays a choice, as Shots are history, and the choices say which are (#739): a Grinder by its own
+    // state, and a batch by its own or its Bean's. Its Shots are found by it as before.
+    const archivedChoices = async () => {
+      const choices = await api.get<FilterOptions>("/shots/filters");
+      return {
+        batch: choices.beanBatches.find((one) => one?.id === batch.id)?.archived,
+        lab: choices.grinders.find((one) => one?.id === labGrinder.id)?.archived,
+        cafe: choices.grinders.find((one) => one?.id === cafeGrinder.id)?.archived,
+      };
+    };
+    expect(await archivedChoices()).toEqual({ batch: false, lab: false, cafe: false });
+    await api.send("PUT", `/grinders/${cafeGrinder.id}/archived`, { archived: true });
+    await api.send("PUT", `/beans/${bean.id}/archived`, { archived: true });
+    expect(await archivedChoices()).toEqual({ batch: true, lab: false, cafe: true });
+    expect((await api.get<{ batch: { archived: boolean } }>(`/bean-batches/${batch.id}`)).batch.archived).toBe(false);
+    expect(new Set(await listed(`beanBatchId=${batch.id}`))).toEqual(new Set(["linked-lab-shot", "linked-yield-shot", "linked-cafe-shot"]));
+    expect(await listed(`grinderId=${cafeGrinder.id}&machineId=${cafeMachine.machine.id}`)).toEqual(["linked-cafe-shot"]);
+    await api.send("PUT", `/beans/${bean.id}/archived`, { archived: false });
+    await api.send("PUT", `/bean-batches/${batch.id}/archived`, { archived: true });
+    expect(await archivedChoices()).toEqual({ batch: true, lab: false, cafe: true });
 
     // Malformed ids name nothing, as in a path.
     expect((await api.call("GET", "/shots?beanBatchId=not-an-id")).status).toBe(404);

@@ -1038,8 +1038,18 @@ describe("reading Shots and Steam Records through an assistant", () => {
     // and a Grinder of the Library's, at their Location; none to a Recipe or Basket.
     expect(expected.beans).toContainEqual({ roaster: null, name: null });
     expect(expected.baristas).toEqual(expect.arrayContaining(["Ann", "Cat", null]));
-    expect(expected.beanBatches).toEqual([{ id: expect.any(String), bean: { id: expect.any(String), roaster: "Roux", name: "Assistant Guji" }, roastDate: "2026-10-01", batchCode: "AG-1001" }, null]);
-    expect(expected.grinders).toEqual([{ id: expect.any(String), model: "Assistant EK43", location: { id: expect.any(String), name: "Linked lab" } }, null]);
+    expect(expected.beanBatches).toEqual([{ id: expect.any(String), bean: { id: expect.any(String), roaster: "Roux", name: "Assistant Guji" }, roastDate: "2026-10-01", batchCode: "AG-1001", archived: false }, null]);
+    expect(expected.grinders).toEqual([{ id: expect.any(String), model: "Assistant EK43", archived: false, location: { id: expect.any(String), name: "Linked lab" } }, null]);
+    // An Archived item is still listed, as Shots are history, and said to be Archived (#739): a batch where its Bean is, too.
+    const linkedBatch = rest.beanBatches[0]!;
+    const linkedGrinder = rest.grinders[0]!;
+    await api.send("PUT", `/grinders/${linkedGrinder.id}/archived`, { archived: true });
+    await api.send("PUT", `/beans/${(linkedBatch.bean as { id: string }).id}/archived`, { archived: true });
+    const archivedNow = await assistant.call<Values>("list_shot_values", { kinds: ["beanBatches", "grinders"] });
+    expect(archivedNow.beanBatches!.entries).toEqual([expect.objectContaining({ id: linkedBatch.id, archived: true }), null]);
+    expect(archivedNow.grinders!.entries).toEqual([expect.objectContaining({ id: linkedGrinder.id, archived: true }), null]);
+    await api.send("PUT", `/grinders/${linkedGrinder.id}/archived`, { archived: false });
+    await api.send("PUT", `/beans/${(linkedBatch.bean as { id: string }).id}/archived`, { archived: false });
     expect([expected.recipes, expected.baskets]).toEqual([[null], [null]]);
 
     // Each list paged alone, two at a time, as the next page's offset is the last's plus its length.

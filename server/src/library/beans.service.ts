@@ -5,6 +5,7 @@ import { type LocationView, viewLocation } from "../locations/locations.service.
 import { PrismaService } from "../prisma.service.js";
 import { type BeanBatchSummary, BeanBatchesService } from "./bean-batches.service.js";
 import { offeringLocations } from "./location-state.js";
+import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Bean as the REST API lists it. */
 export interface BeanSummary {
@@ -26,9 +27,11 @@ export interface BeanSummary {
   /** The Location of the tablet that created it, if it still exists. */
   createdLocation: LocationView | null;
   /**
-   * The other Beans with the same roaster and name, ignoring case and white
-   * space at either end: likely duplicates. Beans are matched only when a
-   * tablet first reports them (ADR-0018), so these were never merged.
+   * The other Beans, not Archived, with the same roaster and name, ignoring
+   * case and white space at either end: likely duplicates. Beans are matched
+   * only when a tablet first reports them (ADR-0018), so these were never
+   * merged, and Archiving one of two settles it (#739): an Archived Bean has
+   * none, and is none of another's.
    */
   likelyDuplicates: { id: string; roaster: string | null; name: string | null }[];
 }
@@ -39,6 +42,8 @@ export interface BeanView extends BeanSummary {
   content: Record<string, unknown>;
   /** Its batches, the latest roasted first. */
   batches: BeanBatchSummary[];
+  /** The Recipes, not Archived, that name it or any of its batches, at any Location: what Archiving it leaves naming a Bean offered nowhere (`recipesNaming`). */
+  recipes: NamingRecipe[];
 }
 
 const withPlaces = { createdLocation: true } as const satisfies Prisma.BeanInclude;
@@ -63,7 +68,7 @@ export class BeansService {
   async get(id: string, scope: Scope): Promise<BeanView> {
     const bean = await this.prisma.bean.findUnique({ where: { id }, include: withPlaces });
     if (!bean) throw beanNotFound();
-    return { ...(await this.views([bean]))[0]!, content: content(bean), batches: await this.batches.ofBean(bean.id, scope) };
+    return { ...(await this.views([bean]))[0]!, content: content(bean), batches: await this.batches.ofBean(bean.id, scope), recipes: await recipesNaming(this.prisma, "bean", bean.id) };
   }
 
   private async views(beans: ListedBean[]): Promise<BeanSummary[]> {
@@ -71,7 +76,7 @@ export class BeansService {
     const sharingKeys =
       keys.length === 0
         ? []
-        : await this.prisma.bean.findMany({ where: { matchKey: { in: keys } }, select: { id: true, matchKey: true, content: true }, orderBy: { createdAt: "asc" } });
+        : await this.prisma.bean.findMany({ where: { matchKey: { in: keys }, archived: false }, select: { id: true, matchKey: true, content: true }, orderBy: { createdAt: "asc" } });
     const offering = await offeringLocations(this.prisma, beans.map((bean) => bean.id));
     const locationIds = [...new Set([...offering.values()].flat())];
     const locations = new Map((await this.prisma.location.findMany({ where: { id: { in: locationIds } } })).map((location) => [location.id, viewLocation(location)]));
@@ -82,7 +87,7 @@ export class BeansService {
       offeredAt: (offering.get(bean.id) ?? []).flatMap((id) => locations.get(id) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
       createdAt: bean.createdAt.toISOString(),
       createdLocation: bean.createdLocation ? viewLocation(bean.createdLocation) : null,
-      likelyDuplicates: sharingKeys
+      likelyDuplicates: (bean.archived ? [] : sharingKeys)
         .filter((other) => other.matchKey === bean.matchKey && other.id !== bean.id)
         .map((other) => ({ id: other.id, ...names(other.content) })),
     }));

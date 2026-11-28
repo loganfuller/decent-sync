@@ -26,10 +26,10 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, api, type BatchAtLocation, type BeanBatch, type BeanBatchSummary, type BeanSummary, type ItemHistory, type ItemVersion, type Location, type Recipe } from "@/lib/api";
+import { ApiError, api, type BatchAtLocation, type BeanBatch, type BeanBatchSummary, type BeanSummary, type ItemHistory, type ItemVersion, type Location, type NamingRecipe, type Recipe } from "@/lib/api";
 import { type MoveHow, destinationText, finishLines, movePlan, recipesAt, sourceText } from "@/lib/batch-moves";
 import { batchTitle, batchWords } from "@/lib/batch-name";
-import { LIBRARY_KINDS } from "@/lib/library-kinds";
+import { LIBRARY_KINDS, type LibraryKind } from "@/lib/library-kinds";
 import { barOf, differenceText, leftText, totalLine, totalText, weightLineParts, weightText } from "@/lib/remaining-weight";
 
 // Creating and editing the Library's Beans, Bean Batches, Grinders, Baskets
@@ -476,18 +476,24 @@ export function useMayChangeAt(): (locationId: string | null) => boolean {
   return (locationId) => isAdmin || (locationId !== null && staffLocations.has(locationId));
 }
 
-/** Archives an item, offered nowhere from then on, or restores it, offered again where it was. `effect` says what Archiving does on tablets. */
+/**
+ * Archives an item, offered nowhere from then on, or restores it, offered
+ * again where it was. `effect` says what Archiving does on tablets, and
+ * `naming` what Recipes it leaves naming the item (`StillNamedBy`).
+ */
 export function ArchiveButton({
   path,
   name,
   archived,
   effect = "archived on every tablet that holds it",
+  naming,
   onDone,
 }: {
   path: string;
   name: string;
   archived: boolean;
   effect?: string;
+  naming?: StillNaming;
   onDone(): Promise<void> | void;
 }) {
   const [error, setError] = useState<ReactNode>();
@@ -512,6 +518,7 @@ export function ArchiveButton({
           label="Archive"
           title={`Archive ${name}?`}
           description={archiveText(effect)}
+          detail={naming && <StillNamedBy {...naming} />}
           confirmLabel="Archive"
           onConfirm={() => void change()}
         />
@@ -523,6 +530,47 @@ export function ArchiveButton({
 /** What the confirmation before Archiving an item says it does. */
 function archiveText(effect = "archived on every tablet that holds it"): string {
   return `It is offered nowhere from now on, and ${effect}, but kept, so past Shots still name it. It can be restored.`;
+}
+
+/** The Recipes that name an item about to be Archived, and the kind's name as they would pick another of it, such as Bean; `undefined` recipes from a server of the release before, which sends none for some kinds (ADR-0025). */
+export interface StillNaming {
+  recipes: readonly NamingRecipe[] | undefined;
+  kind: Exclude<LibraryKind, "recipe">;
+}
+
+/**
+ * What the confirmation before Archive lists (#739): the Recipes, not
+ * Archived, that still name the item, at any Location, each linked to its
+ * page with its Location and its Recipe Slot, as Archiving leaves each
+ * naming something offered nowhere, and nothing else says so. Nothing where
+ * no Recipe names it. It never stops the Archive.
+ */
+function StillNamedBy({ recipes, kind }: StillNaming) {
+  if (!recipes || recipes.length === 0) return null;
+  const one = recipes.length === 1;
+  // A Recipe names one of every other kind, and any number of Tools.
+  const until = kind === "tool" ? `takes it out of ${one ? "it" : "them"}` : `picks another ${LIBRARY_KINDS[kind].name} for ${one ? "it" : "them"}`;
+  return (
+    <div role="group" aria-label="Recipes that still name it" className="grid gap-2 rounded-lg border px-4 py-3 text-sm">
+      <p className="font-medium">{one ? "1 Recipe still names it" : `${recipes.length} Recipes still name it`}</p>
+      <ul className="grid max-h-48 gap-1 overflow-y-auto">
+        {recipes.map((recipe) => (
+          <li key={recipe.id}>
+            <Link to={`${LIBRARY_KINDS.recipe.pages}/${recipe.id}`} className="font-medium underline underline-offset-4 hover:text-muted-foreground">
+              {recipe.name ?? "Unnamed Recipe"}
+            </Link>{" "}
+            <span className="text-muted-foreground">
+              {recipe.location ? `${recipe.location.name}, ` : ""}
+              {recipe.slot === null ? "no slot" : `slot ${recipe.slot}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted-foreground">
+        {one ? "It keeps" : "They keep"} naming it until someone {until}.
+      </p>
+    </div>
+  );
 }
 
 /** What the confirmation before deleting an item says it does. */
@@ -581,7 +629,21 @@ export function DeleteButton({
  * on who may use it that `ArchiveButton` and `DeleteButton` have. Archive is
  * for an Admin or Staff and Delete for an Admin, so a Viewer has no menu.
  */
-export function ArchiveDeleteMenu({ path, name, archived, back, onDone }: { path: string; name: string; archived: boolean; back: string; onDone(): Promise<void> | void }) {
+export function ArchiveDeleteMenu({
+  path,
+  name,
+  archived,
+  naming,
+  back,
+  onDone,
+}: {
+  path: string;
+  name: string;
+  archived: boolean;
+  naming?: StillNaming;
+  back: string;
+  onDone(): Promise<void> | void;
+}) {
   const mayChange = useMayChange();
   const isAdmin = useIsAdmin();
   const navigate = useNavigate();
@@ -654,7 +716,14 @@ export function ArchiveDeleteMenu({ path, name, archived, back, onDone }: { path
         </DropdownMenuContent>
       </DropdownMenu>
       {error && <FormError error={error} />}
-      <ConfirmDialog {...dialog("archive")} title={`Archive ${name}?`} description={archiveText()} confirmLabel="Archive" onConfirm={() => void archive(true)} />
+      <ConfirmDialog
+        {...dialog("archive")}
+        title={`Archive ${name}?`}
+        description={archiveText()}
+        detail={naming && <StillNamedBy {...naming} />}
+        confirmLabel="Archive"
+        onConfirm={() => void archive(true)}
+      />
       <ConfirmDialog {...dialog("delete")} variant="destructive" title={`Delete ${name}?`} description={deleteText()} confirmLabel="Delete" onConfirm={() => void remove()} />
     </div>
   );

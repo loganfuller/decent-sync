@@ -1242,14 +1242,27 @@ export interface ShotFilterOptions {
   /** Each Barista once, whatever the name's case and the blanks around it, by its most recent spelling. */
   baristas: (string | null)[];
   profiles: (string | null)[];
-  /** The Library's Bean Batches listed Shots are linked to; null stands for Shots linked to none. */
-  beanBatches: (BatchLink | null)[];
+  /** The Library's Bean Batches listed Shots are linked to, Archived where it or its Bean is; null stands for Shots linked to none. */
+  beanBatches: ((BatchLink & ArchivedChoice) | null)[];
   /** The Library's Grinders listed Shots are linked to, each with its Location; null stands for Shots linked to none. */
-  grinders: ((GrinderLink & { location: Location | null }) | null)[];
+  grinders: ((GrinderLink & ArchivedChoice & { location: Location | null }) | null)[];
   /** The Library's Recipes listed Shots are linked to, each with its Location; null stands for Shots linked to none. */
-  recipes: ((NamedLink & { location: Location | null }) | null)[];
+  recipes: ((NamedLink & ArchivedChoice & { location: Location | null }) | null)[];
   /** The Library's Baskets listed Shots are linked to; null stands for Shots linked to none. */
-  baskets: (NamedLink | null)[];
+  baskets: ((NamedLink & ArchivedChoice) | null)[];
+}
+
+/** Whether a Library item a filter offers is Archived: still a choice, as Shots are history, listed under Archived. Absent from the previous release's answer during a deploy (ADR-0025), which lists them all together. */
+export interface ArchivedChoice {
+  archived?: boolean;
+}
+
+/** A Recipe, not Archived, that names an item, as the item's read gives it for the confirmation before Archive: with its Location, if that still exists, and its Recipe Slot. */
+export interface NamingRecipe {
+  id: string;
+  name: string | null;
+  location: Location | null;
+  slot: number | null;
 }
 
 /** A Steam Record as the Steam Records list shows it: what it measured and how it was credited, without its record or curves. */
@@ -1312,6 +1325,8 @@ export interface Bean extends BeanSummary {
   content: Record<string, unknown>;
   /** Its batches, the latest roasted first. */
   batches: BeanBatchSummary[];
+  /** The Recipes, not Archived, that name it or any of its batches, at any Location. Absent from the release before (ADR-0025). */
+  recipes?: NamingRecipe[];
 }
 
 /** A Bean Batch at a Location. */
@@ -1452,6 +1467,8 @@ export interface GrinderSummary {
  */
 export interface Grinder extends GrinderSummary {
   content: Record<string, unknown>;
+  /** The Recipes, not Archived, that name it, at any Location. Absent from the release before (ADR-0025). */
+  recipes?: NamingRecipe[];
 }
 
 /**
@@ -1751,6 +1768,8 @@ export interface Equipment extends EquipmentSummary {
    * decided. A Location not listed does not show it.
    */
   locations: { location: Location; shown: boolean; since: string }[];
+  /** The Recipes, not Archived, that name it, at any Location. Absent from the release before (ADR-0025). */
+  recipes?: NamingRecipe[];
 }
 
 /** A Recipe a Machine has loaded, or had loaded: since when, and until when, null while it still has it. */
