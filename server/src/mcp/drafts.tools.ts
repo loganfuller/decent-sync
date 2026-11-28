@@ -30,8 +30,6 @@ const CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldHint: fa
 const DRAFTS =
   "A Draft is a profile being written or changed here, held by Decent Sync alone and offered on no tablet until publish_draft makes it a Profile, though a Machine following it runs its steps. Admins and Staff may read, change, publish and discard any Draft, the later save winning, Staff publishing only to the Locations they work at; a Viewer sees none. Its times are UTC.";
 
-const newerShape = z.object({ id, title: z.string().nullable(), savedAt: z.string().describe("When the Library gained it.") });
-
 const checkShape = z.object({ code: z.string(), step: z.number().nullable(), path: z.string().optional(), message: z.string() });
 
 const draftSummary = z.object({
@@ -85,7 +83,6 @@ const draftItem = draftSummary.extend({
     })
     .nullable()
     .describe("For a new version while the Library has the Profile it was started from: what publishing it does to that Profile. Null for any other Draft, which publishing makes a Profile of its own."),
-  newer: z.array(newerShape).describe("For a new version that fell behind (over.behind): the Profile's current version. Empty otherwise."),
 });
 
 const machineRef = z.object({ id, name: z.string() });
@@ -195,8 +192,6 @@ const simulateDraftOutput = simulateOutput.omit({ profile: true }).extend({ draf
 const placeShape = z.object({ id, name: z.string() });
 const recipeRefShape = z.object({ id, name: z.string().nullable(), location: placeShape });
 
-const IGNORED = "Accepted and ignored for this release, and removed in the next.";
-
 const publishInput = z.object({
   id: id.describe("The Draft."),
   saves: z.number().int().min(1).describe("The Draft's saves as last read: refused where someone saved it since, as the person would publish what they haven't seen."),
@@ -204,16 +199,12 @@ const publishInput = z.object({
     .array(id)
     .optional()
     .describe(
-      "For a separate Profile only (publishesAs separate): the ids of the Locations to show it at, at least one; Staff only those they work at. Ignored for a new version, which is shown wherever its Profile is.",
+      "For a Profile of its own (publishesAs separate, started from none, or over null as the Library no longer has the Profile it was started from): the ids of the Locations to show it at, at least one; Staff only those they work at. A new version takes none: it is shown wherever its Profile is.",
     ),
-  recipes: z.array(id).optional().describe(`${IGNORED} Every Recipe on the Profile follows a new version.`),
 });
 
 const returnInput = z.object({
   profileId: id.describe("The version to return to, by Decaid's id: one of the Profile's earlier versions (get_profile_versions)."),
-  from: id.optional().describe("Any id of the Profile, its own or one of its versions', to check the version is one of its; not needed."),
-  locations: z.array(id).optional().describe(`${IGNORED} A return reaches every Location showing the Profile.`),
-  recipes: z.array(id).optional().describe(`${IGNORED} Every Recipe on the Profile follows.`),
 });
 
 const attachInput = z.object({
@@ -230,15 +221,20 @@ const publishedOutput = z.object({
     replaced: z.object({ id, title: z.string().nullable() }).nullable().describe("The version it took the place of; null for a separate Profile and for an edit of the title, author and notes alone."),
     shownAt: z.array(placeShape).describe("The Locations showing it: every Location showing the Profile, or those chosen for a separate Profile."),
     hiddenAt: z.array(placeShape).describe("Where the version it replaced was hidden."),
-    keptAt: z.array(z.object({ location: placeShape, recipes: z.array(recipeRefShape) })).describe("Always empty: no Location keeps the version replaced."),
     moved: z.array(recipeRefShape).describe("The Recipes that followed to it, not Archived, with no entry in their own histories, reaching the Machines that have them loaded."),
-    forked: z.array(newerShape).describe("Always empty: nothing forks."),
     edited: z
       .array(z.enum(PROFILE_TEXT_FIELDS))
       .nullable()
       .describe("Which of the Profile's title, author and notes the Draft changed, edited as it was published; null for a return, an attach and a separate Profile."),
   }),
 });
+
+/** What publishing, a return or an attach did, as the tools answer it: without `keptAt` and `forked`, which the REST API keeps for 1.15.1's pages alone (#765). */
+type Published = Omit<PublishedView, "keptAt" | "forked">;
+
+function answered({ keptAt: _kept, forked: _forked, ...published }: PublishedView): Published {
+  return published;
+}
 
 @Injectable()
 export class DraftsTools {
@@ -366,14 +362,14 @@ export class DraftsTools {
   @BudgetedTool({
     name: "publish_draft",
     title: "Publish a Draft",
-    description: `Publishes a Draft, as its page in the management interface does, and discards it. As a new version (publishesAs version), it becomes the next version of the Profile it was started from, under the id Decaid computes, and that Profile's current version everywhere at once: shown at every Location showing the Profile, the version it replaces hidden there, and every Recipe on the Profile following, Archived ones too, so a Machine with such a Recipe loaded takes the new steps. It asks for no Locations and no Recipes. It keeps the Profile's title, author and notes, and edits those the Draft changed (over.changesText) as edit_profile does. A Draft that fell behind (over.behind) publishes on top of the current version all the same. One with the steps of the current version (editsText a list) edits the title, author and notes alone, and is refused where it changes none. One with the steps of an earlier version of its own Profile (over.returnsTo) returns to that version, and one with the steps of another Profile's version is refused, naming that Profile. As a separate Profile, or started from none, it becomes a Profile of its own, shown at the Locations given, and the one it was started from is untouched. Refused for what get_draft's blocking checks name; while a Machine at a Location showing the Profile can't run the version, naming the Location and the Machine; and for Staff who don't work at every Location showing the Profile, naming those they don't. The Library writes tablets the change whether or not they are online now. Before calling it, tell the person the Locations showing the Profile (get_library_item), the Recipes that follow with the Machines that have each loaded (get_profile_versions), and what changed from the current version, and ask. ${DRAFTS}`,
+    description: `Publishes a Draft, as its page in the management interface does, and discards it. As a new version (publishesAs version), it becomes the next version of the Profile it was started from, under the id Decaid computes, and that Profile's current version everywhere at once: shown at every Location showing the Profile, the version it replaces hidden there, and every Recipe on the Profile following, Archived ones too, so a Machine with such a Recipe loaded takes the new steps. It asks for no Locations and no Recipes. It keeps the Profile's title, author and notes, and edits those the Draft changed (over.changesText) as edit_profile does. A Draft that fell behind (over.behind) publishes on top of the current version all the same. One with the steps of the current version (editsText a list) edits the title, author and notes alone, and is refused where it changes none. One with the steps of an earlier version of its own Profile (over.returnsTo) returns to that version, and one with the steps of another Profile's version is refused, naming that Profile. As a separate Profile, started from none, or a new version whose Profile the Library no longer has (over null), it becomes a Profile of its own, shown at the Locations given (locations, which only these take), and the one it was started from is untouched. Refused for what get_draft's blocking checks name; while a Machine at a Location showing the Profile can't run the version, naming the Location and the Machine; and for Staff who don't work at every Location showing the Profile, naming those they don't. The Library writes tablets the change whether or not they are online now. Before calling it, tell the person the Locations showing the Profile (get_library_item), the Recipes that follow with the Machines that have each loaded (get_profile_versions), and what changed from the current version, and ask. ${DRAFTS}`,
     inputSchema: publishInput,
     outputSchema: publishedOutput,
     annotations: { ...CHANGES, idempotentHint: false },
     scopes: [READ, CHANGE],
   })
-  async publishDraft({ id: draftId, saves, locations = [], recipes = [] }: z.infer<typeof publishInput>, context: McpContext): Promise<{ published: PublishedView }> {
-    return { published: await this.publishing.publish(draftId, { ...readPublishAsk({ locations, recipes }), saves }, editorOf(context), callerOf(context).scope) };
+  async publishDraft({ id: draftId, saves, locations = [] }: z.infer<typeof publishInput>, context: McpContext): Promise<{ published: Published }> {
+    return { published: answered(await this.publishing.publish(draftId, { ...readPublishAsk({ locations }), saves }, editorOf(context), callerOf(context).scope)) };
   }
 
   @BudgetedTool({
@@ -385,9 +381,8 @@ export class DraftsTools {
     annotations: { ...CHANGES, idempotentHint: false },
     scopes: [READ, CHANGE],
   })
-  async returnToVersion({ profileId, from, locations = [], recipes = [] }: z.infer<typeof returnInput>, context: McpContext): Promise<{ published: PublishedView }> {
-    readPublishAsk({ locations, recipes });
-    return { published: await this.publishing.returnTo(readProfileId(profileId), from === undefined ? null : readProfileId(from), editorOf(context), callerOf(context).scope) };
+  async returnToVersion({ profileId }: z.infer<typeof returnInput>, context: McpContext): Promise<{ published: Published }> {
+    return { published: answered(await this.publishing.returnTo(readProfileId(profileId), null, editorOf(context), callerOf(context).scope)) };
   }
 
   @BudgetedTool({
@@ -399,8 +394,8 @@ export class DraftsTools {
     annotations: { ...CHANGES, idempotentHint: false },
     scopes: [READ, CHANGE],
   })
-  async attachProfile({ profileId, to }: z.infer<typeof attachInput>, context: McpContext): Promise<{ published: PublishedView }> {
-    return { published: await this.publishing.attach(readProfileId(profileId), readProfileId(to), editorOf(context), callerOf(context).scope) };
+  async attachProfile({ profileId, to }: z.infer<typeof attachInput>, context: McpContext): Promise<{ published: Published }> {
+    return { published: answered(await this.publishing.attach(readProfileId(profileId), readProfileId(to), editorOf(context), callerOf(context).scope)) };
   }
 
   @BudgetedTool({

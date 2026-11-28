@@ -1597,8 +1597,6 @@ export interface Draft extends DraftSummary {
    * that Profile. Null for any other Draft; absent from a server of the release before.
    */
   over?: DraftOver | null;
-  /** For a new version that fell behind, its Profile's current version; from a server of the release before, the versions the Library gained since it began. */
-  newer: { id: string; title: string | null; savedAt: string }[];
 }
 
 /** What publishing a Draft as a new version does to the Profile it was started from (ADR-0038). */
@@ -1686,12 +1684,8 @@ export interface Published {
   shownAt: { id: string; name: string }[];
   /** Where the version it replaced was hidden. */
   hiddenAt: { id: string; name: string }[];
-  /** None, but from a server of the release before: the Locations chosen that still show what it replaced. */
-  keptAt: { location: { id: string; name: string }; recipes: { id: string; name: string | null }[] }[];
   /** The Recipes that followed to it. */
   moved: { id: string; name: string | null; location: { id: string; name: string } }[];
-  /** None, but from a server of the release before: the newer versions it forked beside. */
-  forked: { id: string; title: string | null; savedAt: string }[];
   /** Which of the Profile's title, author and notes the Draft changed, edited as it was published (#667); null for a return, an attach and a separate Profile. */
   edited?: ProfileTextField[] | null;
 }

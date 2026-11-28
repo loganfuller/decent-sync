@@ -97,6 +97,13 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   await inspector(page).getByLabel("Stop at weight", { exact: true }).fill("38");
   await expect(page.getByText("saving…")).toHaveCount(0);
 
+  // What the dialog sends: no Locations or Recipes for a new version, and a return through the Profile's current version (#748).
+  const sent: { path: string; body: unknown }[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST" && /^\/api\/(drafts\/[^/]+\/publish|profiles\/[^/]+\/(current|return))$/.test(path)) sent.push({ path, body: request.postDataJSON() });
+  });
+
   // One confirmation, which asks for no Locations or Recipes and lists what is about to change.
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Publish the Draft" });
@@ -134,6 +141,7 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   const published = () => tablet.profiles().find((record) => record.parentId === soakId);
   await expect.poll(() => published()?.visibility, { timeout: 15_000 }).toBe("visible");
   await expect.poll(() => tablet.profiles().find((record) => record.id === soakId)?.visibility, { timeout: 15_000 }).toBe("hidden");
+  expect(sent).toEqual([{ path: expect.stringMatching(/^\/api\/drafts\/[^/]+\/publish$/), body: { saves: expect.any(Number) } }]);
 
   // Back to the soak, from the Versions card, through the same dialog, which lists the same.
   await versions.getByRole("button", { name: "Return to Version 1" }).click();
@@ -154,6 +162,7 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   await expect(versions.getByRole("list", { name: "Versions" }).getByRole("listitem")).toHaveCount(2);
   await expect.poll(() => published()?.visibility, { timeout: 15_000 }).toBe("hidden");
   await expect.poll(() => tablet.profiles().find((record) => record.id === soakId)?.visibility, { timeout: 15_000 }).toBe("visible");
+  expect(sent.slice(1)).toEqual([{ path: expect.stringMatching(/^\/api\/profiles\/[^/]+\/current$/), body: { version: soakId } }]);
 });
 
 test("warns that a Draft fell behind, with how it differs from the current version, and publishes it on top", async ({ page }) => {

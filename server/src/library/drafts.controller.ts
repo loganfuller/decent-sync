@@ -75,8 +75,8 @@ export class DraftsController {
    * Publishes it (`PublishingService.publish`): `{ saves, locations? }`, its
    * count of saves as read and, for a separate Profile, the Locations to
    * show it at. A new version takes its Profile's current version's place
-   * everywhere, with every Recipe on the Profile: `locations` and `recipes`
-   * are accepted and ignored for it, for this release (ADR-0038). Answers
+   * everywhere, with every Recipe on the Profile (ADR-0038): `locations`,
+   * which 1.15.1's pages send for it, is ignored until #765. Answers
    * what it did: the version, the Profile, where it is shown, where the one
    * it replaced was hidden, and the Recipes that followed.
    */

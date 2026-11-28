@@ -108,13 +108,6 @@ export interface DraftView extends DraftSummary {
    * other Draft, which publishing makes a Profile of its own.
    */
   over: DraftOverView | null;
-  /**
-   * For a new version started from a version that is no longer its
-   * Profile's current one: that current version. Publishing the Draft makes
-   * the next version on top of it (`over.behind`); nothing forks. None
-   * otherwise. Kept for the previous release's pages (ADR-0025).
-   */
-  newer: NewerVersion[];
 }
 
 /** What publishing a Draft as a new version does to the Profile it was started from (ADR-0038). */
@@ -133,7 +126,7 @@ export interface DraftOverView {
   changesText: ProfileTextField[];
 }
 
-/** A Profile's current version, where a Draft was started from an earlier one. */
+/** A version of a Profile, as `PublishedView.forked` lists them, always none since ADR-0038. */
 export interface NewerVersion {
   id: string;
   title: string | null;
@@ -363,7 +356,6 @@ export class DraftsService {
         returnsTo,
         changesText: textChangesOf(profile, over.baseline),
       },
-      newer: over && over.startedFrom.id !== over.current.id ? [{ id: over.current.id, title: over.now.title.trim() || null, savedAt: over.current.joinedAt.toISOString() }] : [],
     };
   }
 
