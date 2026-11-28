@@ -324,7 +324,7 @@ export function EquipmentDetails({ kind, id }: { kind: EquipmentKind; id: string
       </div>
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
-          <ArchiveButton path={path} name={title} archived={item.archived} effect="removed from every tablet's DYE2 list" onDone={changed} />
+          <ArchiveButton path={path} name={title} archived={item.archived} effect="removed from every tablet's DYE2 list" naming={{ recipes: item.recipes, kind }} onDone={changed} />
           <DeleteButton path={path} name={title} back={pages} deletable={`a ${name} no Shot or Recipe names`} />
         </div>
       )}

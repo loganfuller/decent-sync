@@ -257,6 +257,80 @@ test("the Shots list, its Bean Batch filter and a Shot's page name a Shot's batc
   await expect(field(await openCard(page, "Details"), "Bean Batch")).toHaveText(new RegExp(String.raw`^Linked SidraRoasted ${roastDay("2026-10-04")}`));
 });
 
+test("the Bean Batch and Grinder filters list Archived items in a group headed Archived, after the rest and before the choice for none, and find their Shots as before", async ({ page }) => {
+  const { batchId } = linked!;
+  const choices = (await (await page.request.get("/api/shots/filters")).json()) as { beanBatches: ({ id: string; bean: { id: string } } | null)[]; grinders: ({ id: string; model: string } | null)[] };
+  const beanId = choices.beanBatches.find((batch) => batch?.id === batchId)!.bean.id;
+  const mythos = choices.grinders.find((grinder) => grinder?.model === "Belmont Mythos")!.id;
+  const sidra = `Linked Sidra LS-1004, roasted ${roastDay("2026-10-04")}`;
+  const list = page.getByRole("table", { name: "Shots" });
+
+  // None Archived: neither filter draws the group.
+  await page.goto("/shots");
+  let filters = await openFilters(page);
+  await filters.getByRole("combobox", { name: "Grinder", exact: true }).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["Any Grinder", "Belmont Mythos, Belmont", "Lab EK43, Roastery lab", "Not linked to a Grinder"]);
+  await expect(page.getByRole("listbox").getByRole("group")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await filters.getByRole("combobox", { name: "Bean Batch", exact: true }).click();
+  await expectOptions(filters.getByRole("listbox"), ["Any Bean Batch", sidra, "Not linked to a Bean Batch"]);
+  await expect(filters.getByRole("listbox").getByRole("group", { name: "Archived" })).toHaveCount(0);
+
+  // A Grinder Archived, and the batch's Bean, which Archives the batch with it: each is under Archived, after the rest and before the choice for none.
+  expect((await page.request.put(`/api/grinders/${mythos}/archived`, { data: { archived: true } })).status()).toBe(200);
+  expect((await page.request.put(`/api/beans/${beanId}/archived`, { data: { archived: true } })).status()).toBe(200);
+  await page.goto("/shots");
+  filters = await openFilters(page);
+  await filters.getByRole("combobox", { name: "Grinder", exact: true }).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["Any Grinder", "Lab EK43, Roastery lab", "Belmont Mythos, Belmont", "Not linked to a Grinder"]);
+  await expect(page.getByRole("listbox").getByRole("group", { name: "Archived" }).getByRole("option")).toHaveText(["Belmont Mythos, Belmont"]);
+  // Chosen, it finds its Shot, and its chip reads as any other's.
+  await page.getByRole("option", { name: "Belmont Mythos, Belmont", exact: true }).click();
+  await closeFilters(page);
+  await expect(page).toHaveURL(new RegExp(`grinderId=${mythos}`));
+  await expect(rows(list)).toHaveCount(1);
+  await expect(list.getByRole("row", { name: /Belmont 1/ })).toBeVisible();
+  await expect(filterChip(page, "Grinder")).toHaveText("Grinder:Belmont Mythos, Belmont");
+
+  await chooseFilter(page, "Grinder", "Any Grinder");
+  filters = await openFilters(page);
+  const picker = filters.getByRole("combobox", { name: "Bean Batch", exact: true });
+  await picker.click();
+  const offered = filters.getByRole("listbox");
+  await expectOptions(offered, ["Any Bean Batch", sidra, "Not linked to a Bean Batch"]);
+  await expectOptions(offered.getByRole("group", { name: "Archived" }), [sidra]);
+  await expect(offered.getByRole("group", { name: "Archived" })).toContainText("Archived");
+  // The words typed find it under its heading, and the choice for none stays in reach.
+  await picker.fill("sidra");
+  await expectOptions(offered.getByRole("group", { name: "Archived" }), [sidra]);
+  await offered.getByRole("option", { name: sidra, exact: true }).click();
+  await closeFilters(page);
+  await expect(page).toHaveURL(new RegExp(`beanBatchId=${batchId}`));
+  await expect(rows(list)).toHaveCount(2);
+  await expect(filterChip(page, "Bean Batch")).toHaveText("Bean Batch:Linked Sidra LS-1004");
+  // Set from the address, it reads the same.
+  await page.goto(`/shots?grinderId=${mythos}`);
+  await expect(filterChip(page, "Grinder")).toHaveText("Grinder:Belmont Mythos, Belmont");
+  await expect(rows(list)).toHaveCount(1);
+
+  // The previous release's server says nothing of which are Archived (ADR-0025): the filters list everything together, as before.
+  await page.route("**/api/shots/filters", async (route) => {
+    const answer = await route.fetch();
+    const read = (await answer.json()) as Record<string, (Record_ | null)[]>;
+    const older = (items: (Record_ | null)[]) => items.map((item) => item && (({ archived: _archived, ...rest }) => rest)(item));
+    await route.fulfill({ response: answer, json: { ...read, beanBatches: older(read.beanBatches!), grinders: older(read.grinders!), recipes: older(read.recipes!), baskets: older(read.baskets!) } });
+  });
+  await page.goto("/shots");
+  filters = await openFilters(page);
+  await filters.getByRole("combobox", { name: "Grinder", exact: true }).click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["Any Grinder", "Belmont Mythos, Belmont", "Lab EK43, Roastery lab", "Not linked to a Grinder"]);
+  await expect(page.getByRole("listbox").getByRole("group")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await filters.getByRole("combobox", { name: "Bean Batch", exact: true }).click();
+  await expectOptions(filters.getByRole("listbox"), ["Any Bean Batch", sidra, "Not linked to a Bean Batch"]);
+  await expect(filters.getByRole("listbox").getByRole("group", { name: "Archived" })).toHaveCount(0);
+});
+
 /** The test tablet's Shot pulled on the Machine of that serial, naming the batch and Grinder by the ids given, rated as given. */
 function shotWith(id: string, serial: string, context: Record_, enjoyment: number): Record_ {
   const fixture = shotFixture();

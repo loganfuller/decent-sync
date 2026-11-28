@@ -15,7 +15,7 @@ import { SpecMark } from "@/components/spec-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BatchLink, type ListedShot, type ShotFilterOptions, type ShotPage } from "@/lib/api";
 import { batchWords } from "@/lib/batch-name";
@@ -349,11 +349,18 @@ function beanChoice(roaster: string | null, name: string | null): string {
   return JSON.stringify([roaster, name]);
 }
 
-/** A Library item a filter offers: its id, its name as an option says it, in words, and, where its chip says it another way, as a batch in a line, that. */
+/**
+ * A Library item a filter offers: its id, its name as an option says it, in
+ * words, where its chip says it another way, as a batch in a line, that, and
+ * whether it is Archived, which lists it in the group headed Archived (#739);
+ * unsaid by a server of the release before (ADR-0025), which lists it with
+ * the rest.
+ */
 interface LinkOption {
   id: string;
   name: string;
   chip?: ReactNode;
+  archived?: boolean;
 }
 
 /** What a filter by a Library item is set to, as its chip says it: `none` for Shots linked to none, the item's name, or that no listed Shot is linked to it; nothing while the items load. */
@@ -420,10 +427,10 @@ function useShotFilters(list: RecordList<ShotPage>): { filters: ListFilter[]; er
   const profile = params.get("profileTitle");
   const rating = params.get("rating");
   // A batch as an option in words, and as its chip in a line (#732).
-  const batches = options?.beanBatches.map((batch): LinkOption | null => batch && { id: batch.id, name: batchWords(batch), chip: <BatchInLine batch={batch} /> });
-  const grinders = options?.grinders.map((grinder) => grinder && { id: grinder.id, name: `${grinderName(grinder)}${grinder.location ? `, ${grinder.location.name}` : ""}` });
-  const recipes = options?.recipes.map((recipe) => recipe && { id: recipe.id, name: `${recipe.name ?? "Unnamed Recipe"}${recipe.location ? `, ${recipe.location.name}` : ""}` });
-  const baskets = options?.baskets.map((basket) => basket && { id: basket.id, name: basket.name ?? "Unnamed Basket" });
+  const batches = options?.beanBatches.map((batch): LinkOption | null => batch && { id: batch.id, name: batchWords(batch), chip: <BatchInLine batch={batch} />, archived: batch.archived });
+  const grinders = options?.grinders.map((grinder) => grinder && { id: grinder.id, name: `${grinderName(grinder)}${grinder.location ? `, ${grinder.location.name}` : ""}`, archived: grinder.archived });
+  const recipes = options?.recipes.map((recipe) => recipe && { id: recipe.id, name: `${recipe.name ?? "Unnamed Recipe"}${recipe.location ? `, ${recipe.location.name}` : ""}`, archived: recipe.archived });
+  const baskets = options?.baskets.map((basket) => basket && { id: basket.id, name: basket.name ?? "Unnamed Basket", archived: basket.archived });
   const libraryBean = useItemName("/beans", params.get("beanId"), ({ bean }) => bean?.name ?? "Unnamed Bean");
   const libraryProfile = useItemName("/profiles", params.get("profileId"), ({ profile }) => profile?.title ?? "Untitled Profile");
 
@@ -597,8 +604,10 @@ function TextFilter({
 
 /**
  * A filter by the Library item Shots are linked to: any, one of the items
- * listed, by its id, or none (`none`, as the REST API takes it). An item
- * linked to no listed Shot, as one opened from its page, is still named.
+ * listed, by its id, or none (`none`, as the REST API takes it): the items
+ * that are not Archived, then those that are, under Archived, as Shots are
+ * history and an Archived item stays a choice (#739), then none, last. An
+ * item linked to no listed Shot, as one opened from its page, is still named.
  */
 function LinkFilter({
   id,
@@ -618,6 +627,15 @@ function LinkFilter({
   onChange(value: string | null): void;
 }) {
   const items = options ?? [];
+  const listed = items.filter((option) => option !== null);
+  const archived = listed.filter((option) => option.archived);
+  const unlisted = value !== null && value !== NONE && !listed.some((option) => option.id === value);
+  const unlinked = items.includes(null) || value === NONE;
+  const choice = (option: LinkOption) => (
+    <SelectItem key={option.id} value={option.id}>
+      {option.name}
+    </SelectItem>
+  );
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -627,17 +645,19 @@ function LinkFilter({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY}>{any}</SelectItem>
-          {items.map((option) =>
-            option === null ? null : (
-              <SelectItem key={option.id} value={option.id}>
-                {option.name}
-              </SelectItem>
-            ),
+          {listed.filter((option) => !option.archived).map(choice)}
+          {archived.length > 0 && (
+            <>
+              <SelectSeparator />
+              <SelectGroup>
+                <SelectLabel>Archived</SelectLabel>
+                {archived.map(choice)}
+              </SelectGroup>
+              {(unlisted || unlinked) && <SelectSeparator />}
+            </>
           )}
-          {value !== null && value !== NONE && !items.some((option) => option?.id === value) && (
-            <SelectItem value={value}>{options ? `No Shots linked to this ${label}` : label}</SelectItem>
-          )}
-          {(items.includes(null) || value === NONE) && <SelectItem value={NONE}>{none}</SelectItem>}
+          {unlisted && <SelectItem value={value}>{options ? `No Shots linked to this ${label}` : label}</SelectItem>}
+          {unlinked && <SelectItem value={NONE}>{none}</SelectItem>}
         </SelectContent>
       </Select>
     </Field>
@@ -648,22 +668,40 @@ function LinkFilter({
  * The filter by the Bean Batch Shots are linked to, picked with the batch
  * picker (#733): any, one of the batches the Shots found are linked to,
  * found by typing its Bean, roaster or Batch Code, or none, as `LinkFilter`
- * offers a Library item, with no groups and no weights. A batch linked to
- * no listed Shot, as one opened from its page, is still named.
+ * offers a Library item, with no weights: the batches that are not
+ * Archived, then those that are, they or their Bean, under Archived, then
+ * none, last. A batch linked to no listed Shot, as one opened from its
+ * page, is still named.
  */
-function BatchFilter({ id, value, batches, onChange }: { id: string; value: string | null; batches: (BatchLink | null)[] | undefined; onChange(value: string | null): void }) {
+function BatchFilter({
+  id,
+  value,
+  batches,
+  onChange,
+}: {
+  id: string;
+  value: string | null;
+  batches: ShotFilterOptions["beanBatches"] | undefined;
+  onChange(value: string | null): void;
+}) {
   const items = batches ?? [];
-  const listed = items.flatMap((batch) => (batch === null ? [] : [{ value: batch.id, batch }]));
-  const options = [
-    { value: ANY, label: "Any Bean Batch" },
-    ...listed,
-    ...(value !== null && value !== NONE && !listed.some((option) => option.value === value) ? [{ value, label: batches ? "No Shots linked to this Bean Batch" : "Bean Batch" }] : []),
-    ...(items.includes(null) || value === NONE ? [{ value: NONE, label: "Not linked to a Bean Batch" }] : []),
+  const listed = items.filter((batch) => batch !== null);
+  const options = (archived: boolean) => listed.filter((batch) => (batch.archived ?? false) === archived).map((batch) => ({ value: batch.id, batch }));
+  // The picker leaves out a group with no option, so Archived is drawn only where a batch is.
+  const groups = [
+    { options: [{ value: ANY, label: "Any Bean Batch" }, ...options(false)] },
+    { label: "Archived", options: options(true) },
+    {
+      options: [
+        ...(value !== null && value !== NONE && !listed.some((batch) => batch.id === value) ? [{ value, label: batches ? "No Shots linked to this Bean Batch" : "Bean Batch" }] : []),
+        ...(items.includes(null) || value === NONE ? [{ value: NONE, label: "Not linked to a Bean Batch" }] : []),
+      ],
+    },
   ];
   return (
     <Field>
       <FieldLabel htmlFor={id}>Bean Batch</FieldLabel>
-      <BatchPicker id={id} groups={[{ options }]} value={value ?? ANY} onChange={(choice) => onChange(choice === ANY ? null : choice)} />
+      <BatchPicker id={id} groups={groups} value={value ?? ANY} onChange={(choice) => onChange(choice === ANY ? null : choice)} />
     </Field>
   );
 }

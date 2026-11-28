@@ -702,7 +702,7 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
         type Named = { id: string; name: string | null; location?: LocationView | null } | null;
         expect(result.recipes!.entries).toEqual((rest.recipes as Named[]).slice(0, 50).map((recipe) => recipe && { ...recipe, location: recipe.location && { id: recipe.location.id, name: recipe.location.name } }));
         expect(result.baskets!.entries).toEqual(rest.baskets!.slice(0, 50));
-        expect(result.recipes!.entries).toContainEqual({ id: made.recipes![0]!, name: "Harbor espresso 00", location: { id: harbor.id, name: "Harbor" } });
+        expect(result.recipes!.entries).toContainEqual({ id: made.recipes![0]!, name: "Harbor espresso 00", archived: false, location: { id: harbor.id, name: "Harbor" } });
       });
 
       it("summarises those 55 Shots by two groupings, each Recipe's Reference Shot beside its group, up to 50 groups a page, as the REST API does, and every group on some page once", async () => {

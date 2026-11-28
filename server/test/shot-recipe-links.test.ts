@@ -57,8 +57,8 @@ interface ShotView {
 }
 
 interface FilterOptions {
-  recipes: ((Link & { location: LocationView | null }) | null)[];
-  baskets: (Link | null)[];
+  recipes: ((Link & { archived: boolean; location: LocationView | null }) | null)[];
+  baskets: ((Link & { archived: boolean }) | null)[];
 }
 
 interface RecipeView {
@@ -279,6 +279,18 @@ describe("Shots linked to their Recipe and Basket, and the hard deletes those li
     );
     expect(options.recipes.at(-1)).toBeNull();
     expect(options.baskets).toEqual(expect.arrayContaining([expect.objectContaining({ id: basket })]));
+    // An Archived Recipe or Basket stays a choice, as Shots are history, and the choices say which are (#739).
+    const archivedChoices = async () => {
+      const choices = await api.get<FilterOptions>("/shots/filters");
+      const of = (items: ({ id: string; archived: boolean } | null)[], id: string) => items.find((one) => one?.id === id)?.archived;
+      return { library: of(choices.recipes, library), ethiopia: of(choices.recipes, ethiopia), basket: of(choices.baskets, basket) };
+    };
+    expect(await archivedChoices()).toEqual({ library: false, ethiopia: false, basket: false });
+    await api.send("PUT", `/recipes/${ethiopia}/archived`, { archived: true });
+    await api.send("PUT", `/baskets/${basket}/archived`, { archived: true });
+    expect(await archivedChoices()).toEqual({ library: false, ethiopia: true, basket: true });
+    expect(await listed(`recipeId=${ethiopia}`)).toEqual(["recipe-linked-offline"]);
+    expect(await listed(`basketId=${basket}`)).toContain("recipe-linked-online");
     // A malformed id names nothing, as in a path.
     expect((await api.call("GET", "/shots?recipeId=not-a-recipe")).status).toBe(404);
     expect((await api.call("GET", "/shots?basketId=not-a-basket")).status).toBe(404);

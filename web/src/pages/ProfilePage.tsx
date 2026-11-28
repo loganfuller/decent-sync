@@ -210,7 +210,11 @@ function ProfileDetails({ id }: { id: string }) {
           <ExportButton profile={profile} />
           {mayChange && !current && (
             <>
-              <ArchiveButton path={path} name={profileTitle(profile)} archived={profile.archived} effect="hidden on every tablet that holds it" onDone={changed} />
+              <ArchiveButton path={path} name={profileTitle(profile)} archived={profile.archived}
+                effect="hidden on every tablet that holds it"
+                naming={{ recipes: recipes?.map(({ recipe }) => recipe), kind: "profile" }}
+                onDone={changed}
+              />
               {!profile.bundled && <DeleteButton path={path} name={profileTitle(profile)} back="/library/profiles" />}
               {/* A server of the release before, which has no Profile above its versions, attaches none. */}
               {!profile.bundled && !profile.archived && profile.profileId != null && (

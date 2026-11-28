@@ -70,8 +70,17 @@ test("a Profile is Archived, keeping where it was shown, restored, and deleted b
   await expect.poll(async () => (await page.request.get(`/api/profiles/${encodeURIComponent(id)}`)).status()).toBe(200);
   expect((await page.request.put(`/api/profiles/${encodeURIComponent(id)}/locations/${cafe.id}`, { data: { shown: true } })).status()).toBe(200);
 
+  // A Recipe that names it, which the confirmation lists (#739), and which doesn't stop the Archive.
+  const naming = (await (await page.request.post("/api/recipes", { data: { locationId: cafe.id, slot: 4, content: { name: "Bloom espresso", profileId: id, dose: 18 } } })).json()) as { recipe: { id: string } };
+
   await page.goto(`/library/profiles/${encodeURIComponent(id)}`);
+  await expect(page.getByRole("region", { name: "Recipes on this version" }).getByRole("link", { name: "Bloom espresso" })).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
+  const stillNamed = page.getByRole("alertdialog").getByRole("group", { name: "Recipes that still name it" });
+  await expect(stillNamed.getByText("1 Recipe still names it", { exact: true })).toBeVisible();
+  await expect(stillNamed.getByRole("listitem")).toHaveText(["Bloom espresso Archive cafe, slot 4"]);
+  await expect(stillNamed.getByRole("link", { name: "Bloom espresso" })).toHaveAttribute("href", `/library/recipes/${naming.recipe.id}`);
+  await expect(stillNamed).toContainText("It keeps naming it until someone picks another Profile for it.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
   await expect(page.getByRole("heading", { name: "Retired Bloom", level: 1 })).toContainText("Archived");
   await expect(page.getByText(/It is Archived, so it is shown nowhere/)).toBeVisible();

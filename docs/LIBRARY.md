@@ -512,7 +512,8 @@ written, and the management interface refuses to edit them too.
   kept in the item's history, with the fields it decided. A Bean whose
   roaster or name is edited keeps its match key to them, so another Bean of
   the same roaster and name lists it as a likely duplicate; they are not
-  merged (ADR-0018).
+  merged (ADR-0018). An Archived Bean is no likely duplicate and has none
+  (#739), so Archiving one of two settles it.
 - **Linking.** A record linked to a Library item, a new bean by its roaster
   and name, or a user's Profile the tablet holds by Decaid's id, takes the
   item's content: each field where the record held another value is kept as
@@ -3534,11 +3535,13 @@ Every endpoint requires the account session; Staff read them as Admins do.
 - `GET /api/beans` returns `{ beans }`, each `{ id, roaster, name, archived,
   offeredAt, createdAt, createdLocation, likelyDuplicates }`, by name, then
   roaster, ignoring case. `offeredAt` lists the Locations offering it, by
-  name, none while it is Archived. `likelyDuplicates` lists the other Beans
-  with the same roaster and name, each `{ id, roaster, name }`.
-- `GET /api/beans/:id` returns `{ bean }`, the same with its `content` and its
-  `batches`, as the Bean Batches list shows them, the latest roasted first;
-  or 404.
+  name, none while it is Archived. `likelyDuplicates` lists the other Beans,
+  not Archived, with the same roaster and name, each `{ id, roaster, name
+  }`: none for an Archived Bean, and none of it for another's (#739).
+- `GET /api/beans/:id` returns `{ bean }`, the same with its `content`, its
+  `batches`, as the Bean Batches list shows them, the latest roasted first,
+  and its `recipes`, the Recipes that name it or any of its batches (The
+  Recipes that name an item, below); or 404.
 - `GET /api/bean-batches` returns `{ batches }`, each `{ id, bean: { id,
   roaster, name }, roastDate, batchCode, archived, locations, createdAt,
   createdLocation }`, by their Bean's name and roaster, ignoring case, then
@@ -3588,8 +3591,22 @@ Every endpoint requires the account session; Staff read them as Admins do.
   by their Location's name. `model`, `burrs` and `burrType` are its
   content's. `location` is the Location it belongs to, the only one offering
   it unless it is Archived, or null if that Location no longer exists.
-- `GET /api/grinders/:id` returns `{ grinder }`, the same with its `content`;
-  or 404.
+- `GET /api/grinders/:id` returns `{ grinder }`, the same with its `content`
+  and its `recipes` (The Recipes that name an item, below); or 404.
+- The Recipes that name an item (#739; `recipesNaming` in
+  `server/src/library/naming-recipes.ts`): a read of a Bean, Grinder,
+  Basket or Tool gives `recipes`, each `{ id, name, location, slot }`, the
+  Recipes, not Archived, whose content names it, at any Location, by their
+  Location's name, then slot, then name. A Bean's are those naming it or
+  any of its batches. A Bean Batch's read gives its own, with more of each
+  (`BatchRecipe`), and a Profile's come from `GET /api/profiles/:id/recipes`.
+  They are what Archiving the item leaves naming something offered
+  nowhere, which the confirmation before Archive lists (`StillNamedBy` in
+  `web/src/components/library-forms.tsx`), from the button on a page and
+  from a More menu alike, and which never stops the Archive. A server of
+  the release before sends none with a Bean, Grinder, Basket or Tool, and
+  the confirmation then says what it did before (ADR-0025). The MCP
+  endpoint's `get_library_item` gives the same `recipes`.
 - Every `:id` of a Profile's routes is the Profile's own id, a UUID, or
   Decaid's id of one of its Profile Versions (A Profile and its versions,
   above). The Profile's own id reads its current version. Editing its title,
@@ -3823,7 +3840,8 @@ Every endpoint requires the account session; Staff read them as Admins do.
   Location it was created at, by a tablet there or here. `GET
   /api/baskets/:id` and `GET /api/tools/:id` return `{ basket }` or `{ tool
   }`, the same with `locations`, each Location that has decided whether it
-  shows it, as a Profile's; or 404. `PUT
+  shows it, as a Profile's, and its `recipes` (The Recipes that name an
+  item, above); or 404. `PUT
   /api/baskets/:id/locations/:locationId` and `PUT
   /api/tools/:id/locations/:locationId`, with `{ shown }`, show it at the
   Location or hide it there, as for a Profile: shown, it is written to the
@@ -4045,7 +4063,12 @@ Baskets' and Tools' `status`, opens the current view. The accounts table has
 the same control, Active and Deactivated (`view=deactivated`). All of it is
 the page's own reading of lists the routes already answer, so the previous
 release's server serves it as well (ADR-0025), and an assistant asks for
-Archived or current items with `find_library_items` (ADR-0026). Its New Recipe (`NewRecipeDialog` in
+Archived or current items with `find_library_items` (ADR-0026), which gives
+the items that are not Archived unless its `archived` is true, and then the
+Archived ones alone (#739): by each item's own state, so a Bean Batch
+finished at every Location, or of an Archived Bean, is given with the rest.
+Leaving `archived` out gave both before #739, a change to an existing
+input the owner accepted against ADR-0026. Its New Recipe (`NewRecipeDialog` in
 `web/src/components/recipes.tsx`) asks for the Location first, of those the
 account may change, choosing it when there is only one, then opens the
 Recipe form a Location's Recipes card creates one with.

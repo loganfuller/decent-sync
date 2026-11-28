@@ -286,6 +286,7 @@ export function ConfirmButton({
   ariaDescribedBy,
   title,
   description,
+  detail,
   confirmLabel,
   variant = "outline",
   size,
@@ -299,6 +300,8 @@ export function ConfirmButton({
   ariaDescribedBy?: string;
   title: string;
   description: ReactNode;
+  /** What stands under the description, such as a list of what the action affects. */
+  detail?: ReactNode;
   confirmLabel: string;
   variant?: "outline" | "destructive";
   /** The button's size; the dialog is the same at any. */
@@ -313,7 +316,7 @@ export function ConfirmButton({
           {label}
         </Button>
       </AlertDialogTrigger>
-      <ConfirmContent title={title} description={description} confirmLabel={confirmLabel} variant={variant} onConfirm={onConfirm} />
+      <ConfirmContent title={title} description={description} detail={detail} confirmLabel={confirmLabel} variant={variant} onConfirm={onConfirm} />
     </AlertDialog>
   );
 }
@@ -322,18 +325,21 @@ export function ConfirmButton({
 interface Confirmation {
   title: string;
   description: ReactNode;
+  /** What stands under the description, outside its paragraph, such as a list of what the action affects. */
+  detail?: ReactNode;
   confirmLabel: string;
   variant?: "outline" | "destructive";
   onConfirm(): void;
 }
 
-function ConfirmContent({ title, description, confirmLabel, variant = "outline", onConfirm, onCloseAutoFocus }: Confirmation & { onCloseAutoFocus?(event: Event): void }) {
+function ConfirmContent({ title, description, detail, confirmLabel, variant = "outline", onConfirm, onCloseAutoFocus }: Confirmation & { onCloseAutoFocus?(event: Event): void }) {
   return (
     <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
       </AlertDialogHeader>
+      {detail}
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction variant={variant === "destructive" ? "destructive" : "default"} onClick={onConfirm}>

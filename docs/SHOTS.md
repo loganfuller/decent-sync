@@ -533,10 +533,14 @@ All endpoints require a signed-in account: Admin, Staff or Viewer.
   each Barista once, by its most recent spelling (Shot Summaries, Baristas,
   below), and null for a blank name too;
   and the Library's Bean Batches (`{ id, bean: { id, roaster, name },
-  roastDate, batchCode }`, as the Bean Batches list orders them), Grinders (`{ id,
-  model, location }`, by model, then Location), Recipes (`{ id, name,
-  location }`, by name, then Location) and Baskets (`{ id, name }`, by name)
-  listed Shots are linked to, with null last for Shots linked to none. The
+  roastDate, batchCode, archived }`, as the Bean Batches list orders them), Grinders (`{ id,
+  model, archived, location }`, by model, then Location), Recipes (`{ id, name,
+  archived, location }`, by name, then Location) and Baskets (`{ id, name,
+  archived }`, by name)
+  listed Shots are linked to, with null last for Shots linked to none. Each
+  item's `archived` says whether it is Archived, a Bean Batch's also where
+  its Bean is (#739): Shots are history, so an Archived item stays a choice,
+  in its place in the list's order, and the Shots page lists it apart. The
   MCP endpoint's `list_shot_values` gives the same lists, each a page at a
   time, `kinds` asking for some alone: each Bean as `{ roaster, name }`, the
   profile titles as `profileTitles`, a roast date as its day, and a
@@ -1737,6 +1741,13 @@ Records list shares):
   They are by Location, Machine or Pending Machine, Recipe, Bean, Bean
   Batch, Grinder, Basket, Barista, profile and rating: any rating, rated,
   not rated, 5 stars, or 4, 3 or 2 stars or more, the REST API's `rating`.
+  The Recipe, Bean Batch, Grinder and Basket filters list the items that
+  are not Archived, then a group headed Archived with the rest, a Bean
+  Batch there where it or its Bean is, then the choice for Shots linked to
+  none (#739; `LinkFilter` and `BatchFilter` in `ShotsPage.tsx`, by each
+  choice's `archived`). The group is drawn only where an item is Archived,
+  and a server of the release before, which says nothing of it, lists them
+  all together (ADR-0025).
 - **A chip for each filter that is set**, naming it and what it is set to,
   such as "Recipe: House, Lab", with a button that removes it; on a narrow
   screen a chip shows what it is set to alone. Clear, and the sheet's Clear

@@ -5,6 +5,7 @@ import { PrismaService } from "../prisma.service.js";
 import type { EquipmentKind } from "./equipment.js";
 import { equipmentContent } from "./equipment-intake.js";
 import { KINDS } from "./kinds.js";
+import { type NamingRecipe, recipesNaming } from "./naming-recipes.js";
 
 /** A Basket or Tool as the REST API lists it. */
 export interface EquipmentSummary {
@@ -38,6 +39,8 @@ export interface EquipmentView extends EquipmentSummary {
    * Kept while it is Archived. A Location not listed does not show it.
    */
   locations: { location: LocationView; shown: boolean; since: string }[];
+  /** The Recipes, not Archived, that name it, at any Location: what Archiving it leaves naming an item offered nowhere (`recipesNaming`). */
+  recipes: NamingRecipe[];
 }
 
 interface ItemRow {
@@ -88,6 +91,7 @@ export class EquipmentService {
       locations: places
         .map((here) => ({ location: locations.get(here.locationId)!, shown: here.shown, since: here.decidedAt.toISOString() }))
         .sort((a, b) => a.location.name.localeCompare(b.location.name)),
+      recipes: await recipesNaming(this.prisma, kind, item.id),
     };
   }
 

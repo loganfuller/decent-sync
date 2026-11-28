@@ -538,6 +538,7 @@ const valuesPage = <T extends z.ZodType>(entry: T, what: string) => z.object({ .
 const atLocation = z.object({ id, name: z.string() }).nullable().describe("The Location it belongs to.");
 const recordedNone = "null, last, for Shots that recorded none";
 const linkedNone = "null, last, for Shots linked to none";
+const archivedChoice = (what = "Whether it is Archived") => z.boolean().describe(`${what}: still a choice, as Shots are history, which the Shots page lists under Archived.`);
 
 const shotValuesOutput = z.object({
   beans: valuesPage(
@@ -547,15 +548,15 @@ const shotValuesOutput = z.object({
   baristas: valuesPage(z.string().nullable(), `The Baristas Shots recorded, each once, by the most recent spelling of the name; null, last, for Shots that recorded none or a blank name.`),
   profileTitles: valuesPage(z.string().nullable(), `The profile titles Shots recorded; ${recordedNone}.`),
   beanBatches: valuesPage(
-    z.object({ id, bean: z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }), roastDate: z.string().nullable(), batchCode }).nullable(),
+    z.object({ id, bean: z.object({ id, roaster: z.string().nullable(), name: z.string().nullable() }), roastDate: z.string().nullable(), batchCode, archived: archivedChoice("Whether it or its Bean is Archived") }).nullable(),
     `The Library's Bean Batches Shots are linked to, by their Bean's roaster and name, their roast date and their Batch Code, as the Bean Batches list orders them; ${linkedNone}.`,
   ),
-  grinders: valuesPage(z.object({ id, model: z.string().nullable(), location: atLocation }).nullable(), `The Library's Grinders Shots are linked to, by model, then Location; ${linkedNone}.`),
+  grinders: valuesPage(z.object({ id, model: z.string().nullable(), archived: archivedChoice(), location: atLocation }).nullable(), `The Library's Grinders Shots are linked to, by model, then Location; ${linkedNone}.`),
   recipes: valuesPage(
-    z.object({ id, name: z.string().nullable(), location: atLocation }).nullable(),
+    z.object({ id, name: z.string().nullable(), archived: archivedChoice(), location: atLocation }).nullable(),
     `The Recipes Shots were pulled with loaded, by name, then Location; ${linkedNone}.`,
   ),
-  baskets: valuesPage(z.object({ id, name: z.string().nullable() }).nullable(), `The Library's Baskets Shots are linked to, by name; ${linkedNone}.`),
+  baskets: valuesPage(z.object({ id, name: z.string().nullable(), archived: archivedChoice() }).nullable(), `The Library's Baskets Shots are linked to, by name; ${linkedNone}.`),
 });
 
 const findSteamRecordsInput = z.object({
@@ -724,7 +725,7 @@ export class RecordsTools {
   @BudgetedTool({
     name: "list_shot_values",
     title: "List what Shots recorded",
-    description: `Lists what find_shots finds Shots by, as the management interface's Shots page offers them: the Beans, by roaster and name, Baristas and profile titles Shots recorded, which find_shots' beanRoaster, beanName, barista and profileTitle filters match, each one alone with its match exact, a Barista given once, by the most recent spelling of the name, whatever its case and the spaces around it, as barista finds every such spelling, and the Library's Bean Batches, each with batchCode, its Batch Code, null where it has none, Grinders, Recipes and Baskets Shots are linked to, whose ids its beanBatchId, grinderId, recipeId and basketId filters take. A linked item's names are the Library's. Each list is sorted ignoring case, with null last for Shots that recorded none, or are linked to none. limit and offset page each list, and kinds asks for some of them alone. ${PAGED}`,
+    description: `Lists what find_shots finds Shots by, as the management interface's Shots page offers them: the Beans, by roaster and name, Baristas and profile titles Shots recorded, which find_shots' beanRoaster, beanName, barista and profileTitle filters match, each one alone with its match exact, a Barista given once, by the most recent spelling of the name, whatever its case and the spaces around it, as barista finds every such spelling, and the Library's Bean Batches, each with batchCode, its Batch Code, null where it has none, Grinders, Recipes and Baskets Shots are linked to, whose ids its beanBatchId, grinderId, recipeId and basketId filters take. A linked item's names are the Library's, and its archived says whether it is Archived, a Bean Batch's also where its Bean is: an Archived one is still listed and still found by, as Shots are history. Each list is sorted ignoring case, with null last for Shots that recorded none, or are linked to none. limit and offset page each list, and kinds asks for some of them alone. ${PAGED}`,
     inputSchema: shotValuesInput,
     outputSchema: shotValuesOutput,
     annotations: { readOnlyHint: true },
@@ -745,9 +746,9 @@ export class RecordsTools {
       beans: paged("beans", options.beans, (bean) => ({ roaster: bean.coffeeRoaster, name: bean.coffeeName })),
       baristas: paged("baristas", options.baristas, (barista) => barista),
       profileTitles: paged("profileTitles", options.profiles, (title) => title),
-      beanBatches: paged("beanBatches", options.beanBatches, (batch) => batch && { id: batch.id, bean: batch.bean, roastDate: dayOf(batch.roastDate), batchCode: batch.batchCode }),
-      grinders: paged("grinders", options.grinders, (grinder) => grinder && { id: grinder.id, model: grinder.model, location: located(grinder.location) }),
-      recipes: paged("recipes", options.recipes, (recipe) => recipe && { id: recipe.id, name: recipe.name, location: located(recipe.location) }),
+      beanBatches: paged("beanBatches", options.beanBatches, (batch) => batch && { id: batch.id, bean: batch.bean, roastDate: dayOf(batch.roastDate), batchCode: batch.batchCode, archived: batch.archived }),
+      grinders: paged("grinders", options.grinders, (grinder) => grinder && { id: grinder.id, model: grinder.model, archived: grinder.archived, location: located(grinder.location) }),
+      recipes: paged("recipes", options.recipes, (recipe) => recipe && { id: recipe.id, name: recipe.name, archived: recipe.archived, location: located(recipe.location) }),
       baskets: paged("baskets", options.baskets, (basket) => basket),
     };
   }

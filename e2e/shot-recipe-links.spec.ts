@@ -5,7 +5,7 @@ import { SimulatedDye2, dye2List, openDye2Dashboard, recordedDye2MainTablet, sel
 import { NO_DYE2_LISTS, SimulatedTablet, derivedDe1Pro, settingsFor } from "../server/test/support/simulated-tablet.js";
 import { useFreshServer } from "./support/fresh-server.js";
 import { createLocation, signInAsAdmin } from "./support/seed.js";
-import { chooseFilter, field, filterChip, openCard, recipeAction, recipeActions, rows } from "./support/locators.js";
+import { chooseFilter, closeFilters, field, filterChip, openCard, openFilters, recipeAction, recipeActions, rows } from "./support/locators.js";
 
 // Shots linked to their Recipe and Basket (tickets #147 and #216): each
 // Recipe's and Basket's page lists its Shots, linked by the `recipeId` their
@@ -69,6 +69,43 @@ test("each Recipe's and Basket's page counts its Shots and opens them in the Sho
   // The Basket's page counts the Shot, of any day, and opens it in the Shots list.
   await expect(shots).toHaveText("Shots1 ShotOpen in the Shots list");
   await expect(shots.getByRole("link", { name: "Open in the Shots list" })).toHaveAttribute("href", `/shots?basketId=${basket}`);
+});
+
+test("the Recipe filter lists an Archived Recipe in a group headed Archived, which still finds its Shot, and the Basket filter, with none Archived, draws no group", async ({ page }) => {
+  const { bar1, one, two } = await lab(page, "Archway", 49521);
+  await pullWith(page, bar1, ETHIOPIA, one, "archway-ethiopia", 49521);
+  await pullWith(page, bar1, BRAZIL, two, "archway-brazil", 49521);
+  expect((await page.request.put(`/api/recipes/${one}/archived`, { data: { archived: true } })).status()).toBe(200);
+  const [ethiopia, brazil] = ["Fixture Ethiopia Espresso, Archway", "Fixture Brazil Espresso, Archway"];
+
+  await page.goto("/shots");
+  const list = page.getByRole("table", { name: "Shots" });
+  const filters = await openFilters(page);
+  await filters.getByRole("combobox", { name: "Recipe", exact: true }).click();
+  const offered = page.getByRole("listbox");
+  // Those not Archived, as before, then the Archived, then the choice for none, last.
+  // Every Shot of this file's was pulled with a Recipe loaded, so no choice for none follows the group, which may hold
+  // other tests' Recipes too.
+  await expect(offered.getByRole("option", { name: ethiopia, exact: true })).toBeVisible();
+  const names = await offered.getByRole("option").allTextContents();
+  const archived = await offered.getByRole("group", { name: "Archived" }).getByRole("option").allTextContents();
+  expect(names[0]).toBe("Any Recipe");
+  expect(archived).toContain(ethiopia);
+  expect(archived).not.toContain(brazil);
+  expect(names.slice(-archived.length)).toEqual(archived);
+  expect(names.indexOf(brazil)).toBeLessThan(names.length - archived.length);
+  // A Shot found by an Archived Recipe, whose chip reads as any other's.
+  await page.getByRole("option", { name: ethiopia, exact: true }).click();
+  await closeFilters(page);
+  await expect(page).toHaveURL(new RegExp(`recipeId=${one}`));
+  await expect(rows(list)).toHaveCount(1);
+  await expect(list.locator('a[href="/shots/archway-ethiopia"]').first()).toBeVisible();
+  await expect(filterChip(page, "Recipe")).toHaveText(`Recipe:${ethiopia}`);
+
+  // No Basket is Archived: its filter draws no group.
+  await (await openFilters(page)).getByRole("combobox", { name: "Basket", exact: true }).click();
+  await expect(page.getByRole("listbox").getByRole("option").first()).toHaveText("Any Basket");
+  await expect(page.getByRole("listbox").getByRole("group")).toHaveCount(0);
 });
 
 test("an Admin hard-deletes a Recipe no Shot was pulled with from every tablet, but not one a Shot was, nor a Basket a Recipe names, and Staff cannot", async ({

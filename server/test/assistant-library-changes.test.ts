@@ -326,8 +326,10 @@ describe("Changing the Library through an assistant", { timeout: 120_000 }, () =
     // Archived, its code is another batch's to take, and it is not restored while that batch holds it.
     await assistant.call("set_archived", { kind: "beanBatch", id: coded, archived: true });
     await assistant.call("edit_bean_batch", { id: made.batch, batchCode: "ak-0471" });
-    expect(await found({ batchCode: "AK-0471" })).toEqual(expect.arrayContaining([coded, made.batch]));
+    // The one holding it now, and the Archived one that held it only when the Archived are asked for (#739).
+    expect(await found({ batchCode: "AK-0471" })).toEqual([made.batch]);
     expect(await found({ batchCode: "AK-0471", archived: false })).toEqual([made.batch]);
+    expect(await found({ batchCode: "AK-0471", archived: true })).toEqual([coded]);
     expect(await toolError(assistant, "set_archived", { kind: "beanBatch", id: coded, archived: false })).toBe(
       await restRefusal(api, "PUT", `/bean-batches/${coded}/archived`, { archived: false }, 409),
     );

@@ -108,7 +108,7 @@ function BeanDetails({ id }: { id: string }) {
       </div>
       {mayChange && (
         <div className="flex flex-wrap items-start gap-2">
-          <ArchiveButton path={`/beans/${id}`} name={beanName(bean)} archived={bean.archived} onDone={changed} />
+          <ArchiveButton path={`/beans/${id}`} name={beanName(bean)} archived={bean.archived} naming={{ recipes: bean.recipes, kind: "bean" }} onDone={changed} />
           <DeleteButton path={`/beans/${id}`} name={beanName(bean)} what="Its batches are deleted with it." back="/library/beans" />
         </div>
       )}
