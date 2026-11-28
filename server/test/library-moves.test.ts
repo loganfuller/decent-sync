@@ -143,15 +143,23 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
   const put = (id: string, where: Place | LocationView, body: Record_, as: AdminApi = api) => as.call("PUT", `/bean-batches/${id}/locations/${idOf(where)}`, body);
   const versions = async (id: string, as: AdminApi = api) => (await as.get<{ versions: Version[] }>(`/bean-batches/${id}/history`)).versions;
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
+  /**
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no weight, so the
+   * plugin writes it with a second request, over any weight entered on the tablet in between (#755).
+   */
+  const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
+    const record = held(tablet, id);
+    return record !== undefined && (typeof weight !== "number" || record.weightRemaining === weight);
+  };
   const moveBody = (from: Place | LocationView, to: Place | LocationView, amount: number | "all" | "some") => ({ fromLocationId: idOf(from), toLocationId: idOf(to), amount });
   /** Moves the batch over REST, which must answer with the status. */
   const move = async (id: string, from: Place | LocationView, to: Place | LocationView, amount: number | "all" | "some", as: AdminApi = api) =>
     (await as.send<{ batch: BatchView }>("POST", `/bean-batches/${id}/moves`, moveBody(from, to, amount))).batch;
 
-  /** A batch of the Bean created at the Location, as the request's Location entry and content give it, once the Location's tablet holds it. */
+  /** A batch of the Bean created at the Location, as the request's Location entry and content give it, once the Location's tablet holds it with the weight given, if any. */
   async function batchAt(place: Place, entry: Record_ = {}, content: Record_ = {}): Promise<string> {
     const { batch } = await api.send<{ batch: BatchView }>("POST", "/bean-batches", { beanId: bean, content, locations: [{ locationId: place.location.id, ...entry }] }, 201);
-    await expect.poll(() => held(place.tablet, batch.id)).toBeTruthy();
+    await expect.poll(() => heldWithWeight(place.tablet, batch.id, entry.remainingWeight)).toBe(true);
     return batch.id;
   }
 
