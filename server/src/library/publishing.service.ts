@@ -77,7 +77,7 @@ export interface PublishedView {
   moved: RecipeRef[];
   /** Always none: a Draft that fell behind publishes on top, and nothing forks (ADR-0038). Kept for the previous release's pages (ADR-0025). */
   forked: NewerVersion[];
-  /** Which of the Profile's title, author and notes the Draft changed, edited in the same transaction (#667); null for a return, an attach, and a separate Profile. */
+  /** Which of the Profile's title, author and notes the Draft changed, edited in the same transaction (#667), a Draft that publishes as a return included; null for a return by `returnTo`, an attach, and a separate Profile. */
   edited: ProfileTextField[] | null;
 }
 
