@@ -142,14 +142,18 @@ The batch, with its Bean, is written to the tablets at that Location. Given a ro
 
 ### See a Bean's batches
 
-A Bean's page leads with its **Batches** card, its roasts with the latest first. Beside the card's title is how many of them are at a Location and what those Locations hold in all, such as "4 at a Location, 17090 g in all", or "none with a weight" where no Location tracks one.
+A Bean's page leads with its **Batches** card: its roasts that are at a Location now, the latest first. Beside the card's title is how many there are and what those Locations hold in all, such as "4 at a Location, 17090 g in all", or "none with a weight" where no Location tracks one.
 
 | Column | What it gives |
 |---|---|
-| **Roasted** | The day the batch was roasted, which opens the batch. An Archived batch reads **Archived** beside it. |
+| **Roasted** | The day the batch was roasted, which opens the batch. |
 | **Batch Code** | The batch's Batch Code, or a dash. |
-| **At** | Each Location the batch is at, with its remaining weight there, or "At no Location". |
+| **At** | Each Location the batch is at, with its remaining weight there. |
 | **Remaining in all** | The sum over the Locations that track it. |
+
+A batch finished at every Location, or Archived, is not in that table. A line at the foot of the card says how many there are, such as "3 finished or Archived batches.", and **Show them** lists them under it, each with its Batch Code and a **Status**: **Finished**, with the Location it was last finished at and the day, or **Archived**, with the day. **Hide them** closes the list, and it is closed each time the page is opened.
+
+The page of an Archived Bean lists every batch that way, with its **Status**, and has no such line. A batch that is neither finished nor Archived reads **Not Archived** there, with the Locations that keep it, as it is only its Bean that takes it out of them.
 
 ### How a batch is named
 
@@ -196,7 +200,9 @@ A Recipe is in at most one slot. Taking a Recipe in slots 1 to 5 off any Machine
 
 <Still name="location" alt="Downtown's page: its Overview block, with a status card for each of its two Machines, and its Recipes card, with four Recipes in Recipe Slots 1 to 4, each with its Bean Batch, Profile, dose and yield, Grinder setting and Reference Shot" />
 
-A Location's Recipes are on its own page, in the **Recipes** card, and every Location's are together on the Library's **Recipes** tab. Each row names the Recipe's Bean Batch by its Bean and Batch Code, over the day it was roasted, and links to the batch. **Batch finished here** beside the batch marks one that is no longer at the Location, and **Archived** beside a Recipe's name an Archived Recipe.
+A Location's Recipes are on its own page, in the **Recipes** card, and every Location's are together on the Library's **Recipes** tab. Each row names the Recipe's Bean Batch by its Bean and Batch Code, over the day it was roasted, and links to the batch. **Batch finished here** beside the batch marks one that is no longer at the Location.
+
+A Location's **Recipes** card lists its Recipes that are not Archived, so each one under **In no slot** is on every tablet there. Where the Location has Archived Recipes, a line at the foot of the card says how many, such as "2 Archived Recipes are kept here.", and **Show them** lists them under it in a table of their own, the latest Archived first, each with when it was Archived and by what. Each row ends with **Restore**, for an Admin or Staff working at the Location. **Hide them** closes the list, and it is closed each time the page is opened.
 
 ### Create a Recipe
 
@@ -328,13 +334,13 @@ Each of the Library's tabs opens on what is current, and has the same row of con
 - **Shown at**, on the Baskets and Tools tabs, which lists what one Location shows, or what none does.
 - **Current** and **Archived**, each with how many items it holds. The choice is kept in the address, so a link opens the same view, and a tab opened afresh is on **Current**. It is drawn once the tab has something Archived.
 
-The **Archived** view lists only the Archived items, each with **Restore** at the end of its row for whoever may restore it on its page: an Admin, or Staff, a Recipe only at a Location they work at. Restoring asks for no confirmation and says what it restored, and the item returns to **Current**, a Bean Batch only if it is at a Location and its Bean is not Archived. A restore that is refused says why, as a Bean Batch's is when another batch has taken its Batch Code.
+The **Archived** view lists only the Archived items, the latest Archived first, with an **Archived** column: the day each was Archived, and beside it what Archived it, such as "by Sam Staff", "by you", "by Sam Staff, through" a Connected App, or a Machine's tablet. Staff and Viewers read "by an account" in place of another account's name. The column is empty for an item whose history does not say, and on a phone the same is written under the item's name. Each row has **Restore** at its end for whoever may restore it on its page: an Admin, or Staff, a Recipe only at a Location they work at. Restoring asks for no confirmation and says what it restored, and the item returns to **Current**, a Bean Batch only if it is at a Location and its Bean is not Archived. A restore that is refused says why, as a Bean Batch's is when another batch has taken its Batch Code.
 
 A search looks only in the view you are on. Where the other view has matches too, a link beside the count says how many, such as "3 Archived Beans match too", and opens that view with the same search.
 
 Two tabs differ:
 
-- **Bean Batches** hides a batch finished at every Location too, as it is just as done, and a batch whose Bean is Archived. **Current** has the batches at a Location now, and the second view, **Finished and Archived**, the rest, with a **Status** of **Finished**, **Archived** or **Bean Archived**. **Restore** is on the Archived ones only: put a finished batch back at a Location from its own page, and restore a Bean to bring its batches back.
+- **Bean Batches** hides a batch finished at every Location too, as it is just as done, and a batch whose Bean is Archived. **Current** has the batches at a Location now, and the second view, **Finished and Archived**, the rest, with a **Status** of **Finished**, **Archived**, with the day it was Archived, or **Bean Archived**. **Restore** is on the Archived ones only: put a finished batch back at a Location from its own page, and restore a Bean to bring its batches back.
 - **Recipes** keeps a table for each Location in both views. The **Archived** view lists only the Locations that have an Archived Recipe.
 
 A Bean offered nowhere is still current: it may be new, or between roasts.
@@ -354,9 +360,17 @@ Archive is the ordinary way to retire something. Delete is for a mistake.
 
 On a tablet, an Archived Bean, Bean Batch, Grinder or Profile is archived or hidden, and an Archived Recipe, Basket or Tool is removed from DYE2's lists until it is restored.
 
-To archive an item, open it and press **Archive**. For a Recipe or a Bean Batch, open **More** beside its name and choose **Archive**. Before it archives a Bean, Bean Batch, Profile, Grinder, Basket or Tool, the confirmation lists the Recipes that still name it, at any Location, each with its Location and Recipe Slot, and a Bean's are those naming any of its batches. You can archive it all the same: those Recipes keep naming it until someone edits them. An Archived item leaves its Library tab for the tab's **Archived** view, and is still named where history names it: by a Shot, in an item's History, and by a Recipe that still uses it.
+To archive an item, open it and press **Archive**. For a Recipe or a Bean Batch, open **More** beside its name and choose **Archive**. Before it archives a Bean, Bean Batch, Profile, Grinder, Basket or Tool, the confirmation lists the Recipes that still name it, at any Location, each with its Location and Recipe Slot, and a Bean's are those naming any of its batches. You can archive it all the same: those Recipes keep naming it until someone edits them. An Archived item leaves its Library tab for the tab's **Archived** view, and the lists inside other pages, a Location's **Recipes** and a Bean's **Batches**, keep it behind a line that says how many they hold. It is still named where history names it: by a Shot, in an item's History, and by a Recipe that still uses it.
 
-To restore an item, press **Restore** on its page or at the end of its row in the **Archived** view ([Find an item, and see what is Archived](#find-an-item-and-see-what-is-archived)).
+An Archived item's page leads with a banner, under its name:
+
+- its first line says when it was Archived and by what, such as "Archived on 30 Oct by Sam Staff", or "Archived" alone where its history does not say;
+- its second says what that means for an item of its kind, and what restoring it does;
+- **Restore** is at its end, for whoever may restore it: an Admin, or Staff, a Recipe only at a Location they work at. A Viewer reads the banner without it.
+
+While an item is Archived, the link at the top of its page leads back to the **Archived** view of its tab, such as "Beans, Archived", and its page keeps **Delete**, for an Admin, where **Archive** was.
+
+To restore an item, press **Restore** in the banner on its page, or at the end of its row in the **Archived** view ([Find an item, and see what is Archived](#find-an-item-and-see-what-is-archived)) or under **Show them** on its Location's **Recipes** card. Restoring asks for no confirmation, and a restore that is refused says why in the banner.
 
 To delete an item, open it and press **Delete**, or choose **Delete** under **More** on a Recipe or a Bean Batch. The rules that keep a delete safe:
 

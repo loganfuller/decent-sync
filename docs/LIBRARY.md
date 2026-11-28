@@ -3635,6 +3635,17 @@ A Draft can be tried on a Machine before it is published (#581, ADR-0032;
 
 Every endpoint requires the account session; Staff read them as Admins do.
 
+Every item below, listed or read alone, also has `archivedAt` and
+`archivedBy` (#740, `archived-since.ts`): when it was Archived, by that
+edit's time, and what Archived it, as a version's `source`, its account
+named to Admins only. Both are read from the latest version of its history
+that set `archived` (ADR-0020), a Profile's from its current version's, so
+nothing more is stored; both are null while it is not Archived, and where
+that version did not Archive it or its history holds none. A Bean Batch
+also has `finished` wherever it is listed, which the read of one gave: the
+Locations it has been finished at, each `{ location, remainingWeight,
+finishedAt }`.
+
 - `GET /api/beans` returns `{ beans }`, each `{ id, roaster, name, archived,
   offeredAt, createdAt, createdLocation, likelyDuplicates }`, by name, then
   roaster, ignoring case. `offeredAt` lists the Locations offering it, by
