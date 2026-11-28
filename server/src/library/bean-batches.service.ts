@@ -5,7 +5,7 @@ import { type LocationView, viewLocation } from "../locations/locations.service.
 import { PrismaService } from "../prisma.service.js";
 import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { type SourceView, viewSource, withSource } from "./history.service.js";
-import { type Count, type Moved, NOT_MOVED, type Used, countKey, grams, movedSince, remainingAfter, usedSince } from "./remaining-weight.js";
+import { type Count, type Moved, NOT_MOVED, type Used, countKey, grams, heldAfter, measuredAgainst, movedSince, remainingAfter, usedSince } from "./remaining-weight.js";
 
 /** A Bean Batch at a Location, as the REST API lists it. */
 export interface BatchAtLocation {
@@ -35,6 +35,21 @@ export interface BatchAtLocation {
    * Location (`from`, `to`); null where it is untracked.
    */
   moved: { in: number; from: MovedWith[]; away: number; to: MovedWith[] } | null;
+  /**
+   * What its bar on the batch's page is measured against, in grams, never
+   * below zero (#763): the initial amount of its current stay there, the
+   * first weight its count started from since it was last added there after
+   * a finish, whether a weight entered, the roasted weight a new batch
+   * starts with or the amount a Batch Move brought where it had none, plus
+   * what Batch Moves have brought there since, less what they have taken
+   * away since. A weight entered since leaves it as it was, so
+   * `remainingWeight` over it falls with Shots and with a weight entered
+   * lower than the one worked out. Where the batch's history does not give
+   * the stay's initial amount, as for one added again where it was finished
+   * with no weight entered since, it is measured against its count: `entered`
+   * with what was `moved`. Null where it is untracked.
+   */
+  measuredAgainst: number | null;
   /** When it was last added there, by the edit's time: a tablet's edit by its clock. A tablet adding it again while it is there moves it. */
   since: string;
 }
@@ -271,8 +286,9 @@ export class BeanBatchesService {
    * The batches as lists show them, each Location's Remaining Weight worked
    * out from the Shots pulled there and the Batch Moves made since its count
    * started: read for all of them at once, in one query for the Shots, one
-   * for the moves and one for who started the counts, however many batches
-   * there are.
+   * for the moves, one for who started the counts, and two for what each
+   * Location's bar is measured against (`measuredAgainst`), however many
+   * batches there are.
    */
   private async summaries(db: Prisma.TransactionClient, batches: ListedBatch[], scope: Scope): Promise<BeanBatchSummary[]> {
     const counts = batches.flatMap((batch) =>
@@ -282,10 +298,11 @@ export class BeanBatchesService {
     // One after another, as a transaction's queries go over its one connection.
     const used = await usedSince(db, counts);
     const moved = await movedSince(db, counts);
+    const against = await measuredAgainst(db, counts);
     const versions = versionIds.length === 0 ? [] : await db.itemVersion.findMany({ where: { id: { in: versionIds } }, include: withSource });
     const startedBy = new Map(versions.map((version) => [version.id, viewSource(version, scope)]));
     const since = await archivedSince(db, "beanBatch", batches, scope);
-    return batches.map((batch) => ({ ...summary(batch, used, moved, startedBy), ...(since.get(batch.id) ?? NOT_ARCHIVED) }));
+    return batches.map((batch) => ({ ...summary(batch, used, moved, against, startedBy), ...(since.get(batch.id) ?? NOT_ARCHIVED) }));
   }
 }
 
@@ -308,7 +325,7 @@ export function readBeanBatchId(id: string): string {
   return id;
 }
 
-function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: ReadonlyMap<string, Moved>, startedBy: ReadonlyMap<string, SourceView>): Omit<BeanBatchSummary, keyof ArchivedSince> {
+function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: ReadonlyMap<string, Moved>, against: ReadonlyMap<string, number>, startedBy: ReadonlyMap<string, SourceView>): Omit<BeanBatchSummary, keyof ArchivedSince> {
   const bean = object(batch.bean.content);
   const content = object(batch.content);
   // Every Location a move of the batch names has a row of its state here, finished or not, while it exists.
@@ -322,7 +339,7 @@ function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: Rea
     .flatMap((here): BatchAtLocation[] => {
       if (here.addedAt === null || here.finishedAt !== null) return [];
       const place = { location: viewLocation(here.location), since: here.addedAt.toISOString() };
-      if (!tracked(here)) return [{ ...place, remainingWeight: null, entered: null, used: null, moved: null }];
+      if (!tracked(here)) return [{ ...place, remainingWeight: null, entered: null, used: null, moved: null, measuredAgainst: null }];
       const key = countKey(batch.id, here.locationId);
       const since = used.get(key) ?? { shots: 0, weight: 0 };
       const moves = moved.get(key) ?? NOT_MOVED;
@@ -335,6 +352,7 @@ function summary(batch: ListedBatch, used: ReadonlyMap<string, Used>, moved: Rea
           entered: { weight: here.remainingWeight, at: here.remainingWeightAt.toISOString(), by, arrivedFrom },
           used: { shots: since.shots, weight: grams(since.weight) },
           moved: { in: grams(moves.in), from: withLocations(moves.from), away: grams(moves.away), to: withLocations(moves.to) },
+          measuredAgainst: Math.max(0, grams(against.get(key) ?? heldAfter(here.remainingWeight, 0, moves))),
         },
       ];
     })

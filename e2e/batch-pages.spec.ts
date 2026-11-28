@@ -180,13 +180,14 @@ test("a batch's page is in two columns on a wide screen and one on a phone, lead
   const [enterBox, editBox] = await boxes(enter, page.getByRole("button", { name: "Edit the roast" }));
   expect(enterBox!.height).toBe(editBox!.height);
 
-  // The bar is what is left over that plus what Shots there have used: 5161.5 g of 5200 g downtown, the 500 g moved on to Riverside not drawn as used,
-  // and full where no Shot has been pulled since, at Riverside, which received its coffee, and at the lab, which sent 5700 g of its 6000 g away.
+  // The bar is what is left over the first weight the batch had there, with what was moved since (#763): 5161.5 g of the 5700 g that arrived downtown
+  // less the 500 g moved on to Riverside, which is not drawn as used, and full where no Shot has been pulled, at Riverside, which received its coffee,
+  // and at the lab, which sent 5700 g of its 6000 g away.
   const downtownBar = await bar(batchAt(page, "Downtown"));
-  expect(downtownBar.name).toBe("5161.5 g left at Downtown, 38.5 g used by Shots there");
+  expect(downtownBar.name).toBe("5161.5 g left at Downtown, of 5200 g");
   expect(downtownBar.drawn).toBeCloseTo(5161.5 / 5200, 2);
-  expect(await bar(batchAt(page, "Riverside"))).toEqual({ drawn: 1, name: "500 g left at Riverside, 0 g used by Shots there" });
-  expect(await bar(batchAt(page, "Roastery Lab"))).toEqual({ drawn: 1, name: "300 g left at Roastery Lab, 0 g used by Shots there" });
+  expect(await bar(batchAt(page, "Riverside"))).toEqual({ drawn: 1, name: "500 g left at Riverside, of 500 g" });
+  expect(await bar(batchAt(page, "Roastery Lab"))).toEqual({ drawn: 1, name: "300 g left at Roastery Lab, of 300 g" });
 
   // The Location it was finished at has one muted line, its name linked.
   await expect(batchLeft(page)).toHaveText([/^BelmontFinished \S/]);
@@ -433,6 +434,47 @@ test("a Location's Bean Batches card has Enter weight on each row for an Admin a
   expect(((await (await page.request.get(`/api/bean-batches/${tracked}`)).json()) as { batch: { locations: { remainingWeight: number | null }[] } }).batch.locations.map((at) => at.remainingWeight)).toEqual([null]);
 });
 
+test("a Location's bar on a batch's page falls with a weight entered lower and is resized by a Batch Move, never returning to full, and is drawn as the previous release draws it where the server gives nothing to measure against (#763)", async ({ page }) => {
+  const { downtown, riverside } = await locations(page);
+  // 4000 g to start downtown, of which 1000 g is moved on to Riverside: 3000 g of 3000 g.
+  const id = await batchOf(page, "Bar Pacamara", downtown, 4000, { batchCode: "LR-0763", weight: 4000 });
+  await post(page, `/api/bean-batches/${id}/moves`, { fromLocationId: downtown.id, toLocationId: riverside.id, amount: 1000 }, 200);
+  await page.goto(`/library/bean-batches/${id}`);
+  expect(await bar(batchAt(page, "Downtown"))).toEqual({ drawn: 1, name: "3000 g left at Downtown, of 3000 g" });
+  expect(await bar(batchAt(page, "Riverside"))).toEqual({ drawn: 1, name: "1000 g left at Riverside, of 1000 g" });
+
+  // The bucket weighed at 2400 g: the bar reads 2400 g of the same 3000 g, where it used to return to full.
+  await batchAt(page, "Downtown").getByRole("button", { name: "Enter its weight at Downtown" }).click();
+  const entering = page.getByRole("dialog");
+  await entering.getByLabel("Remaining weight (g)", { exact: true }).fill("2400");
+  await entering.getByRole("button", { name: "Save" }).click();
+  await expect(batchAt(page, "Downtown").getByRole("img")).toHaveAttribute("aria-label", "2400 g left at Downtown, of 3000 g");
+  expect((await bar(batchAt(page, "Downtown"))).drawn).toBeCloseTo(0.8, 2);
+
+  // 600 g moved back from Riverside lengthens Downtown's bar and shortens Riverside's, filling and emptying neither.
+  await post(page, `/api/bean-batches/${id}/moves`, { fromLocationId: riverside.id, toLocationId: downtown.id, amount: 600 }, 200);
+  await page.reload();
+  const lengthened = await bar(batchAt(page, "Downtown"));
+  expect(lengthened.name).toBe("3000 g left at Downtown, of 3600 g");
+  expect(lengthened.drawn).toBeCloseTo(3000 / 3600, 2);
+  expect(await bar(batchAt(page, "Riverside"))).toEqual({ drawn: 1, name: "400 g left at Riverside, of 400 g" });
+
+  // A weight entered above the full length draws a full bar, not one past its end.
+  await put(page, `/api/bean-batches/${id}/locations/${riverside.id}`, { remainingWeight: 450 });
+  await page.reload();
+  expect(await bar(batchAt(page, "Riverside"))).toEqual({ drawn: 1, name: "450 g left at Riverside, of 400 g" });
+
+  // The previous release's server gives nothing to measure against (ADR-0025): the bar is what is left over that plus what Shots have used since the
+  // count started, so full at Downtown, where none has been pulled since its weight was entered.
+  await page.route(`**/api/bean-batches/${id}`, async (route) => {
+    const answer = await route.fetch();
+    const { batch } = (await answer.json()) as { batch: Record_ & { locations: Record_[] } };
+    await route.fulfill({ response: answer, json: { batch: { ...batch, locations: batch.locations.map(({ measuredAgainst: _against, ...here }) => here) } } });
+  });
+  await page.reload();
+  expect(await bar(batchAt(page, "Downtown"))).toEqual({ drawn: 1, name: "3000 g left at Downtown, 0 g used by Shots there" });
+});
+
 test("each page reads the previous release's server, as during a deploy: a batch's page with no bar, line or Recipes card, its weights summed, and a Location's page without its batches", async ({ page }) => {
   const { downtown, riverside } = await locations(page);
   const id = await batchOf(page, "Deploy Sidra", downtown, 800, { batchCode: "LR-0600", weight: 1000 });
@@ -441,7 +483,7 @@ test("each page reads the previous release's server, as during a deploy: a batch
 
   // The previous release answers a batch with no total, and each Location with no count of what its weight starts from, what was used or what was moved;
   // it has no Batch Codes, lists no Recipes, its history names no move, and it has no list of a Location's batches.
-  const older = ({ entered: _entered, used: _used, moved: _moved, ...here }: Record_) => here;
+  const older = ({ entered: _entered, used: _used, moved: _moved, measuredAgainst: _against, ...here }: Record_) => here;
   const stripped = ({ totalRemainingWeight: _total, recipes: _recipes, batchCode: _code, locations, ...batch }: Record_) => ({ ...batch, locations: (locations as Record_[]).map(older) });
   await page.route(`**/api/bean-batches/${id}`, async (route) => {
     const answer = await route.fetch();
