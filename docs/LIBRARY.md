@@ -3825,17 +3825,27 @@ Every endpoint requires the account session; Staff read them as Admins do.
   204. `GET /api/drafts/:id/simulation` simulates it, taking the query a
   Profile's simulation does, and returns `{ simulation }` with `draft: { id,
   title }` in place of `profile`; 409 for more than 20 steps or none.
-- `POST /api/drafts/:id/publish`, with `{ locations, recipes?, saves }`,
-  publishes it (Publishing, above) and returns `{ published }`: `{ profile:
-  { id, title }, replaced, shownAt, hiddenAt, keptAt, moved, forked }`,
-  `replaced` the Profile it took the place of or null, each place `{ id,
-  name }`, `keptAt` each `{ location, recipes }`, each Recipe `{ id, name,
-  location }`, and `forked` the newer versions it forks beside. 400 for no
-  Location, a Location or Recipe named twice, no such Recipe, a Recipe at
-  none of the Locations, or any Recipe for a separate Profile; 403 for a
-  Viewer or Staff elsewhere; 404 for no such Draft or Location; 409 for what
-  its checks stop, with `checks`, a Draft saved since `saves`, a Recipe not
-  naming the Profile replaced or Archived, or a Location where a Machine
+- `POST /api/drafts/:id/publish`, with `{ saves, locations? }`, publishes it
+  (Publishing, above) and returns `{ published }`: `{ profile: { id, title },
+  profileId, version, as, replaced, shownAt, hiddenAt, keptAt, moved,
+  forked, edited }`. `profile` is the version now current, by Decaid's id;
+  `profileId` the Profile's own id, null for a separate Profile not yet
+  placed; `version` its number, or null; `as` `version`, `return` or
+  `attached`, null for a separate Profile and for an edit of the title,
+  author and notes alone; `replaced` the version it took the place of, or
+  null; each place `{ id, name }`; `moved` the Recipes that followed, each
+  `{ id, name, location }`; and `edited` which of the title, author and
+  notes the Draft changed, null for a return and a separate Profile.
+  `keptAt` and `forked` are always empty, kept for the release before's
+  pages. `locations`, at least one, are where a separate Profile is shown;
+  for a new version they, and any `recipes`, are accepted and ignored for
+  this release (#748). 400 for no Location for a separate Profile or a
+  Location named twice; 403 for a Viewer, Staff choosing a Location they
+  don't work at, or Staff publishing a new version of a Profile shown where
+  they don't work, with `locations` those Locations; 404 for no such Draft
+  or Location; 409 for what its checks stop, with `checks`, among them
+  steps another Profile has, a Draft saved since `saves`, a new version of a
+  bundled Profile, one that changes nothing, or a Location where a Machine
   can't run it.
 - `GET /api/drafts/:id/trying` returns `{ trying }`, how the Draft is tried
   (Following a Draft, and Trial Shots, above): `following`, null where it
@@ -3868,14 +3878,28 @@ Every endpoint requires the account session; Staff read them as Admins do.
 - `GET /api/locations` gives each Location's `triesDrafts`, and `PATCH
   /api/locations/:id` takes it, Admins only. Turning it off ends the
   following of each of the Location's Machines.
-- `POST /api/profiles/:id/return`, with `{ from, locations, recipes? }`,
-  returns to the Profile, an earlier version of `from`, and returns `{
-  published }` as publishing does, `forked` empty. 400 for returning to
-  `from` itself, no Location, a Location or Recipe named twice, no such
-  Recipe, or a Recipe at none of the Locations; 403 for a Viewer or Staff
-  elsewhere; 404 for no such Profile or Location; 409 for one not among
-  `from`'s versions, one Archived, a Recipe not naming `from` or Archived,
-  or a Location where a Machine can't run it.
+- `POST /api/profiles/:id/current`, with `{ version }`, Decaid's id of one
+  of the Profile's versions, makes it current again everywhere the Profile
+  is shown, with every Recipe on the Profile (Returning, and attaching,
+  above), and returns `{ published }` as publishing does, `as` `return`.
+  400 for a `version` that is no record id, or the current one; 403 for a
+  Viewer, or Staff where the Profile is shown at a Location they don't work
+  at, with `locations` those Locations; 404 for no such Profile or version;
+  409 for a version of another Profile, the Profile Archived, or a Location
+  showing it where a Machine can't run the version.
+- `POST /api/profiles/:id/return`, with `{ from? }`, any id of the Profile,
+  makes `:id`, an earlier version, current as `:id/current` does, kept for
+  the release before's pages. `locations` and `recipes` are accepted and
+  ignored for this release (#748). The same refusals.
+- `POST /api/profiles/:id/attach`, with `{ to }`, any id of another Profile,
+  attaches the Profile to it (Returning, and attaching, above) and returns
+  `{ published }` as publishing does, `as` `attached`, `profileId` the
+  Profile attached to. 400 for a Profile attached to itself or a `to` that
+  is no record id; 403 for a Viewer, or Staff where either is shown at a
+  Location they don't work at; 404 for no such Profile; 409 for one of
+  Decaid's bundled Profiles on either side, either Archived, either attached
+  to another Profile meanwhile or not yet placed in one, or a Location
+  showing either where a Machine can't run the version.
 - `POST /api/beans`, with `{ content }`, creates a Bean, its roaster and name
   required, and returns `{ bean }` with 201; 409 with `{ existing: { id,
   roaster, name } }` if the Library has a Bean of that roaster and name.
