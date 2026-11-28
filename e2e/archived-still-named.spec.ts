@@ -28,7 +28,7 @@ async function create(page: Page, path: string, data: Record_): Promise<string> 
 }
 
 /** What a confirmation lists of the Recipes that still name the item. */
-const stillNamed = (dialog: Locator) => dialog.getByRole("group", { name: "Recipes that still name it" });
+const stillNamed = (dialog: Locator) => dialog.getByRole("group", { name: /^\d+ Recipes? still names? it$/ });
 
 /** Opens the confirmation before Archive from the button on an item's page. */
 async function archiveFromButton(page: Page, path: string): Promise<Locator> {
@@ -86,6 +86,8 @@ test("the confirmation before Archive, from the button on a page, lists the Reci
   await expect(dialog).toContainText(AS_TODAY);
   await expect(stillNamed(dialog).getByText("2 Recipes still name it", { exact: true })).toBeVisible();
   await expect(stillNamed(dialog).getByRole("listitem")).toHaveText([atCafe, atLab]);
+  // A screen reader hears how many, and Chromium the list as well, with the rest as the dialog opens.
+  await expect(dialog).toHaveAccessibleDescription(/^It is offered nowhere from now on.* 2 Recipes still name it/);
   await expect(stillNamed(dialog)).toContainText("They keep naming it until someone picks another Bean for them.");
   await expect(stillNamed(dialog).getByRole("link", { name: "Huila espresso" })).toHaveAttribute("href", `/library/recipes/${made.espresso}`);
   await expect(stillNamed(dialog).getByRole("link", { name: "Huila filter" })).toHaveAttribute("href", `/library/recipes/${made.filter}`);
@@ -129,6 +131,7 @@ test("the confirmation before Archive, from a batch's More menu, lists the Recip
   const dialog = await archiveFromMenu(page, `/library/bean-batches/${made.batch}`);
   await expect(stillNamed(dialog).getByText("1 Recipe still names it", { exact: true })).toBeVisible();
   await expect(stillNamed(dialog).getByRole("listitem")).toHaveText(["Huila espresso Menu cafe, slot 2"]);
+  await expect(dialog).toHaveAccessibleDescription(/^It is offered nowhere from now on.* 1 Recipe still names it/);
   await expect(stillNamed(dialog)).toContainText("It keeps naming it until someone picks another Bean Batch for it.");
   await expect(stillNamed(dialog).getByRole("link", { name: "Huila espresso" })).toHaveAttribute("href", `/library/recipes/${made.espresso}`);
   await dialog.getByRole("button", { name: "Archive" }).click();
@@ -141,6 +144,7 @@ test("the confirmation before Archive is as before where no Recipe names the ite
   let dialog = await archiveFromButton(page, `/library/grinders/${made.spareGrinder}`);
   await expect(dialog).toContainText(AS_TODAY);
   await expect(stillNamed(dialog)).toHaveCount(0);
+  await expect(dialog).toHaveAccessibleDescription(AS_TODAY);
   await expect(dialog).not.toContainText(/Recipes? still/);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   // The choice in a More menu.
@@ -148,6 +152,11 @@ test("the confirmation before Archive is as before where no Recipe names the ite
   await expect(stillNamed(dialog)).toHaveCount(0);
   await expect(dialog).not.toContainText(/Recipes? still/);
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  // A confirmation given no detail, such as Delete beside it, keeps its description.
+  await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveAccessibleDescription(/^It is deleted from every tablet that holds it/);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
 
   // The previous release's server sends no Recipes with a Bean, Grinder, Basket or Tool (ADR-0025): each confirmation is as before, and Archives.
   const older = (key: string) => async (route: import("@playwright/test").Route) => {

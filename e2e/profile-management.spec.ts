@@ -76,7 +76,7 @@ test("a Profile is Archived, keeping where it was shown, restored, and deleted b
   await page.goto(`/library/profiles/${encodeURIComponent(id)}`);
   await expect(page.getByRole("region", { name: "Recipes on this version" }).getByRole("link", { name: "Bloom espresso" })).toBeVisible();
   await page.getByRole("button", { name: "Archive", exact: true }).click();
-  const stillNamed = page.getByRole("alertdialog").getByRole("group", { name: "Recipes that still name it" });
+  const stillNamed = page.getByRole("alertdialog").getByRole("group", { name: /^\d+ Recipes? still names? it$/ });
   await expect(stillNamed.getByText("1 Recipe still names it", { exact: true })).toBeVisible();
   await expect(stillNamed.getByRole("listitem")).toHaveText(["Bloom espresso Archive cafe, slot 4"]);
   await expect(stillNamed.getByRole("link", { name: "Bloom espresso" })).toHaveAttribute("href", `/library/recipes/${naming.recipe.id}`);

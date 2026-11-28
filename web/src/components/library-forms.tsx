@@ -546,13 +546,14 @@ export interface StillNaming {
  * no Recipe names it. It never stops the Archive.
  */
 function StillNamedBy({ recipes, kind }: StillNaming) {
+  const countId = useId();
   if (!recipes || recipes.length === 0) return null;
   const one = recipes.length === 1;
   // A Recipe names one of every other kind, and any number of Tools.
   const until = kind === "tool" ? `takes it out of ${one ? "it" : "them"}` : `picks another ${LIBRARY_KINDS[kind].name} for ${one ? "it" : "them"}`;
   return (
-    <div role="group" aria-label="Recipes that still name it" className="grid gap-2 rounded-lg border px-4 py-3 text-sm">
-      <p className="font-medium">{one ? "1 Recipe still names it" : `${recipes.length} Recipes still name it`}</p>
+    <div role="group" aria-labelledby={countId} className="grid gap-2 rounded-lg border px-4 py-3 text-sm">
+      <p id={countId} className="font-medium">{one ? "1 Recipe still names it" : `${recipes.length} Recipes still name it`}</p>
       <ul className="grid max-h-48 gap-1 overflow-y-auto">
         {recipes.map((recipe) => (
           <li key={recipe.id}>

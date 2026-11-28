@@ -126,7 +126,7 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
   let bar: CreatedMachine;
   let tablet: SimulatedTablet;
   /** Harbor's Library, made through the REST API. */
-  let made: { bean: string; batch: string; grinder: string; basket: string; tool: string; espresso: string; retired: string };
+  let made: { bean: string; batch: string; grinder: string; basket: string; tool: string; espresso: string; retired: string; retiredProfile: string };
   /** The tablet's Bean and Grinder whose edits made offline lost, each kept as a Lost Edit. */
   let lostOn: { bean: string; grinder: string };
   /** A Staff member at Harbor and a Viewer, each with an assistant connected as them, and their REST API. */
@@ -218,7 +218,10 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
       content: { name: "Harbor Espresso", beanBatchId: batch, profileId: adaptive, dose: 18, yield: 40, grinderId: grinder, grindSetting: 2.5, basketId: basket, toolIds: [tool] },
     });
     await send("/recipes", { locationId: harbor.id, slot: null, content: { name: "Harbor Decaf", dose: 17 } });
-    made = { bean, batch, grinder, basket, tool, espresso, retired };
+    // One of Uptown's tablet's other Profiles Archived, so the Profiles found by whether Archived differ (#739).
+    const retiredProfile = profiles.find((profile) => profile.title !== "Adaptive v3")!.id;
+    await api.send("PUT", `/profiles/${encodeURIComponent(retiredProfile)}/archived`, { archived: true });
+    made = { bean, batch, grinder, basket, tool, espresso, retired, retiredProfile };
     // A batch at Harbor whose Bean is Archived, and one Archived itself: each still at Harbor, but offered nowhere.
     const retiredBean = await send("/beans", { content: { roaster: "Roux", name: "Harbor Sumatra" } });
     await send("/bean-batches", { beanId: retiredBean, content: { roastDate: "2026-09-01" }, locations: [{ locationId: harbor.id }] });
@@ -265,6 +268,13 @@ describe("the Library through an assistant", { timeout: 120_000 }, () => {
         expect(comparable(found.items), kind).toEqual(comparable(rest));
         expect(found, kind).toMatchObject({ total: rest.length, offset: 0, more: false });
       }
+    }
+    // The Archived Profile comes with archived true alone, and not with it left out or false.
+    const profileIds = async (filter: Record_ = {}) => (await find("profile", filter)).items.map((profile) => profile.id);
+    expect(await profileIds({ archived: true })).toEqual([made.retiredProfile]);
+    for (const filter of [{}, { archived: false }]) {
+      expect(await profileIds(filter)).not.toContain(made.retiredProfile);
+      expect((await profileIds(filter)).length).toBeGreaterThan(0);
     }
 
     const byName = async (kind: Kind, name: string, field = "name") => (await find(kind)).items.find((item) => item[field] === name)!;
