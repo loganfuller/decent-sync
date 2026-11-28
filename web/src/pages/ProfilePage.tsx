@@ -7,7 +7,7 @@ import {
   simulateProfile,
   standardPuck,
 } from "@decent-sync/protocol";
-import { Copy, Download, Pencil } from "lucide-react";
+import { ChevronDownIcon, Copy, Download, Ellipsis, Pencil } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMayChange } from "@/auth";
@@ -15,7 +15,7 @@ import { ItemHistoryCard, SourceText, itemPath } from "@/components/item-history
 import { ItemShotsCard } from "@/components/item-shots";
 import { textFieldsText, useStartDraft } from "@/components/drafts";
 import { Field, Fields } from "@/components/fields";
-import { CardTitleWithInfo } from "@/components/info-tip";
+import { CardTitleWithInfo, InfoTip } from "@/components/info-tip";
 import { ArchiveButton, ContentForm, DeleteButton, PROFILE_FIELDS } from "@/components/library-forms";
 import { formatTime } from "@/components/machines";
 import { type GraphEditing, ProfileGraph } from "@/components/profile-graph";
@@ -25,10 +25,11 @@ import { AttachDialog, PublishDialog } from "@/components/publish-profile";
 import { OrNone } from "@/components/records";
 import { ShotPicker } from "@/components/shot-picker";
 import { shotTime } from "@/components/shots";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api, type CurrentVersionEntry, type MachineOnEarlierVersion, type Profile, type ProfileVersion, type ProfileVersions, type Published, type RecipeOnProfile } from "@/lib/api";
@@ -91,6 +92,7 @@ function ProfileDetails({ id }: { id: string }) {
   // What publishing a Draft, or returning to this version, did, where the page was opened from one.
   const published = (useLocation().state as { published?: Published } | null)?.published;
   const [editing, setEditing] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   // A change here changes the item, so it is loaded again, with its history.
   const [changes, setChanges] = useState(0);
   const changed = () => setChanges((count) => count + 1);
@@ -208,12 +210,29 @@ function ProfileDetails({ id }: { id: string }) {
           <ExportButton profile={profile} />
           {mayChange && !current && (
             <>
-              {/* A server of the release before, which has no Profile above its versions, attaches none. */}
-              {!profile.bundled && !profile.archived && profile.profileId != null && (
-                <AttachDialog profile={profile} onAttached={(published) => void navigate(profilePath(published.profileId ?? published.profile.id), { state: { published } })} />
-              )}
               <ArchiveButton path={path} name={profileTitle(profile)} archived={profile.archived} effect="hidden on every tablet that holds it" onDone={changed} />
               {!profile.bundled && <DeleteButton path={path} name={profileTitle(profile)} back="/library/profiles" />}
+              {/* A server of the release before, which has no Profile above its versions, attaches none. */}
+              {!profile.bundled && !profile.archived && profile.profileId != null && (
+                <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="icon" aria-label="More actions">
+                        <Ellipsis aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-auto">
+                      <DropdownMenuItem onSelect={() => setAttaching(true)}>Attach to another Profile</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <AttachDialog
+                    profile={profile}
+                    open={attaching}
+                    onOpenChange={setAttaching}
+                    onAttached={(published) => void navigate(profilePath(published.profileId ?? published.profile.id), { state: { published } })}
+                  />
+                </>
+              )}
             </>
           )}
         </div>
@@ -688,9 +707,9 @@ function StepsCard({ definition, run }: { definition: ProfileDefinition | null; 
 /**
  * What publishing, returning to a version, or attaching did: for a Draft
  * that edited only its Profile's title, author or notes, which (#667);
- * otherwise the version now current, where it is shown, where the one it
- * replaced was hidden, and the Recipes that followed. A server of the
- * release before says what it kept shown and forked beside too.
+ * otherwise the version now current, where it is shown and the Recipes
+ * that followed. A server of the release before says where it hid the
+ * Profile it replaced, what it kept shown and what it forked beside too.
  */
 function PublishedNotice({ published }: { published: Published }) {
   const names = (places: { name: string }[]) => places.map((place) => place.name).join(", ");
@@ -713,23 +732,26 @@ function PublishedNotice({ published }: { published: Published }) {
         : published.as === "attached"
           ? `${version}, attached from another Profile, is now this Profile's current version.`
           : null;
-  // A change of the current version replaces it everywhere at once; a server of the release before replaces a Profile where chosen.
-  const what = published.as ? "The version before" : replaced;
+  // A change of the current version replaces the version before everywhere at once, which goes without saying beside where it is
+  // shown; a server of the release before replaces a Profile where chosen, and says where it is hidden.
+  const lines = [
+    published.shownAt.length === 0 ? "It is shown at no Location." : `Shown at ${names(published.shownAt)}. Tablets there get it as they get any Profile.`,
+    !published.as && replaced && published.hiddenAt.length > 0 && `${replaced} is hidden at ${names(published.hiddenAt)}.`,
+    ...(replaced
+      ? published.keptAt.map(
+          (kept) =>
+            `${replaced} stays shown at ${kept.location.name}, as ${kept.recipes.map((recipe) => recipe.name ?? "a Recipe").join(", ")} still ${kept.recipes.length === 1 ? "names" : "name"} it.`,
+        )
+      : []),
+    published.moved.length > 0 && `${published.as ? "Following it" : "Moved to it"}: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`,
+    edited && `The Profile's ${textFieldsText(edited)} changed with it.`,
+    published.forked.length > 0 && `It forks the chain beside ${published.forked.map((version) => profileTitle(version)).join(", ")}, saved since its Draft began.`,
+  ].filter(Boolean);
   return (
     <Alert role="status">
-      <AlertDescription className="grid gap-1">
-        {became && <p>{became}</p>}
-        <p>{published.shownAt.length === 0 ? "It is shown at no Location." : `Shown at ${names(published.shownAt)}. Tablets there get it as they get any Profile.`}</p>
-        {replaced && published.hiddenAt.length > 0 && <p>{`${what} is hidden at ${names(published.hiddenAt)}.`}</p>}
-        {replaced &&
-          published.keptAt.map((kept) => (
-            <p key={kept.location.id}>{`${replaced} stays shown at ${kept.location.name}, as ${kept.recipes.map((recipe) => recipe.name ?? "a Recipe").join(", ")} still ${kept.recipes.length === 1 ? "names" : "name"} it.`}</p>
-          ))}
-        {published.moved.length > 0 && (
-          <p>{`${published.as ? "Following it" : "Moved to it"}: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`}</p>
-        )}
-        {edited && <p>{`The Profile's ${textFieldsText(edited)} changed with it.`}</p>}
-        {published.forked.length > 0 && <p>{`It forks the chain beside ${published.forked.map((version) => profileTitle(version)).join(", ")}, saved since its Draft began.`}</p>}
+      {became && <AlertTitle>{became}</AlertTitle>}
+      <AlertDescription>
+        <p>{lines.join(" ")}</p>
       </AlertDescription>
     </Alert>
   );
@@ -766,6 +788,8 @@ function VersionsCard({
 }) {
   const navigate = useNavigate();
   const { start, starting, error: startError } = useStartDraft();
+  // Its history, a log, starts closed.
+  const [historyOpen, setHistoryOpen] = useState(false);
   const numbered = (version: { id: string; number: number | null } | null) => (version ? (names.get(version.id) ?? (version.number === null ? null : `Version ${version.number}`)) : null);
   return (
     <Card role="region" aria-label="Versions" className="min-w-0">
@@ -858,31 +882,42 @@ function VersionsCard({
           </Alert>
         )}
         {history.length > 0 && (
-          <div className="mt-4 grid gap-2 border-t pt-4" role="region" aria-label="Version history">
-            <p className="text-sm font-semibold">Version history</p>
-            <p className="text-sm text-muted-foreground">Each change of the current version, the newest first. A return makes no new version.</p>
-            <ol className="grid gap-2 text-sm">
-              {history.map((entry) => {
-                const version = numbered(entry.version) ?? "A version";
-                const from = entry.madeFrom && entry.madeFrom.id !== entry.replaced?.id ? numbered(entry.madeFrom) : null;
-                return (
-                  <li key={entry.id} className="grid gap-0.5">
-                    <span>
-                      {entry.as === "return"
-                        ? `Returned to ${version}`
-                        : entry.as === "attached"
-                          ? `${version} became current, attached from ${entry.attachedFrom?.title ? `"${entry.attachedFrom.title}"` : "another Profile"}`
-                          : `${version} became current`}
-                      {from && `, made from ${from}`}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {formatTime(entry.at)}, <SourceText source={entry.by} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
+          <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="mt-4 grid gap-2 border-t pt-4" role="region" aria-label="Version history">
+            <div className="flex items-center gap-1.5">
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="-ml-2 font-semibold">
+                  {`Version history (${history.length})`}
+                  <ChevronDownIcon data-icon="inline-end" className={historyOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+                </Button>
+              </CollapsibleTrigger>
+              <InfoTip label="About Version history">
+                <p>Each change of the current version, the newest first. A return makes no new version.</p>
+              </InfoTip>
+            </div>
+            <CollapsibleContent asChild>
+              <ol className="grid gap-2 text-sm">
+                {history.map((entry) => {
+                  const version = numbered(entry.version) ?? "A version";
+                  const from = entry.madeFrom && entry.madeFrom.id !== entry.replaced?.id ? numbered(entry.madeFrom) : null;
+                  return (
+                    <li key={entry.id} className="grid gap-0.5">
+                      <span>
+                        {entry.as === "return"
+                          ? `Returned to ${version}`
+                          : entry.as === "attached"
+                            ? `${version} became current, attached from ${entry.attachedFrom?.title ? `"${entry.attachedFrom.title}"` : "another Profile"}`
+                            : `${version} became current`}
+                        {from && `, made from ${from}`}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {formatTime(entry.at)}, <SourceText source={entry.by} />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </CollapsibleContent>
+          </Collapsible>
         )}
         {earlierOn.length > 0 && (
           <div className="mt-4 grid gap-1 border-t pt-4" role="region" aria-label="Machines on an earlier version">

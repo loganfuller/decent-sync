@@ -72,7 +72,7 @@ A Profile Version is one set of steps a Profile has had. A change to a Profile's
 - **Compare** opens two versions side by side: **What differs** lists the rows where their steps differ, and **How each runs, simulated** draws both on the same puck in one graph.
 - **Return to it** makes an earlier version the current one again, everywhere ([Return to an earlier version](#return-to-an-earlier-version)).
 - **Edit from it** starts a Draft from that version's steps, which publishes as the Profile's next version.
-- **Version history** lists each change of the current version, the newest first: which version became current, when, and who made it so. A return is an entry of its own, and an attached version says which Profile it came from.
+- **Version history**, closed until you open it, lists each change of the current version, the newest first: which version became current, when, and who made it so. A return is an entry of its own, and an attached version says which Profile it came from.
 - **Machines on an earlier version** names each Machine whose Workflow still holds an earlier version's steps with no Recipe loaded. Nothing changes its Workflow for you: the next pick of the Profile on its tablet takes the current version. A Machine with a Loaded Recipe follows that Recipe, so is never listed.
 
 Opening an earlier version, from the card or from a link saved before the Profile changed, shows the Profile at that version: its steps, its simulation and its Shots, with a link to the Profile's page, **Edit from this version** to start a Draft from those steps, and **Duplicate** to start a new Profile from them. Where the Profile is shown, its Recipes, and its title, author and notes are on that page.
@@ -223,7 +223,7 @@ A return is refused in the same cases as publishing a new version.
 A Profile that is really the newest version of another can be made one with it. This is for a record the server took as a separate Profile, such as new steps a tablet saved that it could not place.
 
 1. Open the Profile that should become a version.
-2. Press **Attach to another Profile**.
+2. Open the **More actions** menu (**⋯**) and choose **Attach to another Profile**.
 3. Under **Attach it to**, choose the Profile it belongs to.
 4. Read what the dialog lists: how its steps differ from that Profile's current version, the Locations showing either, and the Recipes of both with the Machines that have each loaded now.
 5. Press **Attach**.

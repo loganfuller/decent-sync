@@ -19,7 +19,9 @@ import { tabletAt } from "./support/tablets.js";
 // changes from the one it started from and chooses its Locations. A Draft
 // that changes only the soak's notes is an edit of the soak instead (#667):
 // the Draft page says so, and the dialog says which fields change, but for
-// one made a separate Profile meanwhile. Serials are made up, from 58051.
+// one made a separate Profile meanwhile, or one whose Profile gained a
+// version meanwhile, which returns to the version it has the steps of. The
+// page's Version history starts closed. Serials are made up, from 58051.
 const server = useFreshServer({ env: { SYNC_HEARTBEAT_SECONDS: "1" } });
 
 type Fields = Record<string, unknown>;
@@ -54,6 +56,13 @@ const inspector = (page: Page) => page.getByRole("region", { name: "Inspector" }
 test.beforeEach(({ page }) => signInAsAdmin(page));
 
 const PROFILE_PAGE = /\/library\/profiles\/[0-9a-f]{8}-[0-9a-f-]{27}$/;
+
+/** The Profile page's Version history, opened, as it starts closed: its entries, the newest first. */
+async function versionHistory(page: Page) {
+  const region = page.getByRole("region", { name: "Version history" });
+  await region.getByRole("button", { name: /^Version history \(\d+\)$/ }).click();
+  return region.getByRole("listitem");
+}
 
 /** Publishes a new version of the Profile through the REST API, as someone else does meanwhile, stopping at `weight`. */
 async function publishVersion(page: Page, profileId: string, weight: number): Promise<void> {
@@ -97,9 +106,10 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   await expect(dialog.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Publish lab", "Publish roastery"]);
   const following = dialog.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem");
   await expect(following).toHaveCount(2);
-  await expect(following.first()).toContainText("Lab Espresso · Publish lab · slot 1");
-  await expect(following.first()).toContainText("Loaded on no Machine now");
-  await expect(following.last()).toContainText("Lab Ristretto · Publish lab · slot 2");
+  await expect(following.first()).toContainText("Lab EspressoPublish lab, slot 1");
+  // Loaded on no Machine, so it says nothing of one.
+  await expect(following.first()).not.toContainText("Loaded");
+  await expect(following.last()).toContainText("Lab RistrettoPublish lab, slot 2");
   await expect(dialog.getByRole("checkbox")).toHaveCount(0);
   await expect(dialog.getByRole("status")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -109,14 +119,15 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   const profilePage = page.url();
   const notice = page.getByRole("status").filter({ hasText: "Version 2 is now the Profile's current version." });
   await expect(notice).toContainText("Shown at Publish lab, Publish roastery.");
-  await expect(notice).toContainText("The version before is hidden at Publish lab, Publish roastery.");
+  // That the version before is hidden there goes without saying.
+  await expect(notice).not.toContainText("hidden");
   await expect(notice).toContainText("Following it: Lab Espresso at Publish lab, Lab Ristretto at Publish lab.");
   await expect(page.getByRole("region", { name: "Recipes on this version" })).toContainText("Lab Espresso");
   // One Profile, of two versions, the one published current, and its history.
   const versions = page.getByRole("region", { name: "Versions" });
   await expect(versions.getByRole("listitem").filter({ hasText: "Version 2" }).first()).toContainText("current");
   await expect(versions.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Version 1", exact: true }) })).toContainText("Shown nowhere");
-  const history = page.getByRole("region", { name: "Version history" }).getByRole("listitem");
+  const history = await versionHistory(page);
   await expect(history).toHaveCount(1);
   await expect(history.first()).toContainText("Version 2 became current");
   await expect(history.first()).toContainText("You, here");
@@ -127,12 +138,14 @@ test("publishes a Draft as the Profile's next version everywhere after one confi
   // Back to the soak, from the Versions card, through the same dialog, which lists the same.
   await versions.getByRole("button", { name: "Return to Version 1" }).click();
   const back = page.getByRole("dialog", { name: "Return to Version 1" });
-  await expect(back.getByRole("region", { name: "What changed" })).toContainText("40 g, unless a Recipe sets a yield");
+  const changes = back.getByRole("region", { name: "What changes" });
+  await expect(changes).toContainText("40 g, unless a Recipe sets a yield");
+  await expect(changes.getByRole("columnheader")).toHaveText(["", "Now", "After (Version 1)"]);
   await expect(back.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Publish lab", "Publish roastery"]);
   await expect(back.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem")).toHaveCount(2);
   await expect(back.getByRole("checkbox")).toHaveCount(0);
   await back.getByRole("button", { name: "Return to this version" }).click();
-  // The same page, whose history gained an entry and no version.
+  // The same page, whose history, still open, gained an entry and no version.
   await expect(page).toHaveURL(profilePage);
   await expect(page.getByRole("status").filter({ hasText: "The Profile returned to Version 1, which is its current version again." })).toContainText("Shown at Publish lab, Publish roastery.");
   await expect(history).toHaveCount(2);
@@ -170,8 +183,7 @@ test("warns that a Draft fell behind, with how it differs from the current versi
 
   await expect(page).toHaveURL(PROFILE_PAGE);
   await expect(page.getByRole("status").filter({ hasText: "Version 3 is now the Profile's current version." })).toBeVisible();
-  const history = page.getByRole("region", { name: "Version history" }).getByRole("listitem");
-  await expect(history).toHaveText([/^Version 3 became current, made from Version 1/, /^Version 2 became current/]);
+  await expect(await versionHistory(page)).toHaveText([/^Version 3 became current, made from Version 1/, /^Version 2 became current/]);
 });
 
 test("starts a Draft from an earlier version, with its steps", async ({ page }) => {
@@ -202,7 +214,9 @@ test("attaches a Profile to another from its page, after one confirmation that l
   const house = ((await (await page.request.get(`/api/profiles/${encodeURIComponent(ids["House Soak"]!)}`)).json()) as { profile: { profileId: string } }).profile.profileId;
 
   await page.goto(`/library/profiles/${encodeURIComponent(ids["Stray Soak"]!)}`);
-  await page.getByRole("button", { name: "Attach to another Profile" }).click();
+  // It is in the page's menu of more actions.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Attach to another Profile" }).click();
   const dialog = page.getByRole("dialog", { name: "Attach Stray Soak to another Profile" });
   await expect(dialog.getByRole("button", { name: "Attach", exact: true })).toBeDisabled();
   await dialog.getByLabel("Attach it to").click();
@@ -210,14 +224,14 @@ test("attaches a Profile to another from its page, after one confirmation that l
   await expect(dialog.getByText("Stray Soak's steps become the current version of House Soak, under House Soak's title, author and notes.")).toBeVisible();
   await expect(dialog.getByRole("region", { name: "What changed" })).toContainText("45 g, unless a Recipe sets a yield");
   await expect(dialog.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Attach lab"]);
-  await expect(dialog.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem")).toHaveText([/House Espresso · Attach lab/, /Stray Espresso · Attach lab/]);
+  await expect(dialog.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem")).toHaveText([/^House EspressoAttach lab/, /^Stray EspressoAttach lab/]);
   await dialog.getByRole("button", { name: "Attach", exact: true }).click();
 
   // The Profile it was attached to, at its own address, under its own title, with the stray's steps current.
   await expect(page).toHaveURL(new RegExp(`/library/profiles/${house}$`));
   await expect(page.getByRole("heading", { level: 1 })).toContainText("House Soak");
   await expect(page.getByRole("status").filter({ hasText: "Version 2, attached from another Profile, is now this Profile's current version." })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Version history" }).getByRole("listitem")).toHaveText([/^Version 2 became current, attached from "Stray Soak"/]);
+  await expect(await versionHistory(page)).toHaveText([/^Version 2 became current, attached from "Stray Soak"/]);
   const recipes = page.getByRole("region", { name: "Recipes on this version" });
   await expect(recipes).toContainText("House Espresso");
   await expect(recipes).toContainText("Stray Espresso");
@@ -291,6 +305,42 @@ test("publishes a Draft that changes only the notes as an edit of the Profile it
   await expect(page.getByRole("status").filter({ hasText: "Its notes changed." })).toBeVisible();
   await expect(page.getByRole("region", { name: "Recipes on this version" })).toContainText("Text Espresso");
   await expect.poll(() => (tablet.profiles().find((record) => record.id === soakId)?.profile as Fields | undefined)?.notes, { timeout: 15_000 }).toBe("Reworded in a Draft");
+});
+
+test("publishes a Draft that changes only the notes, whose Profile gained a version while its page is open, as a return to the version it has the steps of", async ({ page }) => {
+  const lab = await createLocation(page, "Returning lab");
+  const tablet = await tabletAt(page, server, "Returning lab group", lab, "58058", { "/beans": [], "/bean-batches": [], "/grinders": [], "/profiles": [classicRecord], ...NO_DYE2_LISTS });
+  const soakId = String((await tablet.addProfile({ ...soak("Returning Soak"), target_weight: 49, notes: "First notes" })).id);
+  await expect.poll(async () => ((await (await page.request.get(`/api/profiles/${encodeURIComponent(soakId)}`)).json()) as { profile?: { profileId: string | null } }).profile?.profileId ?? null).not.toBeNull();
+  const made = await page.request.post("/api/recipes", { data: { locationId: lab.id, slot: 1, content: { name: "Returning Espresso", profileId: soakId } } });
+  expect(made.status(), await made.text()).toBe(201);
+
+  await page.goto(`/library/profiles/${encodeURIComponent(soakId)}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page).toHaveURL(/\/library\/drafts\//);
+  await inspector(page).getByRole("tab", { name: "Whole Profile" }).click();
+  await inspector(page).getByLabel("Notes", { exact: true }).fill("Reworded in a Draft");
+  await expect(page.getByText("saving…")).toHaveCount(0);
+  await expect(page.getByText("Will publish as an edit of Returning Soak's notes")).toBeVisible();
+  // Someone else publishes a newer version meanwhile, so the Draft's steps are no longer the current version's.
+  await publishVersion(page, soakId, 50);
+
+  // The dialog reads the Draft again as it opens: publishing it returns to Version 1, everywhere, rather than editing the notes.
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Publish the Draft" });
+  await expect(dialog).toHaveAccessibleDescription(/so publishing returns the Profile to Version 1\./);
+  await expect(dialog).not.toHaveAccessibleDescription(/^Edits/);
+  await expect(dialog.getByRole("list", { name: "Locations showing it" }).getByRole("listitem")).toHaveText(["Returning lab"]);
+  await expect(dialog.getByRole("list", { name: "Recipes that follow" }).getByRole("listitem")).toHaveText([/^Returning EspressoReturning lab, slot 1/]);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Publish", exact: true }).click();
+
+  await expect(page).toHaveURL(PROFILE_PAGE);
+  await expect(page.getByRole("status").filter({ hasText: "The Profile returned to Version 1, which is its current version again." })).toContainText("Shown at Returning lab.");
+  const history = await versionHistory(page);
+  await expect(history).toHaveCount(2);
+  await expect(history.first()).toContainText("Returned to Version 1");
+  await expect(page.getByRole("region", { name: "Versions" }).getByRole("listitem").filter({ hasText: /^Version 1/ })).toContainText("current");
 });
 
 test("checks a Draft made a separate Profile while its page is open as one, not as an edit of the Profile it started from", async ({ page }) => {
