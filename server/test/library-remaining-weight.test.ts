@@ -116,18 +116,27 @@ describe("A Bean Batch's Remaining Weight at a Location", { timeout: 120_000 }, 
   const put = (id: string, place: Place, body: Record_, as: AdminApi = api) => as.call("PUT", `/bean-batches/${id}/locations/${place.location.id}`, body);
   const versions = async (id: string) => (await api.get<{ versions: Version[] }>(`/bean-batches/${id}/history`)).versions;
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
+  /**
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
+   */
+  const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
+    const record = held(tablet, id);
+    return record !== undefined && (typeof weight !== "number" || record.weightRemaining === weight);
+  };
 
-  /** A batch of the Bean created at the Location, as the request's Location entry and content give it, once the Location's tablet holds it. */
+  /** A batch of the Bean created at the Location, as the request's Location entry and content give it, once the Location's tablet holds it with the weight given, if any. */
   async function batchAt(place: Place, entry: Record_ = {}, content: Record_ = {}): Promise<string> {
     const { batch } = await api.send<{ batch: BatchView }>("POST", "/bean-batches", { beanId: bean, content, locations: [{ locationId: place.location.id, ...entry }] }, 201);
-    await expect.poll(() => held(place.tablet, batch.id)).toBeTruthy();
+    await expect.poll(() => heldWithWeight(place.tablet, batch.id, entry.remainingWeight)).toBe(true);
     return batch.id;
   }
 
-  /** Adds the batch at another Location, with the weight given if any, once the Location's tablet holds it. */
+  /** Adds the batch at another Location, with the weight given if any, once the Location's tablet holds it with that weight. */
   async function addAt(id: string, place: Place, remainingWeight?: number): Promise<void> {
     expect((await put(id, place, { atLocation: true, ...(remainingWeight === undefined ? {} : { remainingWeight }) })).status).toBe(200);
-    await expect.poll(() => held(place.tablet, id)?.archived).toBe(false);
+    await expect.poll(() => held(place.tablet, id)?.archived === false && heldWithWeight(place.tablet, id, remainingWeight)).toBe(true);
   }
 
   /**

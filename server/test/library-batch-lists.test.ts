@@ -114,6 +114,15 @@ describe("A Bean Batch's Recipes and a Location's Bean Batches", { timeout: 120_
   const beanNamed = async (name: string) => (await api.send<{ bean: { id: string } }>("POST", "/beans", { content: { roaster: "Roux", name } }, 201)).bean.id;
   const idOf = (where: Place | LocationView) => ("location" in where ? where.location.id : where.id);
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
+  /**
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
+   */
+  const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
+    const record = held(tablet, id);
+    return record !== undefined && (typeof weight !== "number" || record.weightRemaining === weight);
+  };
   const namingOver = async (id: string, as: AdminApi = api) => (await as.get<{ batch: { recipes: NamingRecipe[] } }>(`/bean-batches/${id}`)).batch.recipes;
   const batchesAt = async (where: Place | LocationView, as: AdminApi = api) => (await as.get<{ batches: BatchHere[] }>(`/locations/${idOf(where)}/bean-batches`)).batches;
   /** The batch's row in the Location's list, or undefined where the list has none. */
@@ -130,10 +139,10 @@ describe("A Bean Batch's Recipes and a Location's Bean Batches", { timeout: 120_
   const move = (id: string, from: Place | LocationView, to: Place | LocationView, amount: number | "all" | "some") =>
     api.send("POST", `/bean-batches/${id}/moves`, { fromLocationId: idOf(from), toLocationId: idOf(to), amount });
 
-  /** A batch of a Bean created at the Location, once the Location's tablet holds it. */
+  /** A batch of a Bean created at the Location, once the Location's tablet holds it with the weight given, if any. */
   async function batchAt(place: Place, entry: Record_ = {}, content: Record_ = {}, of: string = bean): Promise<string> {
     const { batch } = await api.send<{ batch: { id: string } }>("POST", "/bean-batches", { beanId: of, content, locations: [{ locationId: place.location.id, ...entry }] }, 201);
-    await expect.poll(() => held(place.tablet, batch.id)).toBeTruthy();
+    await expect.poll(() => heldWithWeight(place.tablet, batch.id, entry.remainingWeight)).toBe(true);
     return batch.id;
   }
 

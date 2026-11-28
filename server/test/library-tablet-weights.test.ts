@@ -92,6 +92,15 @@ describe("A tablet's record of a Bean Batch holds its Location's Remaining Weigh
   const put = (id: string, place: Bar, body: Record_) => api.call("PUT", `/bean-batches/${id}/locations/${place.location.id}`, body);
   const history = (id: string) => api.get<{ versions: Version[]; lostEdits: unknown[] }>(`/bean-batches/${id}/history`);
   const held = (tablet: SimulatedTablet, id: string) => tablet.batches().find((record) => globalIdOf(record) === id);
+  /**
+   * Whether the tablet holds the batch and, where a weight is given, that weight. Decaid's create takes no remaining
+   * weight and starts it at the roasted weight, so the plugin writes one that differs with a second request, over any weight
+   * entered on the tablet in between (#755).
+   */
+  const heldWithWeight = (tablet: SimulatedTablet, id: string, weight?: unknown) => {
+    const record = held(tablet, id);
+    return record !== undefined && (typeof weight !== "number" || record.weightRemaining === weight);
+  };
   const weightOn = (place: Bar, id: string) => held(place.tablet, id)?.weightRemaining;
   /** Waits until each of the tablets holds the weight on its record of the batch. */
   const holds = async (id: string, weight: number | null, ...places: Bar[]) => {
@@ -100,18 +109,18 @@ describe("A tablet's record of a Bean Batch holds its Location's Remaining Weigh
   const move = (id: string, from: Bar, to: Bar, amount: number | "all") =>
     api.send<{ batch: BatchView }>("POST", `/bean-batches/${id}/moves`, { fromLocationId: from.location.id, toLocationId: to.location.id, amount });
 
-  /** A batch of the Bean created at the bar with the weight given, if any, once both of its tablets hold it. */
+  /** A batch of the Bean created at the bar with the weight given, if any, once both of its tablets hold it with that weight. */
   async function batchAtBar(remainingWeight?: number): Promise<string> {
     const entry = { locationId: one.location.id, ...(remainingWeight === undefined ? {} : { remainingWeight }) };
     const { batch } = await api.send<{ batch: BatchView }>("POST", "/bean-batches", { beanId: bean, content: {}, locations: [entry] }, 201);
-    for (const place of [one, two]) await expect.poll(() => held(place.tablet, batch.id), WAIT).toBeTruthy();
+    for (const place of [one, two]) await expect.poll(() => heldWithWeight(place.tablet, batch.id, remainingWeight), WAIT).toBe(true);
     return batch.id;
   }
 
-  /** Adds the batch at the annex with the weight given, once its tablet holds it. */
+  /** Adds the batch at the annex with the weight given, once its tablet holds it with that weight. */
   async function addAtAnnex(id: string, remainingWeight: number): Promise<void> {
     expect((await put(id, annex, { atLocation: true, remainingWeight })).status).toBe(200);
-    await expect.poll(() => held(annex.tablet, id)?.archived, WAIT).toBe(false);
+    await expect.poll(() => held(annex.tablet, id)?.archived === false && heldWithWeight(annex.tablet, id, remainingWeight), WAIT).toBe(true);
   }
 
   /** The Shot a Machine pulls with the batch in its Workflow, named by its tablet's own id for it, measuring that dose. */
