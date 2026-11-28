@@ -339,8 +339,10 @@ export class PublishingService {
       const { places, held: into } = await lockForCurrent(tx, target.versionId);
       const from = await lockProfileOf(tx, source.versionId);
       if (!from) throw new NotFoundException("No such Profile");
-      // Each read before the locks, so either may have been attached to another Profile meanwhile, which is then not the one named.
-      if ((source.profileId !== null && from.id !== source.profileId) || (target.profileId !== null && into.id !== target.profileId))
+      // Each read before the locks, so either may have been attached to another Profile meanwhile, which is then not the one named. A row read
+      // before it was placed in a Profile can't be told so, and is placed now, so the attach is tried again.
+      if (source.profileId === null || target.profileId === null) throw new ConflictException("The server is still gathering this Profile's versions: try again in a moment");
+      if (from.id !== source.profileId || into.id !== target.profileId)
         throw new ConflictException("One of the two Profiles was attached to another Profile while this waited: read them again");
       if (from.id === into.id) throw new BadRequestException("A Profile can't be attached to itself: name another Profile");
       const rows = await tx.$queryRaw<{ id: string; profileId: string; number: number | null; bundled: boolean; archived: boolean; title: string | null }[]>`

@@ -3289,7 +3289,9 @@ Profile by hand all end in it. In the caller's transaction it:
   them; the version it replaces keeps them as it had them;
 - shows the version at every Location showing the Profile and hides the one
   it replaces there (`showAt`), so tablets are then written as for any
-  change of what a Location shows;
+  change of what a Location shows; an earlier version Archived before it was
+  one of the Profile's is restored, and hidden at any other Location it was
+  still shown at, which nothing checked;
 - sets `content.profileId` of every Recipe naming any of the Profile's
   versions, Archived ones too, with no entry in the Recipe's history and no
   change of its `field_edits`: a follow, not an edit. Each Recipe's record
