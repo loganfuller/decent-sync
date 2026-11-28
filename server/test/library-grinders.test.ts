@@ -240,6 +240,10 @@ describe("Grinders belonging to a Location", () => {
 
     await one.deleteGrinder(deleted.record.id);
     await expect.poll(async () => (await libraryGrinder("Deleted Niche")).archived).toBe(true);
+    // The list and the read of it say when it was Archived, and by the Machine whose tablet deleted it (#740).
+    const byTablet = { archivedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), archivedBy: { machine: { id: expect.any(String), name: "Deleted lab 1" }, tabletId: expect.any(String), barista: null, account: null, connectedApp: null } };
+    expect(await libraryGrinder("Deleted Niche")).toMatchObject(byTablet);
+    expect(await viewGrinder(deleted.grinder.id)).toMatchObject(byTablet);
     const archived = await holds(two, deleted.grinder.id, { archived: true });
     expect(two.writes.some((write) => write.startsWith("DELETE"))).toBe(false);
     // The tablet that deleted it holds it no more, and is not written it again.
@@ -249,12 +253,14 @@ describe("Grinders belonging to a Location", () => {
     // Un-archived on the other tablet, it is restored: offered at the lab again, it is written again to the tablet that deleted it.
     await two.editGrinder(archived.id, { archived: false });
     await expect.poll(async () => (await libraryGrinder("Deleted Niche")).archived).toBe(false);
+    expect(await viewGrinder(deleted.grinder.id)).toMatchObject({ archivedAt: null, archivedBy: null });
     await holds(one, deleted.grinder.id, { archived: false });
 
     // Another archived on a tablet is archived on the other, and un-archived there once un-archived on the first.
     const { record, grinder } = await enterGrinder(one, two, "Archived EK43");
     await one.editGrinder(record.id, { archived: true });
     await expect.poll(async () => (await libraryGrinder("Archived EK43")).archived).toBe(true);
+    expect((await viewGrinder(grinder.id)) as unknown).toMatchObject({ archivedAt: expect.any(String), archivedBy: { machine: { name: "Deleted lab 1" }, account: null } });
     await holds(two, grinder.id, { archived: true });
     await one.editGrinder(record.id, { archived: false });
     await expect.poll(async () => (await libraryGrinder("Archived EK43")).archived).toBe(false);

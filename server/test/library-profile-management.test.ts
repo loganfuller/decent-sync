@@ -153,6 +153,10 @@ describe("Profiles in the management interface", () => {
     const archived = await archive(id, true);
     expect(archived.status, await archived.clone().text()).toBe(200);
     expect(((await archived.json()) as { profile: ProfileView }).profile).toMatchObject({ archived: true, shownAt: [] });
+    // The read of it and the list say when it was Archived, and by the account that did (#740).
+    const byAccount = { archivedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), archivedBy: { machine: null, tabletId: null, account: { id: expect.any(String), name: "Ada Admin" }, connectedApp: null } };
+    expect(await viewProfile(id)).toMatchObject(byAccount);
+    expect((await api.get<{ profiles: { id: string }[] }>("/profiles")).profiles.find((profile) => profile.id === id)).toMatchObject(byAccount);
     for (const tablet of [...lab.tablets, ...cafe.tablets, ...elsewhere.tablets]) await expect.poll(() => visibilityOn(tablet, id)).toBe("hidden");
     // Each Location's state of it is kept, and Archiving it again changes nothing.
     expect((await viewProfile(id)).locations.map((here) => [here.location.name, here.shown])).toEqual([

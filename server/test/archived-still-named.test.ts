@@ -210,4 +210,84 @@ describe("Where an Archived item is still named", { timeout: 120_000 }, () => {
     expect((await found("recipe", { name: "huila" })).map((item) => item.id).sort()).toEqual([recipes.cafe, recipes.lab].sort());
     expect((await found("recipe", { name: "huila", archived: true })).map((item) => item.id)).toEqual([recipes.archived]);
   });
+
+  it("says when each item was Archived and what Archived it, in its list and read alone, to assistants too, a Staff member reading no account's name, and neither once restored (#740)", async () => {
+    const adminId = (await api.get<{ account: { id: string } }>("/session")).account.id;
+    const staff = await api.staffAt("since-staff@example.com", cafe);
+    const bean = await create("/beans", { content: { roaster: "Roux", name: "Since Huila" } });
+    const ids: Partial<Record<Kind, string>> = {
+      bean,
+      beanBatch: await create("/bean-batches", { beanId: bean, content: { roastDate: "2026-09-01" }, locations: [{ locationId: cafe.id }] }),
+      grinder: await create("/grinders", { locationId: cafe.id, content: { model: "Since EK43" } }),
+      basket: await create("/baskets", { locationId: cafe.id, content: { name: "Since 18g" } }),
+      tool: await create("/tools", { locationId: cafe.id, content: { name: "Since WDT" } }),
+      recipe: await create("/recipes", { locationId: cafe.id, slot: 3, content: { name: "Since espresso", dose: 18 } }),
+    };
+    interface Since {
+      id: string;
+      archivedAt: string | null;
+      archivedBy: { machine: unknown; tabletId: unknown; account: { id: string; name: string | null } | null; connectedApp: unknown } | null;
+    }
+    /** The item in its kind's list, as the account reads it: a Recipe's is its Location's. */
+    const listed = async (kind: Kind, id: string, as = api) => {
+      const path = kind === "recipe" ? `/locations/${cafe.id}/recipes` : KINDS[kind].path;
+      const lists = await as.get<Record<string, Since[]>>(path);
+      return Object.values(lists)[0]!.find((item) => item.id === id)!;
+    };
+    const none = { archivedAt: null, archivedBy: null };
+    for (const [kind, id] of Object.entries(ids) as [Kind, string][]) {
+      expect(await read<Since>(kind, id), kind).toMatchObject(none);
+      expect(await listed(kind, id), kind).toMatchObject(none);
+
+      const before = Date.now();
+      await archive(kind, id);
+      const one = await read<Since>(kind, id);
+      // By the Admin, in the management interface: no tablet and no Connected App.
+      expect(one.archivedBy, kind).toEqual({ machine: null, tabletId: null, barista: null, account: { id: adminId, name: "Ada Admin" }, connectedApp: null });
+      expect(Date.parse(one.archivedAt!), kind).toBeGreaterThanOrEqual(before - 1000);
+      expect(Date.parse(one.archivedAt!), kind).toBeLessThanOrEqual(Date.now() + 1000);
+      const inList = await listed(kind, id);
+      expect({ archivedAt: inList.archivedAt, archivedBy: inList.archivedBy }, kind).toEqual({ archivedAt: one.archivedAt, archivedBy: one.archivedBy });
+      // An assistant reads the same instant and source, alone and in what it finds.
+      const read_ = await got<Since>(kind, id);
+      expect(Date.parse(read_.archivedAt!), kind).toBe(Date.parse(one.archivedAt!));
+      expect(read_.archivedBy, kind).toEqual(one.archivedBy);
+      const [inFound] = (await found(kind, { archived: true })).filter((item) => item.id === id) as unknown as Since[];
+      expect(Date.parse(inFound!.archivedAt!), kind).toBe(Date.parse(one.archivedAt!));
+      expect(inFound!.archivedBy, kind).toEqual(one.archivedBy);
+      // A Staff member reads the account by its id alone, as in the item's history.
+      expect((await staff.get<Record<string, Since>>(`${KINDS[kind].path}/${id}`))[KINDS[kind].one]!.archivedBy?.account, kind).toEqual({ id: adminId, name: null });
+      expect((await listed(kind, id, staff)).archivedBy?.account, kind).toEqual({ id: adminId, name: null });
+
+      await archive(kind, id, false);
+      expect(await read<Since>(kind, id), kind).toMatchObject(none);
+      expect(await listed(kind, id), kind).toMatchObject(none);
+      expect(await got<Since>(kind, id), kind).toMatchObject(none);
+    }
+
+    // Archived again, by a Staff member: the latest change to whether it is Archived is what is read.
+    await staff.send("PUT", `/grinders/${ids.grinder}/archived`, { archived: true });
+    const staffId = (await staff.get<{ account: { id: string } }>("/session")).account.id;
+    expect((await read<Since>("grinder", ids.grinder!)).archivedBy?.account).toEqual({ id: staffId, name: "Staff" });
+
+    // An item Archived with no version saying so, as nothing the server writes leaves one: Archived, with neither.
+    await prisma.itemVersion.deleteMany({ where: { kind: "tool", itemId: ids.tool! } });
+    await prisma.$executeRaw`UPDATE tools SET archived = true WHERE id = ${ids.tool}::uuid`;
+    expect(await read<Since & { archived: boolean }>("tool", ids.tool!)).toMatchObject({ archived: true, ...none });
+    expect(await listed("tool", ids.tool!)).toMatchObject(none);
+  });
+
+  it("lists a Bean's batches each with where it was finished, as the read of one does (#740)", async () => {
+    const bean = await create("/beans", { content: { roaster: "Roux", name: "Finished Huila" } });
+    const batch = await create("/bean-batches", { beanId: bean, content: { roastDate: "2026-08-01" }, locations: [{ locationId: cafe.id }] });
+    await api.send("PUT", `/bean-batches/${batch}/locations/${cafe.id}`, { atLocation: false });
+    const one = await read<{ finished: { location: LocationView; finishedAt: string }[] }>("beanBatch", batch);
+    expect(one.finished).toEqual([{ location: expect.objectContaining({ id: cafe.id }), remainingWeight: null, finishedAt: expect.any(String) }]);
+    const ofBean = (await read<{ batches: { id: string; finished: unknown[] }[] }>("bean", bean)).batches;
+    expect(ofBean).toEqual([expect.objectContaining({ id: batch, finished: one.finished })]);
+    const { batches } = await api.get<{ batches: { id: string; finished: unknown[] }[] }>("/bean-batches");
+    expect(batches.find((each) => each.id === batch)!.finished).toEqual(one.finished);
+    const found_ = await assistant.call<{ beanBatches: { id: string; finished: { location: { id: string } }[] }[] }>("find_library_items", { kind: "beanBatch", name: "Finished Huila" });
+    expect(found_.beanBatches[0]!.finished.map((here) => here.location.id)).toEqual([cafe.id]);
+  });
 });

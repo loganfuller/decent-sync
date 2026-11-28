@@ -49,14 +49,14 @@ export class ProfilesController {
   /** One row for each Profile (`ProfilesService.list`), with its own id beside its current version's Decaid id. */
   @AllowStaff()
   @Get()
-  async list(): Promise<{ profiles: ProfileSummary[] }> {
-    return { profiles: await this.profiles.list() };
+  async list(@CurrentScope() scope: Scope): Promise<{ profiles: ProfileSummary[] }> {
+    return { profiles: await this.profiles.list(scope) };
   }
 
   @AllowStaff()
   @Get(":id")
-  async get(@Param("id") id: string): Promise<{ profile: ProfileView }> {
-    return { profile: await this.profiles.get(readProfileId(id)) };
+  async get(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ profile: ProfileView }> {
+    return { profile: await this.profiles.get(readProfileId(id), scope) };
   }
 
   /**
@@ -102,7 +102,7 @@ export class ProfilesController {
   async edit(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
     const edited = await this.edits.editProfile(currentVersionId, readContentEdit("profile", body), managementEditor(session.account.id));
-    return { profile: await this.profiles.get(edited) };
+    return { profile: await this.profiles.get(edited, session.scope) };
   }
 
   /**
@@ -157,7 +157,7 @@ export class ProfilesController {
   ): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
     const shown = await this.edits.showProfile(currentVersionId, readLocationId(locationId).toLowerCase(), readShown(body), managementEditor(session.account.id), session.scope);
-    return { profile: await this.profiles.get(shown) };
+    return { profile: await this.profiles.get(shown, session.scope) };
   }
 
   /** Archives it or restores it: `{ archived }`. */
@@ -166,7 +166,7 @@ export class ProfilesController {
   async archive(@Param("id") id: string, @Body() body: unknown, @CurrentSession() session: SignedIn): Promise<{ profile: ProfileView }> {
     const { currentVersionId } = await this.profiles.addressed(readProfileId(id));
     const archived = await this.edits.archiveProfile(currentVersionId, readArchived(body), managementEditor(session.account.id));
-    return { profile: await this.profiles.get(archived) };
+    return { profile: await this.profiles.get(archived, session.scope) };
   }
 
   /**

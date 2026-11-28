@@ -28,39 +28,39 @@ abstract class EquipmentController {
     private readonly prisma: PrismaService,
   ) {}
 
-  protected list(): Promise<EquipmentSummary[]> {
-    return this.equipment.list(this.kind);
+  protected list(scope: Scope): Promise<EquipmentSummary[]> {
+    return this.equipment.list(this.kind, scope);
   }
 
-  protected get(id: string): Promise<EquipmentView> {
-    return this.equipment.get(this.kind, readEquipmentId(this.kind, id));
+  protected get(id: string, scope: Scope): Promise<EquipmentView> {
+    return this.equipment.get(this.kind, readEquipmentId(this.kind, id), scope);
   }
 
   /** Creates one, shown at the Location: `{ locationId, content }`, its name required. 409, with the `existing` item and whether it is Archived, if one has its name. */
   protected async create(body: unknown, session: SignedIn): Promise<EquipmentView> {
     const { locationId, content } = readNewEquipment(this.kind, body);
-    return this.equipment.get(this.kind, await this.edits.createEquipment(this.kind, locationId, content, managementEditor(session.account.id), session.scope));
+    return this.equipment.get(this.kind, await this.edits.createEquipment(this.kind, locationId, content, managementEditor(session.account.id), session.scope), session.scope);
   }
 
   /** Edits its content: `{ content }`, each field to change, null to clear it. */
   protected async edit(id: string, body: unknown, session: SignedIn): Promise<EquipmentView> {
     const itemId = readEquipmentId(this.kind, id);
     await this.edits.editEquipment(this.kind, itemId, readContentEdit(this.kind, body), managementEditor(session.account.id));
-    return this.equipment.get(this.kind, itemId);
+    return this.equipment.get(this.kind, itemId, session.scope);
   }
 
   /** Archives it or restores it: `{ archived }`. */
   protected async archive(id: string, body: unknown, session: SignedIn): Promise<EquipmentView> {
     const itemId = readEquipmentId(this.kind, id);
     await this.edits.archiveEquipment(this.kind, itemId, readArchived(body), managementEditor(session.account.id));
-    return this.equipment.get(this.kind, itemId);
+    return this.equipment.get(this.kind, itemId, session.scope);
   }
 
   /** Shows it at the Location or hides it there: `{ shown }`. */
   protected async show(id: string, locationId: string, body: unknown, session: SignedIn): Promise<EquipmentView> {
     const itemId = readEquipmentId(this.kind, id);
     await this.edits.showEquipment(this.kind, itemId, readLocationId(locationId).toLowerCase(), readShown(body), managementEditor(session.account.id), session.scope);
-    return this.equipment.get(this.kind, itemId);
+    return this.equipment.get(this.kind, itemId, session.scope);
   }
 
   /** Deletes it from the Library and from every tablet that holds it, unless a Shot or a Recipe names it. */
@@ -83,8 +83,8 @@ export class BasketsController extends EquipmentController {
 
   @AllowStaff()
   @Get()
-  async all(): Promise<{ baskets: EquipmentSummary[] }> {
-    return { baskets: await this.list() };
+  async all(@CurrentScope() scope: Scope): Promise<{ baskets: EquipmentSummary[] }> {
+    return { baskets: await this.list(scope) };
   }
 
   @AllowStaff()
@@ -95,8 +95,8 @@ export class BasketsController extends EquipmentController {
 
   @AllowStaff()
   @Get(":id")
-  async one(@Param("id") id: string): Promise<{ basket: EquipmentView }> {
-    return { basket: await this.get(id) };
+  async one(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ basket: EquipmentView }> {
+    return { basket: await this.get(id, scope) };
   }
 
   @AllowStaff()
@@ -140,8 +140,8 @@ export class ToolsController extends EquipmentController {
 
   @AllowStaff()
   @Get()
-  async all(): Promise<{ tools: EquipmentSummary[] }> {
-    return { tools: await this.list() };
+  async all(@CurrentScope() scope: Scope): Promise<{ tools: EquipmentSummary[] }> {
+    return { tools: await this.list(scope) };
   }
 
   @AllowStaff()
@@ -152,8 +152,8 @@ export class ToolsController extends EquipmentController {
 
   @AllowStaff()
   @Get(":id")
-  async one(@Param("id") id: string): Promise<{ tool: EquipmentView }> {
-    return { tool: await this.get(id) };
+  async one(@Param("id") id: string, @CurrentScope() scope: Scope): Promise<{ tool: EquipmentView }> {
+    return { tool: await this.get(id, scope) };
   }
 
   @AllowStaff()

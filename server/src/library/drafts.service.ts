@@ -23,7 +23,7 @@ import {
   textEditOf,
   widestLimits,
 } from "@decent-sync/protocol";
-import type { Scope } from "../accounts/scope.js";
+import { NOTHING, type Scope } from "../accounts/scope.js";
 import { DraftPublishing, Prisma } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma.service.js";
 import type { Editor } from "./history.js";
@@ -222,12 +222,12 @@ export class DraftsService {
     let publishesAs: DraftPublishesAs = "separate";
     if (start.kind === "profile") {
       // Either starts from the version named, a Profile's own id naming its current one (ADR-0038).
-      const item = await this.profiles.get(start.profileId);
+      const item = await this.profiles.get(start.profileId, NOTHING);
       if (!item.profile) throw new ConflictException(`Profile ${item.id}'s profile can't be read as Decaid reads one, so no Draft can start from it`);
       if (start.publishesAs === "version" && item.bundled)
         throw new ConflictException(`"${item.title ?? item.id}" is one of Decaid's bundled Profiles, which only Duplicate starts a Draft from, as a separate Profile`);
       // A new version started from an earlier one has that version's steps and the Profile's title, author and notes, which are its current version's.
-      const text = start.publishesAs === "version" && item.current.id !== item.id ? profileTextOf((await this.profiles.get(item.current.id)).profile) : {};
+      const text = start.publishesAs === "version" && item.current.id !== item.id ? profileTextOf((await this.profiles.get(item.current.id, NOTHING)).profile) : {};
       profile = start.publishesAs === "version" ? { ...item.profile, ...text } : { ...item.profile, title: `${item.profile.title.trim() || "Profile"}${COPY}` };
       startedFromId = item.id;
       publishesAs = start.publishesAs;
@@ -341,7 +341,7 @@ export class DraftsService {
     // Every profile stored was read so as it was saved, so this is never null but for a row written outside the server.
     if (!profile) throw new ConflictException(`Draft ${row.id}'s profile can't be read as Decaid reads one`);
     const [started, models] = await Promise.all([this.startedFrom([row]), accountModels(this.prisma)]);
-    const from = row.startedFromId === null ? null : await this.profiles.get(row.startedFromId).catch((caught: unknown) => (caught instanceof NotFoundException ? null : Promise.reject(caught)));
+    const from = row.startedFromId === null ? null : await this.profiles.get(row.startedFromId, NOTHING).catch((caught: unknown) => (caught instanceof NotFoundException ? null : Promise.reject(caught)));
     const publishesAs = row.publishesAs === DraftPublishing.VERSION ? "version" : "separate";
     const { over, ...context } = await this.checkContext(profile, models, { startedFrom: row.startedFromId === null ? null : { id: row.startedFromId }, publishesAs, createdAt: row.createdAt });
     const id = profileId(profile);

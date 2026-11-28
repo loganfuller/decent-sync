@@ -1,13 +1,15 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { RECIPE_NONE_AT_ZERO, isZero, steamTimeOf } from "@decent-sync/protocol";
+import type { Scope } from "../accounts/scope.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
 import { recordedText, shownDuration } from "../shots/extraction.js";
 import { referenceProfileDiffers, shotListedSql, shotProfileSql } from "../shots/links.js";
+import { type ArchivedSince, NOT_ARCHIVED, archivedSince } from "./archived-since.js";
 import { isObject } from "./listed.js";
 
 /** A Recipe as the REST API returns it. */
-export interface RecipeView {
+export interface RecipeView extends ArchivedSince {
   id: string;
   /** Its name, from its content; null where its content has none. */
   name: string | null;
@@ -144,31 +146,32 @@ export class RecipesService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** The Location's Recipes, each with its Reference Shot: those in its slots, in slot order, then the rest, by name, ignoring case; 404 for no such Location. */
-  async atLocation(locationId: string): Promise<RecipeView[]> {
+  async atLocation(locationId: string, scope: Scope): Promise<RecipeView[]> {
     const location = await this.prisma.location.findUnique({ where: { id: locationId } });
     if (!location) throw new NotFoundException("No such Location");
     const rows = await this.prisma.$queryRaw<RecipeRow[]>`
       SELECT id::text AS id, content, location_id::text AS "locationId", slot, archived, created_at AS "createdAt", reference_shot_id AS "referenceShotId"
       FROM recipes WHERE location_id = ${locationId}::uuid`;
     const here = viewLocation(location);
-    const [uses, shots] = await Promise.all([this.uses(rows), this.referenceShots(rows)]);
+    const [uses, shots, since] = await Promise.all([this.uses(rows), this.referenceShots(rows), archivedSince(this.prisma, "recipe", rows, scope)]);
     return rows
-      .map((row) => view(row, here, uses, shots))
+      .map((row) => view(row, here, uses, shots, since))
       .sort((a, b) => compareSlots(a.slot, b.slot) || compareText(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
   /** A Recipe, with its Reference Shot; 404 for none. */
-  async get(id: string): Promise<RecipeView> {
+  async get(id: string, scope: Scope): Promise<RecipeView> {
     const [row] = await this.prisma.$queryRaw<RecipeRow[]>`
       SELECT id::text AS id, content, location_id::text AS "locationId", slot, archived, created_at AS "createdAt", reference_shot_id AS "referenceShotId"
       FROM recipes WHERE id = ${id}::uuid`;
     if (!row) throw notFound();
-    const [location, uses, shots] = await Promise.all([
+    const [location, uses, shots, since] = await Promise.all([
       row.locationId === null ? null : this.prisma.location.findUnique({ where: { id: row.locationId } }),
       this.uses([row]),
       this.referenceShots([row]),
+      archivedSince(this.prisma, "recipe", [row], scope),
     ]);
-    return view(row, location ? viewLocation(location) : null, uses, shots);
+    return view(row, location ? viewLocation(location) : null, uses, shots, since);
   }
 
   /**
@@ -196,7 +199,7 @@ export class RecipesService {
     const places = new Map(locations.map((location) => [location.id, viewLocation(location)]));
     return rows
       .map((row) => ({
-        recipe: view(row, row.locationId === null ? null : (places.get(row.locationId) ?? null), uses, shots),
+        recipe: view(row, row.locationId === null ? null : (places.get(row.locationId) ?? null), uses, shots, new Map()),
         loadedOn: loaded
           .filter((machine) => machine.recipeId === row.id)
           .map(({ id, name }) => ({ id, name }))
@@ -303,7 +306,7 @@ function referenceShotView(shot: ReferenceShotRow, content: unknown): ReferenceS
   };
 }
 
-function view(row: RecipeRow, location: LocationView | null, { names, at }: Names, shots: ReadonlyMap<string, ReferenceShotRow>): RecipeView {
+function view(row: RecipeRow, location: LocationView | null, { names, at }: Names, shots: ReadonlyMap<string, ReferenceShotRow>, since: ReadonlyMap<string, ArchivedSince>): RecipeView {
   const referenceShot = row.referenceShotId === null ? undefined : shots.get(row.referenceShotId);
   // A dose or RPM of 0, as 1.10.0 may take one in, is none; a grind setting of 0 is a dial position.
   const stored = Object.fromEntries(Object.entries(isObject(row.content) ? row.content : {}).filter(([field, value]) => !((RECIPE_NONE_AT_ZERO as readonly string[]).includes(field) && isZero(value))));
@@ -339,6 +342,7 @@ function view(row: RecipeRow, location: LocationView | null, { names, at }: Name
     location,
     slot: row.slot,
     archived: row.archived,
+    ...(since.get(row.id) ?? NOT_ARCHIVED),
     createdAt: row.createdAt.toISOString(),
     content,
     uses,

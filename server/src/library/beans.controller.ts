@@ -26,8 +26,8 @@ export class BeansController {
 
   @AllowStaff()
   @Get()
-  async list(): Promise<{ beans: BeanSummary[] }> {
-    return { beans: await this.beans.list() };
+  async list(@CurrentScope() scope: Scope): Promise<{ beans: BeanSummary[] }> {
+    return { beans: await this.beans.list(scope) };
   }
 
   /** Creates a Bean: `{ content }`, its roaster and name required. 409, with the `existing` Bean, if one has them. */
