@@ -832,10 +832,16 @@ describe("Machine identity", () => {
         await expectRefusal(revoked, "bad_token");
         expect(await current.message(0)).toMatchObject({ type: "welcome" });
         expect(await api.machineNamed(name)).toMatchObject({ online: true, identification: "identified" });
-        // A heartbeat answered and nothing else: the refusal closed nothing of the current connection's.
+        // A heartbeat answered and nothing else: the refusal closed nothing of the current connection's. Binding the
+        // hardware notifies a Library change. Heard after this connection's writer starts, it wakes the writer, whose first
+        // look tells the tablet that its Machine, in no Location, takes part nowhere: a captureOnly notice, before or after
+        // the heartbeat's answer. Heard before, it wakes no writer and nothing is sent (#754).
         current.send({ type: "heartbeat" });
-        expect(await current.message(1)).toEqual({ type: "heartbeat" });
-        expect(current.messages).toHaveLength(2);
+        const notice = (message: unknown) => (message as { type: string }).type === "captureOnly";
+        const others = () => current.messages.filter((message) => !notice(message));
+        await expect.poll(others, { timeout: 15_000 }).toHaveLength(2);
+        expect(others()).toEqual([expect.objectContaining({ type: "welcome" }), { type: "heartbeat" }]);
+        expect([[], [{ type: "captureOnly", captureOnly: true }]]).toContainEqual(current.messages.filter(notice));
       }
     });
   });
