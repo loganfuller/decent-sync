@@ -9,7 +9,7 @@ A Profile is the program a Machine follows while pulling a Shot, such as a press
 
 A Profile has one row in the **Profiles** list and one page, whatever versions it has had. This page covers reading a Profile, its Profile Versions, editing a Draft on its graph, trying it with Trial Shots, and publishing. The terms in capitals are defined in the [Glossary](../../reference/glossary/). Which Locations show a Profile is covered in [Library and Recipes](../library-and-recipes/#show-or-hide-a-profile-basket-or-tool).
 
-An Admin can do everything here. Staff can too, with two limits: they follow a Draft only on a Machine at a Location they work at, and show a Profile they publish, or a version they return to, only at such Locations. Marking a Location for trying Drafts is an Admin's alone. A Viewer reads Profiles and sees no Drafts.
+An Admin can do everything here. Staff can too, with three limits. They follow a Draft only on a Machine at a Location they work at. They show a separate Profile they publish only at such Locations. And they publish a new version of a Profile, return it to an earlier version or attach it to another only when they work at every Location showing it, as each of those changes the Profile everywhere at once: otherwise the dialog names the Locations that stop them, and an Admin does it. Marking a Location for trying Drafts is an Admin's alone. A Viewer reads Profiles and sees no Drafts.
 
 ## Read a Profile
 
@@ -67,25 +67,27 @@ Each control can still be changed after. **Lay another Shot over it** swaps the 
 
 ## Profile Versions
 
-A Profile Version is one set of steps a Profile has had. A change to a Profile's steps makes a new version; the Profile keeps its row in the list, its page and its address. The **Versions** card lists them, the latest first, named **Version 1**, **Version 2** and so on in the order they joined the Profile, each with when and by whom it was saved, where it is shown and how many Shots it has. One is marked **current**: the one the Profile's Locations show and its Recipes hold. A number is never given to another version.
+A Profile Version is one set of steps a Profile has had. A change to a Profile's steps makes a new version; the Profile keeps its row in the list, its page and its address. The **Versions** card lists them, the latest first, named **Version 1**, **Version 2** and so on in the order they joined the Profile, each with when and by whom it was saved, where it is shown and how many Shots it has. One is marked **current**: the one every Location showing the Profile shows, and every Recipe on it holds. It is the same everywhere. A number is never given to another version.
 
 - **Compare** opens two versions side by side: **What differs** lists the rows where their steps differ, and **How each runs, simulated** draws both on the same puck in one graph.
-- **Return to it** shows an earlier version again in place of the current one ([Return to an earlier version](#return-to-an-earlier-version)).
+- **Return to it** makes an earlier version the current one again, everywhere ([Return to an earlier version](#return-to-an-earlier-version)).
+- **Edit from it** starts a Draft from that version's steps, which publishes as the Profile's next version.
+- **Version history**, closed until you open it, lists each change of the current version, the newest first: which version became current, when, and who made it so. A return is an entry of its own, and an attached version says which Profile it came from.
 - **Machines on an earlier version** names each Machine whose Workflow still holds an earlier version's steps with no Recipe loaded. Nothing changes its Workflow for you: the next pick of the Profile on its tablet takes the current version. A Machine with a Loaded Recipe follows that Recipe, so is never listed.
 
-Opening an earlier version, from the card or from a link saved before the Profile changed, shows the Profile at that version: its steps, its simulation and its Shots, with a link to the Profile's page and **Duplicate** to start a new Profile from those steps. Where the Profile is shown, its Recipes, its title, author and notes, and **Edit** are on that page.
+Opening an earlier version, from the card or from a link saved before the Profile changed, shows the Profile at that version: its steps, its simulation and its Shots, with a link to the Profile's page, **Edit from this version** to start a Draft from those steps, and **Duplicate** to start a new Profile from them. Where the Profile is shown, its Recipes, and its title, author and notes are on that page.
 
 Some Profiles are not versions of another:
 
 - A **Duplicate** is a Profile of its own, with versions of its own. Its row in the list and its page say the Profile it was **started from**.
-- A version that did not take the old one's place everywhere is a Profile of its own too, started from the old one: one published at some of the Locations showing the Profile, or while a Recipe that is not Archived still names the old one. So is new steps saved beside a Profile on a tablet, as Streamline's Save As New does.
+- New steps saved beside a Profile on a tablet, as Streamline's Save As New does, are a Profile of their own too, started from that one. Where such a Profile is really the newest version of another, [attach it](#attach-a-profile-to-another).
 - Each of Decaid's bundled Profiles has one version, and says **Bundled with Decaid**. Steps saved from one are a Profile of their own.
 
 ## Start a Draft
 
 Every change to a Profile's steps starts as a Draft. There are three ways to start one.
 
-- **Edit**, on a Profile's page. The Draft publishes as a new version of that Profile. A Profile bundled with Decaid offers no **Edit**.
+- **Edit**, on a Profile's page. The Draft publishes as the next version of that Profile. A Profile bundled with Decaid offers no **Edit**. **Edit from it**, beside an earlier version in the **Versions** card, starts from that version's steps instead, with the Profile's title, author and notes as they are now.
 - **Duplicate**, on a Profile's page, bundled ones included. The Draft publishes as a separate Profile, with " copy" after its title.
 - **New Profile**, on the **Profiles** tab. Start from one of six shapes, duplicate a Profile from the Library, or import a profile file.
 
@@ -178,22 +180,29 @@ A Shot pulled on the following Machine with the Draft's steps is a Trial Shot. N
 ## Publish a Draft
 
 1. On the Draft's page press **Publish**. It is offered once nothing in the Draft's checks stops it. A Draft started with a Profile's **Edit** must also change something.
-2. Read **What changed**, the steps that differ from what it started from.
-3. Under **Show it at**, choose the Locations to show it at. For a new version, those showing the old one start ticked. At least one is needed.
-4. For a new version, choose the Recipes to move to it. Each is listed under its Location as **Move**, with its slot and whether a Machine has it loaded now, and starts ticked: untick any that should stay on the old version.
-5. Press **Publish**.
+2. Read what the dialog lists. For a new version it asks for nothing, and says what is about to change:
+   - **What changed from the current version**, the steps that differ, and any of the title, author and notes you changed.
+   - **Locations showing it**, each of which shows the new version from then on.
+   - **Recipes that follow**, each with its Location, its slot and the Machines that have it loaded now, which take the new steps.
+3. For a separate Profile, choose the Locations to show it at under **Show it at**. At least one is needed.
+4. Press **Publish**.
 
-A Draft that changes only the title, author or notes of the Profile it edits skips steps 3 and 4. The dialog offers no Locations or Recipes, as the Profile stays shown where it is, with the Recipes that name it.
-
-Publishing needs no tablet online: each tablet at those Locations gets the Profile as it gets any other, now or when it next connects. What it becomes depends on how the Draft began.
+Publishing needs no tablet online: each tablet gets the change as it gets any other, now or when it next connects. What it becomes depends on how the Draft began.
 
 | The Draft began with | Publishing makes |
 |---|---|
-| **Edit**, and its steps changed | A new version, in the old one's place at the Locations you chose. The Recipes you chose move to it, keeping their Reference Shots, and the change reaches the Machines that have them loaded. The old version is hidden there, unless a Recipe you did not move, and not Archived, still names it. Locations you did not choose are left as they are. Where the old version is then shown nowhere and named by no such Recipe, the new one is the Profile's next version; where it is still in use somewhere, the new one is a Profile of its own, started from it. |
+| **Edit**, and its steps changed | The Profile's next version, which takes the current one's place everywhere at once. Every Location showing the Profile shows it, and the version before is hidden there. Every Recipe on the Profile follows, Archived ones too, keeping its Reference Shot and gaining no entry in its own history, and a Machine with such a Recipe loaded takes the new steps. The new version keeps the Profile's title, author and notes; any of them you changed in the Draft is edited in the same step. |
 | **Edit**, and only its title, author or notes changed | An edit of the Profile itself. No new version is made. |
-| **Duplicate**, a shape or a file | A separate Profile. It moves no Recipes and hides nothing. |
+| **Edit**, and its steps are now those of an earlier version of the same Profile | A return to that version. No new version is made. |
+| **Duplicate**, a shape or a file | A separate Profile, shown at the Locations you chose. It moves no Recipes and hides nothing. |
 
-The dialog also warns when a newer version was saved since the Draft began, on a tablet for example. Publishing a new version then saves the Draft from the version it started from all the same: where the newer version is still in use, yours becomes a Profile of its own beside it. An edit of only the title, author or notes edits the version the Draft started from, and makes nothing new.
+Publishing is refused, and changes nothing, in three cases:
+
+- A Machine at a Location showing the Profile can't run the new version, such as a DE1 for a flow only a Bengle gives. The message names the Location and the Machine. Hide the Profile there first, or change the Draft.
+- The Draft's steps are those of another Profile, or of one of its earlier versions. The message names that Profile.
+- You are Staff and don't work at every Location showing the Profile.
+
+The dialog also says when the Draft fell behind: the Profile gained a newer version after the Draft began, published by someone else for example. Publishing then makes the Draft the next version on top of that one all the same, and **What changed from the current version** shows how yours differs from it. Nothing is lost, as the version it replaces is one return away.
 
 A Draft is gone once published. To drop one without publishing, press **Discard the Draft**.
 
@@ -203,6 +212,22 @@ After a Profile is published, its page warns where a tablet refused it, naming e
 
 1. Open the Profile and find the earlier version in its **Versions** card.
 2. Press **Return to it**.
-3. Choose the Locations and Recipes, as for publishing, and press **Return to this version**.
+3. Read what the dialog lists, as for publishing, and press **Return to this version**.
 
-The earlier version is shown again at those Locations in place of the current one, and the Recipes you chose move to it. Nothing new is created. Once it has taken the current one's place everywhere, it is the Profile's current version again, and the one you returned from stays among its versions.
+The earlier version is the Profile's current version again, at every Location showing the Profile and for every Recipe on it. Nothing new is created: the return is an entry in the **Version history**, and the later versions stay among the Profile's versions, so you can go forward again the same way. Only the steps come back. The Profile's title, author and notes stay as they are now, and the version returned to is written them on each tablet.
+
+A return is refused in the same cases as publishing a new version.
+
+## Attach a Profile to another
+
+A Profile that is really the newest version of another can be made one with it. This is for a record the server took as a separate Profile, such as new steps a tablet saved that it could not place.
+
+1. Open the Profile that should become a version.
+2. Open the **More actions** menu (⋯) and choose **Attach to another Profile**.
+3. Under **Attach it to**, choose the Profile it belongs to.
+4. Read what the dialog lists: how its steps differ from that Profile's current version, the Locations showing either, and the Recipes of both with the Machines that have each loaded now.
+5. Press **Attach**.
+
+Its current version becomes that Profile's current version, everywhere either was shown. Its other versions join that Profile's versions, numbered after those there. The Recipes of both are on the new current version. Its own row in the **Profiles** list is gone, and the Profile it was attached to keeps its address, title, author and notes. No history is lost, and the version before stays one return away.
+
+Neither Profile can be one bundled with Decaid. An attach is refused in the same cases as publishing a new version.

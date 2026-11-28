@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { GLOBAL_ID_KEY, type Profile, profileId, readProfile } from "@decent-sync/protocol";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AdminApi, type CreatedMachine, type LocationView, acceptInvite, admin, signIn } from "./support/admin-api.js";
 import { ASSISTANT_ENV, Assistant, type TestApp, serveTestApp } from "./support/assistants.js";
 import { LoadedTablets, emptyLibrary } from "./support/loaded-tablets.js";
@@ -9,18 +9,23 @@ import { SimulatedDye2, dye2List, dye2Migrated, selectRecipeInDye2 } from "./sup
 import { type SimulatedTablet, derivedProfile } from "./support/simulated-tablet.js";
 import { type TestServer, startTestServer } from "./support/test-server.js";
 
-// Seam 2 for #580: publishing a Draft, and returning to an earlier Profile
-// Version, through the REST API and the MCP endpoint, with a real server, a
-// second instance sharing its PostgreSQL, and simulated tablets at two
-// Locations: a cafe's, running DYE2, with a Profile of its own and a Recipe
-// on it loaded, and a roastery's. A new version takes the old one's place at
-// the Locations chosen, with the Recipes chosen, and the old one is hidden
-// there but where a Recipe not moved names it; a separate Profile leaves the
-// one it came from as it is; returning creates nothing; the refusals; a fork;
-// Staff and Viewers; a tablet answering under another id; a tablet off when
-// a Profile is published to its Location. A new version that changes only
-// the title, author or notes of the Profile it started from, so has its id,
-// is an edit of that Profile instead (#667). Serials are made up, from 58001.
+// Seam 2 for #580 and #736: publishing a Draft, returning to an earlier
+// Profile Version, and attaching a Profile to another, through the REST API
+// and the MCP endpoint, with a real server, a second instance sharing its
+// PostgreSQL, and simulated tablets at two Locations: a cafe's, running DYE2,
+// with a Profile of its own and a Recipe on it loaded, and a roastery's,
+// which shows that Profile too. A new version takes the current one's place
+// at every Location showing the Profile, with every Recipe on it, and the
+// Profile's history says so (ADR-0038); a Draft that fell behind publishes
+// on top; one with an earlier version's steps is a return; returning creates
+// nothing and brings back the steps alone; attaching makes two Profiles one;
+// the refusals, for a Machine that can't run the version and for Staff who
+// don't work at every Location showing the Profile; two publishes at once
+// through two instances; a separate Profile, which chooses its Locations; a
+// tablet answering under another id; a tablet off when a Profile is published
+// to its Location. A new version that changes only the title, author or
+// notes of its Profile is an edit of them instead (#667). Serials are made
+// up, from 58001.
 
 type Fields = Record<string, unknown>;
 
@@ -37,13 +42,21 @@ interface RecipeRef {
 
 interface Published {
   profile: { id: string; title: string | null };
+  profileId: string | null;
+  version: number | null;
+  as: "version" | "return" | "attached" | null;
   replaced: { id: string; title: string | null } | null;
   shownAt: Place[];
   hiddenAt: Place[];
-  keptAt: { location: Place; recipes: RecipeRef[] }[];
+  keptAt: unknown[];
   moved: RecipeRef[];
-  forked: { id: string; title: string | null; savedAt: string }[];
+  forked: unknown[];
   edited: string[] | null;
+}
+
+interface Numbered {
+  id: string;
+  number: number | null;
 }
 
 interface Draft {
@@ -56,13 +69,31 @@ interface Draft {
   checks: { blocking: { code: string; message: string }[] };
   editsText: string[] | null;
   versionOf: { id: string; text: { title: string; author: string; notes: string } } | null;
+  over: { profileId: string | null; current: Numbered & { title: string | null }; startedFrom: Numbered; behind: boolean; returnsTo: Numbered | null; changesText: string[] } | null;
 }
 
 interface ProfileView {
   id: string;
+  profileId: string | null;
+  title: string | null;
   content: Fields;
+  archived: boolean;
   locations: { location: { id: string; name: string }; shown: boolean }[];
   refusedOn: { machine: { id: string; name: string }; error: string; refusedAt: string }[];
+}
+
+interface Versions {
+  profile: { profileId: string | null; currentVersionId: string };
+  versions: { id: string; number: number | null; current: boolean; title: string | null; parentId: string | null }[];
+  history: {
+    version: Numbered;
+    as: "version" | "return" | "attached";
+    at: string;
+    by: { account: { id: string } | null; machine: unknown; connectedApp: unknown };
+    replaced: Numbered | null;
+    madeFrom: Numbered | null;
+    attachedFrom: { profileId: string; title: string | null } | null;
+  }[];
 }
 
 const env = { ...ASSISTANT_ENV, SYNC_HELLO_TIMEOUT_SECONDS: "2", SYNC_HEARTBEAT_SECONDS: "1" };
@@ -79,6 +110,12 @@ function soak(title: string, pressure: number): Profile {
   return { ...classic, title, author: "Lab", notes: "", steps: classic.steps.map((step, index) => (index === last ? { ...step, pressure } : step)) };
 }
 
+/** Classic Italian's steps with its first asking for 17.93 ml/s, which a Bengle runs and a DE1 can't, and its last pressure step at `pressure`, titled. */
+function fast(title: string, pressure: number): Profile {
+  const profile = soak(title, pressure);
+  return { ...profile, steps: profile.steps.map((step, index) => (index === 0 ? { ...step, pump: "flow" as const, flow: 17.93 } : step)) };
+}
+
 /** The cafe's own Profile, which its tablet brings. */
 const cafeProfile = soak("Publish soak", 8);
 const CAFE_SOAK = profileId(cafeProfile);
@@ -92,16 +129,18 @@ async function until(what: string, ready: () => Promise<boolean> | boolean): Pro
   throw new Error(`${what} never happened`);
 }
 
-describe("Publishing a Draft, and returning to an earlier version", { timeout: 120_000 }, () => {
+describe("Publishing a Draft, returning to an earlier version, and attaching a Profile", { timeout: 120_000 }, () => {
   let server: TestServer;
   let other: TestServer;
   let api: AdminApi;
   let otherApi: AdminApi;
   let staff: AdminApi;
+  let bothStaff: AdminApi;
   let viewer: AdminApi;
   let adminId: string;
   let cafe: LocationView;
   let roastery: LocationView;
+  let bar: LocationView;
   let cafeMachine: CreatedMachine;
   let roasteryMachine: CreatedMachine;
   let cafeTablet: SimulatedTablet;
@@ -110,23 +149,37 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
   let assistant: Assistant;
   let staffAssistant: Assistant;
   const tablets = new LoadedTablets();
-  /** The cafe's Recipes on its Profile: the espresso, loaded on its Machine with a Reference Shot, and the ristretto. */
-  const recipes = { espresso: "", ristretto: "" };
+  /** The Recipes on the cafe's Profile: the cafe's espresso, loaded on its Machine with a Reference Shot, its ristretto, and one Archived; and the roastery's. */
+  const recipes = { espresso: "", ristretto: "", retired: "", roast: "" };
   const SHOT = "publish-reference-shot";
+  /** The cafe's Profile's own id, which stays as it gains versions. */
+  let soakId = "";
 
   const path = (id: string, rest = "") => `/profiles/${encodeURIComponent(id)}${rest}`;
   const profile = async (id: string, as: AdminApi = api) => (await as.get<{ profile: ProfileView }>(path(id))).profile;
   const shownAt = async (id: string) => (await profile(id)).locations.filter((here) => here.shown).map((here) => here.location.name).sort();
+  const versionsOf = (id: string, as: AdminApi = api) => as.get<Versions>(path(id, "/versions"));
+  const currentOf = async (id: string) => (await versionsOf(id)).profile.currentVersionId;
   const recipe = async (id: string) => (await api.get<{ recipe: { content: Fields; referenceShot: { id: string } | null } }>(`/recipes/${id}`)).recipe;
+  const named = async () => Object.fromEntries(await Promise.all(Object.entries(recipes).map(async ([key, id]) => [key, (await recipe(id)).content.profileId] as const)));
   const start = async (body: Fields, as: AdminApi = api) => (await as.send<{ draft: Draft }>("POST", "/drafts", body, 201)).draft;
   const save = async (draft: Draft, changed: Profile, as: AdminApi = api) => (await as.send<{ draft: Draft }>("PUT", `/drafts/${draft.id}`, { profile: changed, saves: draft.saves }, 200)).draft;
-  const publish = async (draft: Draft, body: Fields, as: AdminApi = api) =>
+  const publish = async (draft: Draft, body: Fields = {}, as: AdminApi = api) =>
     (await as.send<{ published: Published }>("POST", `/drafts/${draft.id}/publish`, { saves: draft.saves, ...body }, 200)).published;
+  /** A Draft of the cafe's Profile, from its current version, with its last pressure step at `pressure`. */
+  const changed = async (pressure: number, as: AdminApi = api, title?: string) => {
+    const draft = await start({ profileId: soakId, as: "version" }, as);
+    return save(draft, { ...soak(title ?? draft.profile.title, pressure), author: draft.profile.author, notes: draft.profile.notes }, as);
+  };
   const refusal = async (as: AdminApi, method: string, route: string, body: unknown, status: number) => {
     const response = await as.call(method, route, body);
     expect(response.status, `${method} ${route}`).toBe(status);
-    return (await response.json()) as { message: unknown; checks?: { code: string }[] };
+    return (await response.json()) as { message: unknown; checks?: { code: string }[]; locations?: Place[]; machines?: { name: string }[] };
   };
+  const both = () => [
+    { id: cafe.id, name: "Publish cafe" },
+    { id: roastery.id, name: "Publish roastery" },
+  ];
   /** The tablet's record of the Profile, if it holds one. */
   const held = (tablet: SimulatedTablet, id: string) => tablet.profiles().find((record) => record.id === id);
   const loadedOn = async () => (await api.get<{ machine: { loadedRecipe: { recipe: { id: string } } | null } }>(`/machines/${cafeMachine.machine.id}`)).machine.loadedRecipe?.recipe.id ?? null;
@@ -135,10 +188,22 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     const steps = ((cafeTablet.workflow().profile as Fields | undefined)?.steps ?? []) as Fields[];
     return steps.filter((step) => step.pump === "pressure").at(-1)?.pressure;
   };
+  /** The entries of the Recipe's history that set its Profile. */
   const editsOf = async (id: string) =>
-    (await api.get<{ versions: { fields: Fields; source: { account: { id: string } | null; machine: unknown } }[] }>(`/recipes/${id}/history`)).versions.filter(
-      (version) => version.fields.profileId !== undefined,
-    );
+    (await api.get<{ versions: { fields: Fields }[] }>(`/recipes/${id}/history`)).versions.filter((version) => version.fields.profileId !== undefined).map((version) => version.fields.profileId);
+  const profileCount = async () => (await api.get<{ profiles: unknown[] }>("/profiles")).profiles.length;
+  /** The tablet's record of the Profile's title, author and notes, if it holds one. */
+  const textOn = (tablet: SimulatedTablet, id: string) => {
+    const record = tablet.profiles().find((each) => each.id === id)?.profile as Fields | undefined;
+    return record && { title: record.title, author: record.author, notes: record.notes };
+  };
+  /** A Profile the cafe's tablet saves, by a barista, once the Library has it in a Profile of its own. */
+  async function savedOnCafeTablet(title: string, pressure: number): Promise<string> {
+    const record = await cafeTablet.addProfile({ ...derivedProfile(title, pressure), author: "Lab", notes: "First notes" });
+    await expect.poll(async () => (await api.call("GET", path(String(record.id)))).status, { timeout: 15_000 }).toBe(200);
+    await expect.poll(async () => (await profile(String(record.id))).profileId, { timeout: 15_000 }).not.toBeNull();
+    return String(record.id);
+  }
 
   beforeAll(async () => {
     server = await startTestServer({ env });
@@ -148,18 +213,34 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     adminId = (await api.get<{ account: { id: string } }>("/session")).account.id;
     cafe = await api.createLocation("Publish cafe", "America/Chicago");
     roastery = await api.createLocation("Publish roastery", "America/Chicago");
+    bar = await api.createLocation("Publish bar", "America/Chicago");
     cafeMachine = await api.createMachine("Publish cafe 1", cafe.id);
     roasteryMachine = await api.createMachine("Publish roastery 1", roastery.id);
+    // The bar's Machine is a Bengle, so the account's Drafts are held to a Bengle's ranges, which a DE1 can't all run.
+    const bengle = await api.createMachine("Publish bar 1", bar.id);
+    const database = await server.connectDatabase();
+    try {
+      await database.query("UPDATE machines SET model = 'Bengle' WHERE id = $1", [bengle.machine.id]);
+    } finally {
+      await database.end();
+    }
     const own = { ...classicRecord, id: CAFE_SOAK, profile: cafeProfile, isDefault: false };
     cafeTablet = tablets.syncing(cafeMachine, server, { api: { ...emptyLibrary("58001"), ...dye2Migrated(), "/profiles": [classicRecord, own] }, dye2: new SimulatedDye2() });
     roasteryTablet = tablets.syncing(roasteryMachine, other, { api: emptyLibrary("58002") });
     await api.waitForOnline(cafeMachine, roasteryMachine);
-    await until("the cafe's Profile joining the Library", async () => (await api.call("GET", path(CAFE_SOAK))).status === 200);
+    await until("the cafe's Profile joining the Library, in a Profile", async () => (await api.call("GET", path(CAFE_SOAK))).status === 200 && (await profile(CAFE_SOAK)).profileId !== null);
+    soakId = (await profile(CAFE_SOAK)).profileId!;
 
-    // Its Recipes on it, the espresso with a Reference Shot pulled at the cafe.
-    for (const [key, name, slot] of [["espresso", "Publish Espresso", 1], ["ristretto", "Publish Ristretto", 2]] as const) {
-      recipes[key] = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: cafe.id, slot, content: { name, profileId: CAFE_SOAK } }, 201)).recipe.id;
+    // The Recipes on it: the cafe's, the espresso with a Reference Shot pulled there and one Archived, and the roastery's, which shows the Profile there too.
+    for (const [key, name, at, slot] of [
+      ["espresso", "Publish Espresso", cafe, 1],
+      ["ristretto", "Publish Ristretto", cafe, 2],
+      ["retired", "Publish Retired", cafe, 3],
+      ["roast", "Publish Roast", roastery, 1],
+    ] as const) {
+      recipes[key] = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: at.id, slot, content: { name, profileId: CAFE_SOAK } }, 201)).recipe.id;
     }
+    await api.send("PUT", `/recipes/${recipes.retired}/archived`, { archived: true }, 200);
     const recorded = JSON.parse(fs.readFileSync(new URL("./fixtures/decaid/simulated-shots-v0.9.2/classic-italian.json", import.meta.url), "utf8")) as Fields;
     const workflow = recorded.workflow as Fields;
     cafeTablet.pullShot({ ...recorded, id: SHOT, workflow: { ...workflow, profile: cafeProfile, machine: { ...(workflow.machine as Fields), serialNumber: "58001" } } });
@@ -172,10 +253,13 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     cafeTablet.connectMachine();
     await selectRecipeInDye2(cafeTablet, String(inList()!.id));
     await until("the espresso loaded", async () => (await loadedOn()) === recipes.espresso);
+    await until("the Profile on the roastery's tablet", () => held(roasteryTablet, CAFE_SOAK)?.visibility === "visible");
 
     const { link: staffLink } = await api.invite("publish-staff@example.com", "staff", [roastery.id]);
     const staffCookie = await acceptInvite(server.url, staffLink, { name: "Publish Staff", password: "publish staff password" });
     staff = AdminApi.signedInAs(server.url, staffCookie);
+    const { link: bothLink } = await api.invite("publish-both@example.com", "staff", [cafe.id, roastery.id]);
+    bothStaff = AdminApi.signedInAs(server.url, await acceptInvite(server.url, bothLink, { name: "Publish Both", password: "publish both password" }));
     const { link } = await api.invite("publish-viewer@example.com", "viewer");
     viewer = AdminApi.signedInAs(server.url, await acceptInvite(server.url, link, { name: "Publish Viewer", password: "publish viewer password" }));
     app = await serveTestApp();
@@ -190,154 +274,397 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     await server?.stop();
   });
 
-  /** The second version, published from the cafe's Profile with the espresso moved. */
-  let second = "";
+  /** The versions the tests publish of the cafe's Profile, by Decaid's id. */
+  const second = profileId(soak("Publish soak", 7.5));
+  const third = profileId(soak("Publish soak", 7.2));
 
-  it("publishes a new version under Decaid's id, saved from the old, with the Recipe chosen moved and the old one kept shown where a Recipe not moved names it", async () => {
-    const draft = await save(await start({ profileId: CAFE_SOAK, as: "version" }), soak("Publish soak", 7.5));
-    expect(draft.newer).toEqual([]);
+  it("publishes a new version as the Profile's current version everywhere: shown wherever the Profile is, the old one hidden there, every Recipe following with no entry in its history, and a Machine with one loaded taking the steps", async () => {
+    const count = await profileCount();
+    const draft = await changed(7.5);
+    expect(draft).toMatchObject({ newer: [], over: { profileId: soakId, current: { id: CAFE_SOAK, number: 1 }, startedFrom: { id: CAFE_SOAK, number: 1 }, behind: false, returnsTo: null, changesText: [] } });
+    // The Locations and Recipes the release before asked for are accepted and ignored: it reaches the roastery and the ristretto all the same.
     const published = await publish(draft, { locations: [cafe.id], recipes: [recipes.espresso] });
-    second = profileId(soak("Publish soak", 7.5));
+    const place = (location: LocationView) => ({ id: location.id, name: location.name });
     expect(published).toEqual({
       profile: { id: second, title: "Publish soak" },
+      profileId: soakId,
+      version: 2,
+      as: "version",
       replaced: { id: CAFE_SOAK, title: "Publish soak" },
-      shownAt: [{ id: cafe.id, name: "Publish cafe" }],
-      hiddenAt: [],
-      keptAt: [{ location: { id: cafe.id, name: "Publish cafe" }, recipes: [{ id: recipes.ristretto, name: "Publish Ristretto", location: { id: cafe.id, name: "Publish cafe" } }] }],
-      moved: [{ id: recipes.espresso, name: "Publish Espresso", location: { id: cafe.id, name: "Publish cafe" } }],
+      shownAt: both(),
+      hiddenAt: both(),
+      keptAt: [],
+      moved: [
+        { id: recipes.espresso, name: "Publish Espresso", location: place(cafe) },
+        { id: recipes.ristretto, name: "Publish Ristretto", location: place(cafe) },
+        { id: recipes.roast, name: "Publish Roast", location: place(roastery) },
+      ],
+      forked: [],
+      edited: [],
+    });
+    // The Draft is gone, and the Profile is the one it was, with one row, read through the other instance at once.
+    expect((await api.call("GET", `/drafts/${draft.id}`)).status).toBe(404);
+    expect(await profileCount()).toBe(count);
+    expect(await profile(soakId, otherApi)).toMatchObject({ id: second, profileId: soakId, title: "Publish soak", content: { parentId: CAFE_SOAK, profile: { title: "Publish soak", author: "Lab" } } });
+    expect(await shownAt(second)).toEqual(["Publish cafe", "Publish roastery"]);
+    expect(await shownAt(CAFE_SOAK)).toEqual([]);
+
+    // Its versions, and its history: the version, when, and the account that published it.
+    const read = await versionsOf(soakId, otherApi);
+    expect(read.versions).toMatchObject([
+      { id: second, number: 2, current: true, parentId: CAFE_SOAK },
+      { id: CAFE_SOAK, number: 1, current: false },
+    ]);
+    expect(read.history).toMatchObject([
+      { version: { id: second, number: 2 }, as: "version", at: expect.any(String), by: { account: { id: adminId }, machine: null }, replaced: { id: CAFE_SOAK, number: 1 }, madeFrom: { id: CAFE_SOAK, number: 1 }, attachedFrom: null },
+    ]);
+
+    // Every Recipe on the Profile names it, the Archived one too, and none's history gained an entry; the espresso keeps its Reference Shot.
+    expect(await named()).toEqual({ espresso: second, ristretto: second, retired: second, roast: second });
+    for (const id of Object.values(recipes)) expect(await editsOf(id)).toEqual([CAFE_SOAK]);
+    expect((await recipe(recipes.espresso)).referenceShot?.id).toBe(SHOT);
+
+    // Each Location's tablet holds it, saved from the one before, which is hidden there; and the cafe's Machine, with the espresso loaded, runs it.
+    for (const tablet of [cafeTablet, roasteryTablet]) {
+      await expect.poll(() => held(tablet, second), { timeout: 15_000 }).toMatchObject({ parentId: CAFE_SOAK, visibility: "visible" });
+      await expect.poll(() => held(tablet, CAFE_SOAK)?.visibility, { timeout: 15_000 }).toBe("hidden");
+    }
+    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7.5);
+    expect(await loadedOn()).toBe(recipes.espresso);
+  });
+
+  it("keeps the Profile's title, author and notes on a new version, and edits those the Draft changed in the same publish", async () => {
+    // A Draft that changes the steps and the title and notes: one new version, and one edit of the title and notes.
+    const draft = await start({ profileId: soakId, as: "version" });
+    const retitled = await save(draft, { ...soak("Publish soak house", 7.2), notes: "House notes" });
+    expect(retitled).toMatchObject({ editsText: null, over: { changesText: ["title", "notes"], behind: false }, checks: { blocking: [] } });
+    const published = await publish(retitled);
+    expect(published).toMatchObject({ profile: { id: third, title: "Publish soak house" }, profileId: soakId, version: 3, as: "version", replaced: { id: second }, edited: ["title", "notes"] });
+    expect((await profile(soakId)).content.profile).toMatchObject({ title: "Publish soak house", author: "Lab", notes: "House notes" });
+    // The edit is in the history of the version that held them then, by the account, as an edit on the Profile's page is.
+    const edits = (await api.get<{ versions: { fields: Fields; source: { account: { id: string } | null } }[] }>(path(second, "/history"))).versions;
+    expect(edits.find((version) => version.fields.title !== undefined)).toMatchObject({ fields: { title: "Publish soak house", notes: "House notes" }, source: { account: { id: adminId } } });
+    await expect.poll(() => textOn(cafeTablet, third), { timeout: 15_000 }).toEqual({ title: "Publish soak house", author: "Lab", notes: "House notes" });
+    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7.2);
+
+    // A title another Profile has is refused, as its checks say, and leaves everything as it was.
+    const taken = await savedOnCafeTablet("Publish taken", 9.55);
+    const asTaken = await changed(7.15, api, "publish TAKEN ");
+    expect(asTaken.checks.blocking).toEqual([{ code: "titleInUse", step: null, path: "title", message: 'A Profile in the Library is titled "Publish taken" already.' }]);
+    expect((await refusal(api, "POST", `/drafts/${asTaken.id}/publish`, { saves: asTaken.saves }, 409)).checks?.map((check) => check.code)).toEqual(["titleInUse"]);
+    expect(await currentOf(soakId)).toBe(third);
+    expect(taken).not.toBe(third);
+  });
+
+  it("publishes a Draft that fell behind as the next version on top of the current one, after saying so, and forks nothing", async () => {
+    const count = await profileCount();
+    const behind = await start({ profileId: soakId, as: "version" });
+    // Someone else publishes a newer version meanwhile, through the other instance.
+    const fourth = (await publish(await changed(7.1, otherApi), {}, otherApi)).profile.id;
+    const read = (await api.get<{ draft: Draft }>(`/drafts/${behind.id}`)).draft;
+    expect(read).toMatchObject({
+      over: { current: { id: fourth, number: 4 }, startedFrom: { id: third, number: 3 }, behind: true },
+      newer: [{ id: fourth, title: "Publish soak house", savedAt: expect.any(String) }],
+    });
+    const published = await publish(await save(read, { ...read.profile, steps: soak("x", 6.9).steps }));
+    expect(published).toMatchObject({ profileId: soakId, version: 5, as: "version", replaced: { id: fourth }, shownAt: both(), forked: [] });
+    // One Profile still, one line of history, which says which version it was made from.
+    expect(await profileCount()).toBe(count);
+    expect((await profile(published.profile.id)).content.parentId).toBe(third);
+    const { versions, history } = await versionsOf(soakId);
+    expect(versions.map((version) => [version.number, version.current])).toEqual([[5, true], [4, false], [3, false], [2, false], [1, false]]);
+    expect(history[0]).toMatchObject({ version: { number: 5 }, as: "version", replaced: { id: fourth, number: 4 }, madeFrom: { id: third, number: 3 } });
+    expect(await named()).toEqual({ espresso: published.profile.id, ristretto: published.profile.id, retired: published.profile.id, roast: published.profile.id });
+  });
+
+  it("starts a Draft from any version in the history, with that version's steps and the Profile's title, author and notes", async () => {
+    const draft = await start({ profileId: second, as: "version" });
+    expect(draft.profile).toEqual({ ...soak("Publish soak house", 7.5), notes: "House notes" });
+    expect(draft).toMatchObject({ profileId: second, over: { profileId: soakId, startedFrom: { id: second, number: 2 }, current: { number: 5 }, behind: true, returnsTo: { id: second, number: 2 }, changesText: [] } });
+    await api.send("DELETE", `/drafts/${draft.id}`, undefined, 204);
+  });
+
+  it("publishes a Draft with the steps of an earlier version of its own Profile as a return to it, and refuses one with the steps of another Profile's version, naming that Profile", async () => {
+    const before = (await versionsOf(soakId)).versions.length;
+    const draft = await changed(8);
+    expect(draft).toMatchObject({ profileId: CAFE_SOAK, over: { returnsTo: { id: CAFE_SOAK, number: 1 } }, checks: { blocking: [] } });
+    const published = await publish(draft);
+    expect(published).toMatchObject({ profile: { id: CAFE_SOAK, title: "Publish soak house" }, profileId: soakId, version: 1, as: "return", shownAt: both(), edited: [] });
+    const { versions, history } = await versionsOf(soakId);
+    expect(versions).toHaveLength(before);
+    expect(history[0]).toMatchObject({ version: { id: CAFE_SOAK, number: 1 }, as: "return", by: { account: { id: adminId } }, madeFrom: null });
+    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(8);
+
+    // Another Profile's steps, its current version's or an earlier one's, whatever the title.
+    const stray = await savedOnCafeTablet("Publish stranger", 9.65);
+    const strayDraft = await start({ profileId: stray, as: "version" });
+    const strayNext = (await publish(await save(strayDraft, { ...strayDraft.profile, steps: soak("x", 4.4).steps }))).profile.id;
+    for (const [steps, title] of [
+      [(await profile(strayNext)).content.profile, "Publish stranger"],
+      [(await profile(stray)).content.profile, "Publish stranger"],
+    ] as const) {
+      const asStray = await save(await start({ profileId: soakId, as: "version" }), { ...(steps as Profile), title: "Publish soak house" });
+      expect(asStray.over?.returnsTo).toBeNull();
+      const refused = await refusal(api, "POST", `/drafts/${asStray.id}/publish`, { saves: asStray.saves }, 409);
+      expect(refused.message).toBe(`The Draft can't be published: Its steps are those of "${title}", which the Library has.`);
+      expect(refused.checks?.map((check) => check.code)).toEqual(["sameSteps"]);
+    }
+    expect(await currentOf(soakId)).toBe(CAFE_SOAK);
+  });
+
+  it("returns to an earlier version everywhere, with every Recipe, creating nothing and bringing back the steps alone", async () => {
+    const count = await profileCount();
+    const before = await versionsOf(soakId);
+    const returned = (await otherApi.send<{ published: Published }>("POST", path(soakId, "/current"), { version: second }, 200)).published;
+    expect(returned).toMatchObject({
+      profile: { id: second, title: "Publish soak house" },
+      profileId: soakId,
+      version: 2,
+      as: "return",
+      replaced: { id: CAFE_SOAK },
+      shownAt: both(),
+      hiddenAt: both(),
+      keptAt: [],
       forked: [],
       edited: null,
     });
-    // The Draft is gone, and the Profile is the Library's, read through the other instance at once.
-    expect((await api.call("GET", `/drafts/${draft.id}`)).status).toBe(404);
-    expect((await profile(second, otherApi)).content).toMatchObject({ parentId: CAFE_SOAK, profile: { title: "Publish soak" } });
-    expect(await shownAt(second)).toEqual(["Publish cafe"]);
-    expect(await shownAt(CAFE_SOAK)).toEqual(["Publish cafe"]);
-    // The cafe still shows the one it was saved from, for the ristretto, so it is a Profile of its own, started from that one (ADR-0038).
-    const versions = (await api.get<{ versions: { id: string; number: number | null; current: boolean; savedBy: { account: { id: string } | null } | null }[] }>(path(second, "/versions"))).versions;
-    expect(versions).toMatchObject([{ id: second, number: 1, current: true, savedBy: { account: { id: adminId } } }]);
-    expect(await profile(second)).toMatchObject({ profileId: expect.any(String), versions: 1, startedFrom: { id: CAFE_SOAK } });
-
-    // The espresso names it, an edit in its history by the account, keeping its Reference Shot; the ristretto doesn't.
-    expect((await recipe(recipes.espresso)).content.profileId).toBe(second);
-    expect((await recipe(recipes.espresso)).referenceShot?.id).toBe(SHOT);
-    expect((await editsOf(recipes.espresso))[0]).toMatchObject({ fields: { profileId: second }, source: { account: { id: adminId }, machine: null } });
-    expect((await recipe(recipes.ristretto)).content.profileId).toBe(CAFE_SOAK);
-
-    // The cafe's tablet holds it, saved from the one before, which it keeps shown; and its Machine, with the espresso loaded, runs it.
-    await expect.poll(() => held(cafeTablet, second), { timeout: 15_000 }).toMatchObject({ parentId: CAFE_SOAK, visibility: "visible" });
-    expect(held(cafeTablet, CAFE_SOAK)).toMatchObject({ visibility: "visible" });
-    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7.5);
-    expect(await loadedOn()).toBe(recipes.espresso);
-    // The roastery's, where neither is shown, holds neither.
-    expect(held(roasteryTablet, second)).toBeUndefined();
-  });
-
-  it("returns to an earlier version, moving the Recipe chosen back and hiding the later one, creating nothing", async () => {
-    const count = (await api.get<{ profiles: unknown[] }>("/profiles")).profiles.length;
-    const returned = (await api.send<{ published: Published }>("POST", path(CAFE_SOAK, "/return"), { from: second, locations: [cafe.id], recipes: [recipes.espresso] }, 200)).published;
-    expect(returned).toMatchObject({
-      profile: { id: CAFE_SOAK },
-      replaced: { id: second },
-      hiddenAt: [{ id: cafe.id, name: "Publish cafe" }],
-      keptAt: [],
-      moved: [{ id: recipes.espresso }],
-      forked: [],
-    });
-    expect((await api.get<{ profiles: unknown[] }>("/profiles")).profiles.length).toBe(count);
-    expect(await shownAt(second)).toEqual([]);
-    expect(await shownAt(CAFE_SOAK)).toEqual(["Publish cafe"]);
-    expect((await recipe(recipes.espresso)).content.profileId).toBe(CAFE_SOAK);
-    expect((await recipe(recipes.espresso)).referenceShot?.id).toBe(SHOT);
-    await expect.poll(() => held(cafeTablet, second)?.visibility, { timeout: 15_000 }).toBe("hidden");
-    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(8);
-
-    // Only a version of it, other than itself.
-    expect((await refusal(api, "POST", path(CAFE_SOAK, "/return"), { from: CAFE_SOAK, locations: [cafe.id] }, 400)).message).toMatch(/itself/);
-    expect((await refusal(api, "POST", path(CLASSIC, "/return"), { from: second, locations: [cafe.id] }, 409)).message).toMatch(/not a version/);
-    expect((await refusal(api, "POST", path("profile:00000000000000000000", "/return"), { from: second, locations: [cafe.id] }, 404)).message).toBe("No such Profile");
-
-    // Only Recipes at a Location chosen, each once, not Archived, naming the Profile replaced; each refusal leaves everything as it was.
-    const ret = path(second, "/return");
-    const lungo = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: cafe.id, content: { name: "Publish Lungo", profileId: CLASSIC } }, 201)).recipe.id;
-    const retired = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: cafe.id, content: { name: "Publish Retired", profileId: CAFE_SOAK } }, 201)).recipe.id;
-    await api.send("PUT", `/recipes/${retired}/archived`, { archived: true }, 200);
-    expect((await refusal(api, "POST", ret, { from: CAFE_SOAK, locations: [roastery.id], recipes: [recipes.espresso] }, 400)).message).toMatch(/at none of the Locations chosen/);
-    expect((await refusal(api, "POST", ret, { from: CAFE_SOAK, locations: [cafe.id], recipes: [recipes.espresso, recipes.espresso] }, 400)).message).toMatch(/each Recipe once/);
-    expect((await refusal(api, "POST", ret, { from: CAFE_SOAK, locations: [cafe.id], recipes: [retired] }, 409)).message).toMatch(/Archived/);
-    expect((await refusal(api, "POST", ret, { from: CAFE_SOAK, locations: [cafe.id], recipes: [lungo] }, 409)).message).toMatch(/doesn't name the Profile being replaced/);
-    // Nor to an Archived version.
-    await api.send("PUT", path(second, "/archived"), { archived: true }, 200);
-    expect((await refusal(api, "POST", ret, { from: CAFE_SOAK, locations: [cafe.id] }, 409)).message).toMatch(/is Archived/);
-    await api.send("PUT", path(second, "/archived"), { archived: false }, 200);
-    await api.send("PUT", `/recipes/${lungo}/archived`, { archived: true }, 200);
-    expect(await shownAt(CAFE_SOAK)).toEqual(["Publish cafe"]);
-    expect(await shownAt(second)).toEqual([]);
-    expect((await recipe(recipes.espresso)).content.profileId).toBe(CAFE_SOAK);
-  });
-
-  it("publishes a new version with every Recipe moved, hiding the old one at the Location, and the tablets there with it", async () => {
-    const draft = await save(await start({ profileId: CAFE_SOAK, as: "version" }), soak("Publish soak", 7));
-    const published = await publish(draft, { locations: [cafe.id], recipes: [recipes.espresso, recipes.ristretto] });
-    expect(published).toMatchObject({ hiddenAt: [{ id: cafe.id }], keptAt: [] });
-    expect(published.moved.map((moved) => moved.id).sort()).toEqual([recipes.espresso, recipes.ristretto].sort());
+    expect(returned.moved.map((moved) => moved.id).sort()).toEqual([recipes.espresso, recipes.ristretto, recipes.roast].sort());
+    expect(await profileCount()).toBe(count);
+    const after = await versionsOf(soakId);
+    // Nothing is created, and the later versions stay: an entry, and no number.
+    expect(after.versions.map((version) => [version.id, version.number, version.current])).toEqual(before.versions.map((version) => [version.id, version.number, version.id === second]));
+    expect(after.history).toHaveLength(before.history.length + 1);
+    expect(after.history[0]).toMatchObject({ version: { id: second, number: 2 }, as: "return", by: { account: { id: adminId } }, replaced: { id: CAFE_SOAK, number: 1 } });
+    expect(await shownAt(second)).toEqual(["Publish cafe", "Publish roastery"]);
     expect(await shownAt(CAFE_SOAK)).toEqual([]);
-    await expect.poll(() => held(cafeTablet, CAFE_SOAK)?.visibility, { timeout: 15_000 }).toBe("hidden");
-    await expect.poll(() => held(cafeTablet, published.profile.id)?.visibility, { timeout: 15_000 }).toBe("visible");
-    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7);
+    expect(await named()).toEqual({ espresso: second, ristretto: second, retired: second, roast: second });
+    for (const id of Object.values(recipes)) expect(await editsOf(id)).toEqual([CAFE_SOAK]);
+
+    // It has the Profile's title, author and notes now, not those it had, on the server and on each tablet that holds it.
+    expect((await profile(second)).content.profile).toMatchObject({ title: "Publish soak house", author: "Lab", notes: "House notes", steps: soak("x", 7.5).steps });
+    for (const tablet of [cafeTablet, roasteryTablet]) {
+      await expect.poll(() => held(tablet, second)?.visibility, { timeout: 15_000 }).toBe("visible");
+      await expect.poll(() => textOn(tablet, second), { timeout: 15_000 }).toEqual({ title: "Publish soak house", author: "Lab", notes: "House notes" });
+      await expect.poll(() => held(tablet, CAFE_SOAK)?.visibility, { timeout: 15_000 }).toBe("hidden");
+    }
+    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(7.5);
+
+    // The route the release before used still returns, everywhere, whatever Locations and Recipes it names.
+    const again = (await api.send<{ published: Published }>("POST", path(third, "/return"), { from: second, locations: [cafe.id], recipes: [recipes.espresso] }, 200)).published;
+    expect(again).toMatchObject({ profile: { id: third }, version: 3, as: "return", shownAt: both() });
+    expect(await named()).toEqual({ espresso: third, ristretto: third, retired: third, roast: third });
+
+    // Only to another version of the Profile.
+    expect((await refusal(api, "POST", path(soakId, "/current"), { version: third }, 400)).message).toMatch(/at that version already/);
+    expect((await refusal(api, "POST", path(soakId, "/current"), { version: CLASSIC }, 409)).message).toMatch(/not a version/);
+    expect((await refusal(api, "POST", path(CLASSIC, "/return"), { from: second }, 409)).message).toMatch(/not a version/);
+    expect((await refusal(api, "POST", path(soakId, "/current"), { version: "profile:00000000000000000000" }, 404)).message).toBe("No such Profile");
+    expect((await refusal(api, "POST", path(soakId, "/current"), {}, 400)).message).toMatch(/version must be/);
+    expect(await currentOf(soakId)).toBe(third);
   });
 
-  it("publishes a separate Profile at the Locations chosen, leaving the one it came from as it is", async () => {
-    const third = profileId(soak("Publish soak", 7));
-    const before = { shown: await shownAt(third), recipes: [(await recipe(recipes.espresso)).content.profileId, (await recipe(recipes.ristretto)).content.profileId] };
-    const draft = await save(await start({ profileId: third, as: "separate" }), soak("Publish soak copy", 6.5));
-    expect(draft.publishesAs).toBe("separate");
-    expect((await refusal(api, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves, locations: [roastery.id], recipes: [recipes.espresso] }, 400)).message).toMatch(/moves no Recipes/);
+  it("refuses all three, naming the Location and the Machine, while a Machine at a Location showing the Profile can't run the version", async () => {
+    // A Profile the Bengle bar runs, whose first version a DE1 can't, and whose second any Machine can.
+    const made = await publish(await save(await start({ profileId: CLASSIC, as: "separate" }), fast("Publish fast", 5.3)), { locations: [bar.id] });
+    const fastId = made.profileId!;
+    const first = made.profile.id;
+    const plain = (await publish(await save(await start({ profileId: fastId, as: "version" }), soak("Publish fast", 5.3)))).profile.id;
+    await api.send("PUT", path(fastId, `/locations/${cafe.id}`), { shown: true }, 200);
+    const state = async () => ({ current: await currentOf(fastId), versions: (await versionsOf(fastId)).versions.length, history: (await versionsOf(fastId)).history.length, shown: await shownAt(plain) });
+    const before = await state();
+    const cant = /^"Publish fast" can't reach Publish cafe: Publish cafe 1 is a DE1, which can't run /;
+
+    // A return to the version the cafe's DE1 can't run.
+    const returning = await refusal(api, "POST", path(fastId, "/current"), { version: first }, 409);
+    expect(returning.message).toMatch(cant);
+    expect(returning.machines?.map((machine) => machine.name)).toEqual(["Publish cafe 1"]);
+    // A new version it can't run, which leaves the Draft, and no version.
+    const draft = await save(await start({ profileId: fastId, as: "version" }), fast("Publish fast", 5.5));
+    expect((await refusal(api, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves }, 409)).message).toMatch(cant);
+    expect((await api.call("GET", `/drafts/${draft.id}`)).status).toBe(200);
+    expect((await api.call("GET", path(profileId(fast("Publish fast", 5.5))))).status).toBe(404);
+    // A Profile it can't run, attached to one the cafe shows.
+    const faster = (await publish(await save(await start({ profileId: CLASSIC, as: "separate" }), fast("Publish faster", 5.7)), { locations: [bar.id] })).profileId!;
+    const attaching = await refusal(api, "POST", path(faster, "/attach"), { to: fastId }, 409);
+    expect(attaching.message).toMatch(/^"Publish faster" can't reach Publish cafe: Publish cafe 1 is a DE1/);
+    expect((await api.call("GET", path(faster))).status).toBe(200);
+    // Through an assistant too.
+    const tool = await assistant.client.callTool({ name: "return_to_profile_version", arguments: { profileId: first } });
+    expect(tool.isError).toBe(true);
+    expect(JSON.stringify(tool.content)).toMatch(/can't reach Publish cafe: Publish cafe 1 is a DE1/);
+    expect(await state()).toEqual(before);
+
+    // Once no Location showing it has such a Machine, each goes through.
+    await api.send("PUT", path(fastId, `/locations/${cafe.id}`), { shown: false }, 200);
+    expect((await api.send<{ published: Published }>("POST", path(fastId, "/current"), { version: first }, 200)).published).toMatchObject({ as: "return", shownAt: [{ id: bar.id, name: "Publish bar" }] });
+  });
+
+  it("lets Staff do them only when they work at every Location showing the Profile, naming those they don't, and a Viewer none", async () => {
+    const elsewhere = /^Staff .+ only when they work at every Location showing the Profile, and you don't work at Publish cafe: ask an Admin$/;
+    // The roastery's Staff: the Profile is shown at the cafe too.
+    const draft = await changed(6.7, staff);
+    const refused = await refusal(staff, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves, locations: [roastery.id] }, 403);
+    expect(refused.message).toMatch(elsewhere);
+    expect(refused.locations).toEqual([{ id: cafe.id, name: "Publish cafe" }]);
+    expect((await refusal(staff, "POST", path(soakId, "/current"), { version: second }, 403)).message).toMatch(elsewhere);
+    expect((await refusal(staff, "POST", path(second, "/return"), { from: third, locations: [roastery.id] }, 403)).message).toMatch(elsewhere);
+    const stray = await savedOnCafeTablet("Publish staff stray", 9.75);
+    expect((await refusal(staff, "POST", path(stray, "/attach"), { to: soakId }, 403)).message).toMatch(elsewhere);
+    const tool = await staffAssistant.client.callTool({ name: "publish_draft", arguments: { id: draft.id, saves: draft.saves } });
+    expect(tool.isError).toBe(true);
+    expect(JSON.stringify(tool.content)).toMatch(/you don't work at Publish cafe/);
+    expect(await currentOf(soakId)).toBe(third);
+
+    // Staff who work at both may, and so may the roastery's Staff for a Profile shown only there.
+    expect(await publish(draft, {}, bothStaff)).toMatchObject({ as: "version", version: 6, shownAt: both() });
+    const theirs = await publish(await save(await start({ profileId: CLASSIC, as: "separate" }, staff), soak("Publish by Staff", 5.2), staff), { locations: [roastery.id] }, staff);
+    const next = await save(await start({ profileId: theirs.profileId!, as: "version" }, staff), soak("Publish by Staff", 5.25), staff);
+    expect(await publish(next, {}, staff)).toMatchObject({ as: "version", version: 2, shownAt: [{ id: roastery.id, name: "Publish roastery" }] });
+    expect((await staff.send<{ published: Published }>("POST", path(theirs.profileId!, "/current"), { version: theirs.profile.id }, 200)).published.as).toBe("return");
+
+    // A separate Profile is theirs to show only at their own Locations, as before.
+    const separate = await save(await start({ profileId: CLASSIC, as: "separate" }, staff), soak("Publish by Staff too", 5.15), staff);
+    expect((await refusal(staff, "POST", `/drafts/${separate.id}/publish`, { saves: separate.saves, locations: [cafe.id, roastery.id] }, 403)).message).toMatch(/only at the Locations they work at/);
+
+    const forViewer = await changed(6.65);
+    expect((await refusal(viewer, "POST", `/drafts/${forViewer.id}/publish`, { saves: forViewer.saves }, 403)).message).toBe("A Viewer can't change anything");
+    expect((await refusal(viewer, "POST", path(soakId, "/current"), { version: second }, 403)).message).toBe("A Viewer can't change anything");
+    expect((await refusal(viewer, "POST", path(stray, "/attach"), { to: soakId }, 403)).message).toBe("A Viewer can't change anything");
+    await api.send("DELETE", `/drafts/${forViewer.id}`, undefined, 204);
+  });
+
+  it("attaches a Profile to another: its current version that Profile's, its other versions in that history, the Recipes of both on it, and its own row gone", async () => {
+    // A Profile of two versions, shown at the cafe with a Recipe on it, as a record the server took as separate.
+    const strayFirst = await savedOnCafeTablet("Publish stray", 9.85);
+    const strayId = (await profile(strayFirst)).profileId!;
+    const strayDraft = await start({ profileId: strayId, as: "version" });
+    const strayCurrent = (await publish(await save(strayDraft, { ...strayDraft.profile, steps: soak("x", 4.6).steps }))).profile.id;
+    const onStray = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: cafe.id, content: { name: "Publish Stray Shot", profileId: strayId } }, 201)).recipe.id;
+    const before = await versionsOf(soakId);
+    const was = before.profile.currentVersionId;
+    const count = await profileCount();
+
+    // Not itself, and neither side one of Decaid's bundled Profiles.
+    expect((await refusal(api, "POST", path(strayId, "/attach"), { to: strayCurrent }, 400)).message).toMatch(/can't be attached to itself/);
+    expect((await refusal(api, "POST", path(CLASSIC, "/attach"), { to: soakId }, 409)).message).toMatch(/bundled/);
+    expect((await refusal(api, "POST", path(strayId, "/attach"), { to: CLASSIC }, 409)).message).toMatch(/bundled/);
+    expect((await refusal(api, "POST", path(strayId, "/attach"), {}, 400)).message).toMatch(/to must be/);
+
+    const attached = (await api.send<{ published: Published }>("POST", path(strayId, "/attach"), { to: soakId }, 200)).published;
+    expect(attached).toMatchObject({
+      profile: { id: strayCurrent, title: "Publish soak house" },
+      profileId: soakId,
+      version: 8,
+      as: "attached",
+      replaced: { id: was },
+      shownAt: both(),
+      hiddenAt: both(),
+      edited: null,
+    });
+    expect(attached.moved.map((moved) => moved.id).sort()).toEqual([recipes.espresso, recipes.ristretto, recipes.roast].sort());
+    // Its own row is gone, and the Profile it was attached to keeps its id, title, author and notes.
+    expect(await profileCount()).toBe(count - 1);
+    expect((await api.call("GET", path(strayId))).status).toBe(404);
+    expect(await profile(soakId, otherApi)).toMatchObject({ id: strayCurrent, profileId: soakId, title: "Publish soak house", content: { profile: { author: "Lab", notes: "House notes" } } });
+    // Its versions joined the history, numbered after those there, in the order they had.
+    const after = await versionsOf(soakId);
+    expect(after.versions.map((version) => [version.id, version.number, version.current])).toEqual([
+      [strayCurrent, 8, true],
+      [strayFirst, 7, false],
+      ...before.versions.map((version) => [version.id, version.number, false]),
+    ]);
+    expect(after.history[0]).toMatchObject({ version: { id: strayCurrent, number: 8 }, as: "attached", by: { account: { id: adminId } }, replaced: { id: was }, attachedFrom: { profileId: strayId, title: "Publish stray" } });
+    // The Recipes of both are on it, and each Location showing either shows it.
+    expect(await named()).toEqual({ espresso: strayCurrent, ristretto: strayCurrent, retired: strayCurrent, roast: strayCurrent });
+    expect((await recipe(onStray)).content.profileId).toBe(strayCurrent);
+    expect(await shownAt(strayCurrent)).toEqual(["Publish cafe", "Publish roastery"]);
+    expect(await shownAt(was)).toEqual([]);
+    for (const tablet of [cafeTablet, roasteryTablet]) {
+      await expect.poll(() => held(tablet, strayCurrent)?.visibility, { timeout: 15_000 }).toBe("visible");
+      await expect.poll(() => textOn(tablet, strayCurrent)?.title, { timeout: 15_000 }).toBe("Publish soak house");
+      await expect.poll(() => held(tablet, was)?.visibility, { timeout: 15_000 }).toBe("hidden");
+    }
+    await expect.poll(workflowPressure, { timeout: 15_000 }).toBe(4.6);
+    // The version before is one return away.
+    expect((await api.send<{ published: Published }>("POST", path(soakId, "/current"), { version: was }, 200)).published).toMatchObject({ as: "return", version: 6 });
+  });
+
+  it("leaves one current version, and both in the history, when two publish to one Profile at once through two instances", async () => {
+    const before = await versionsOf(soakId);
+    const [one, two] = [await changed(6.4), await changed(6.3, otherApi)];
+    const published = await Promise.all([publish(one), publish(two, {}, otherApi)]);
+    const ids = published.map((each) => each.profile.id);
+    expect(published.map((each) => each.version).sort((a, b) => a! - b!)).toEqual([9, 10]);
+    const after = await versionsOf(soakId);
+    expect(after.versions).toHaveLength(before.versions.length + 2);
+    expect(after.versions.filter((version) => version.current).map((version) => version.number)).toEqual([10]);
+    expect(after.history).toHaveLength(before.history.length + 2);
+    expect(after.history.slice(0, 2).map((entry) => entry.version.number)).toEqual([10, 9]);
+    const current = after.profile.currentVersionId;
+    expect(ids).toContain(current);
+    // The later took the earlier's place, everywhere, and every Recipe is on it.
+    expect(after.history[0]!.replaced).toMatchObject({ number: 9 });
+    expect(await shownAt(current)).toEqual(["Publish cafe", "Publish roastery"]);
+    expect(await shownAt(ids.find((id) => id !== current)!)).toEqual([]);
+    expect(Object.values(await named())).toEqual([current, current, current, current]);
+  });
+
+  it("publishes, returns and attaches through an assistant, which reads the history, within the account's Locations", async () => {
+    const draft = await changed(6.2);
+    expect((await assistant.call<{ draft: Draft }>("get_draft", { id: draft.id })).draft.over).toMatchObject({ profileId: soakId, behind: false, current: { number: 10 } });
+    // The Locations and Recipes its inputs still take are ignored.
+    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves, locations: [cafe.id], recipes: [recipes.espresso] });
+    expect(published).toMatchObject({ profileId: soakId, version: 11, as: "version", shownAt: both() });
+    // Every Recipe on the Profile: the three it had, and the one the Profile attached above brought.
+    expect(published.moved).toHaveLength(4);
+    const tenth = published.replaced!.id;
+    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: tenth, from: soakId, locations: [cafe.id] });
+    expect(returned).toMatchObject({ profile: { id: tenth }, version: 10, as: "return", shownAt: both() });
+
+    const stray = await savedOnCafeTablet("Publish assistant stray", 9.95);
+    const { published: attached } = await assistant.call<{ published: Published }>("attach_profile", { profileId: stray, to: soakId });
+    expect(attached).toMatchObject({ profile: { id: stray, title: "Publish soak house" }, profileId: soakId, version: 12, as: "attached" });
+
+    const read = await assistant.call<Versions>("get_profile_versions", { profileId: soakId });
+    expect(read.history.slice(0, 3)).toMatchObject([
+      { version: { id: stray, number: 12 }, as: "attached", by: { account: { id: adminId }, connectedApp: expect.anything() }, attachedFrom: { title: "Publish assistant stray" } },
+      { version: { id: tenth, number: 10 }, as: "return" },
+      { version: { number: 11 }, as: "version", madeFrom: { number: 10 } },
+    ]);
+
+    for (const [name, input] of [
+      ["return_to_profile_version", { profileId: tenth }],
+      ["attach_profile", { profileId: await savedOnCafeTablet("Publish assistant stray too", 9.9), to: soakId }],
+    ] as const) {
+      const result = await staffAssistant.client.callTool({ name, arguments: input });
+      expect(result.isError, name).toBe(true);
+      expect(JSON.stringify(result.content), name).toMatch(/you don't work at Publish cafe/);
+    }
+  });
+
+  it("publishes a separate Profile, and a new one, at the Locations chosen, leaving the one it came from as it is", async () => {
+    const current = await currentOf(soakId);
+    const before = { shown: await shownAt(current), recipes: await named(), versions: (await versionsOf(soakId)).versions.length };
+    const draft = await save(await start({ profileId: soakId, as: "separate" }), soak("Publish soak copy", 6.5));
+    expect(draft).toMatchObject({ publishesAs: "separate", over: null });
+    expect((await refusal(api, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves }, 400)).message).toEqual([expect.stringMatching(/at least one/)]);
+    expect((await refusal(api, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves, locations: ["00000000-0000-4000-8000-000000000000"] }, 404)).message).toBe("No such Location");
     const published = await publish(draft, { locations: [roastery.id] }, otherApi);
-    expect(published).toMatchObject({ replaced: null, shownAt: [{ id: roastery.id }], hiddenAt: [], keptAt: [], moved: [] });
-    // Saved from the one it came from, as Streamline saves a Duplicate.
-    expect((await profile(published.profile.id)).content.parentId).toBe(third);
+    expect(published).toMatchObject({ as: null, version: 1, replaced: null, shownAt: [{ id: roastery.id }], hiddenAt: [], moved: [], edited: null });
+    // A Profile of its own, which says which Profile it was started from, saved from the version it came from as Streamline saves a Duplicate.
+    expect(published.profileId).not.toBe(soakId);
+    expect(await api.get<{ profile: { startedFrom: { profileId: string } | null; content: Fields } }>(path(published.profile.id))).toMatchObject({ profile: { startedFrom: { profileId: soakId }, content: { parentId: current } } });
     expect(await shownAt(published.profile.id)).toEqual(["Publish roastery"]);
-    expect({ shown: await shownAt(third), recipes: [(await recipe(recipes.espresso)).content.profileId, (await recipe(recipes.ristretto)).content.profileId] }).toEqual(before);
-    // The roastery's tablet, on the other instance, holds it; the cafe's doesn't.
+    expect({ shown: await shownAt(current), recipes: await named(), versions: (await versionsOf(soakId)).versions.length }).toEqual(before);
     await expect.poll(() => held(roasteryTablet, published.profile.id)?.visibility, { timeout: 15_000 }).toBe("visible");
     expect(held(cafeTablet, published.profile.id)).toBeUndefined();
-  });
 
-  it("refuses steps a Profile has, naming it, a title shown at a Location chosen, what the checks stop, and a Draft saved since it was read", async () => {
-    const third = profileId(soak("Publish soak", 7));
-    // A new version with another Profile's steps.
-    const another = await save(await start({ profileId: third, as: "version" }), soak("Publish soak", 7.5));
-    const same = await refusal(api, "POST", `/drafts/${another.id}/publish`, { saves: another.saves, locations: [cafe.id] }, 409);
-    expect(same.message).toMatch(/Its steps are those of "Publish soak"/);
-    expect(same.checks?.map((check) => check.code)).toEqual(["sameSteps"]);
-    // One unchanged, which is the Profile it started from, steps, title, author and notes (#667).
-    const unchanged = await start({ profileId: third, as: "version" });
-    expect((await refusal(api, "POST", `/drafts/${unchanged.id}/publish`, { saves: unchanged.saves, locations: [cafe.id] }, 409)).message).toMatch(/^Nothing has changed since the Draft began/);
-
-    // A separate Profile titled as one shown at the cafe, refused there.
-    const titled = await save(await start({ profileId: third, as: "separate" }), soak("publish SOAK ", 6));
+    // A separate Profile may take no title shown where it would be, nor steps the Library has; a new one needs a title.
+    const titled = await save(await start({ profileId: soakId, as: "separate" }), soak("publish SOAK house ", 6));
     expect((await refusal(api, "POST", `/drafts/${titled.id}/publish`, { saves: titled.saves, locations: [cafe.id] }, 409)).checks?.map((check) => check.code)).toEqual(["titleInUse"]);
-    // A new version shares its title with the versions it replaces.
-    const again = await save(await start({ profileId: third, as: "version" }), soak("Publish soak", 6.8));
-    expect((await publish(again, { locations: [cafe.id] })).profile.title).toBe("Publish soak");
-    // Nor with a separate Profile saved from the chain under a title of its own: the copy published at the roastery above.
-    const asCopy = await save(await start({ profileId: third, as: "version" }), soak("Publish soak copy", 6.2));
-    expect((await refusal(api, "POST", `/drafts/${asCopy.id}/publish`, { saves: asCopy.saves, locations: [roastery.id] }, 409)).checks?.map((check) => check.code)).toEqual(["titleInUse"]);
-    // But not with the bundled Profile its chain was saved from, which is not one of them.
-    const fromClassic = await cafeTablet.addProfile(derivedProfile("Publish from Classic", 9.4), { parentId: CLASSIC });
-    await expect.poll(async () => (await api.call("GET", path(String(fromClassic.id)))).status, { timeout: 15_000 }).toBe(200);
-    await api.send("PUT", path(CLASSIC, `/locations/${cafe.id}`), { shown: true }, 200);
-    const asClassic = await save(await start({ profileId: String(fromClassic.id), as: "version" }), soak(classic.title, 6.1));
-    expect((await refusal(api, "POST", `/drafts/${asClassic.id}/publish`, { saves: asClassic.saves, locations: [cafe.id] }, 409)).checks?.map((check) => check.code)).toEqual(["titleInUse"]);
-    await api.send("PUT", path(CLASSIC, `/locations/${cafe.id}`), { shown: false }, 200);
-
-    // Refused once the Profile is inserted, it leaves none, and the Draft as it was.
-    const misplaced = await save(await start({ profileId: third, as: "version" }), soak("Publish soak", 6.3));
-    expect((await refusal(api, "POST", `/drafts/${misplaced.id}/publish`, { saves: misplaced.saves, locations: [roastery.id], recipes: [recipes.espresso] }, 400)).message).toMatch(/at none of the Locations chosen/);
-    expect((await api.call("GET", path(profileId(soak("Publish soak", 6.3))))).status).toBe(404);
-    expect((await api.get<{ draft: Draft }>(`/drafts/${misplaced.id}`)).draft.saves).toBe(misplaced.saves);
-
+    const copy = await start({ profileId: CLASSIC, as: "separate" });
+    expect((await refusal(api, "POST", `/drafts/${copy.id}/publish`, { saves: copy.saves, locations: [cafe.id] }, 409)).message).toMatch(/Its steps are those of "Classic Italian espresso"/);
+    expect((await refusal(api, "POST", "/drafts", { profileId: CLASSIC, as: "version" }, 409)).message).toMatch(/bundled/);
     const untitled = await save(await start({ shape: "classic" }), soak("", 5.5));
     expect((await refusal(api, "POST", `/drafts/${untitled.id}/publish`, { saves: untitled.saves, locations: [roastery.id] }, 409)).checks?.map((check) => check.code)).toContain("noTitle");
 
@@ -345,28 +672,13 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     const read = await start({ profileId: CLASSIC, as: "separate" });
     await save(read, soak("Publish saved since", 5.8), otherApi);
     expect((await refusal(api, "POST", `/drafts/${read.id}/publish`, { saves: read.saves, locations: [roastery.id] }, 409)).message).toMatch(/saved since/);
-    expect((await refusal(api, "POST", `/drafts/${read.id}/publish`, { saves: read.saves + 1, locations: ["00000000-0000-4000-8000-000000000000"] }, 404)).message).toBe("No such Location");
-    expect((await refusal(api, "POST", `/drafts/${read.id}/publish`, { saves: read.saves + 1, locations: [] }, 400)).message).toEqual([expect.stringMatching(/at least one/)]);
     expect((await api.call("GET", `/drafts/${read.id}`)).status).toBe(200);
   });
-
-  /** A Profile the cafe's tablet saves, by a barista, once the Library has it. */
-  async function savedOnCafeTablet(title: string, pressure: number): Promise<string> {
-    const record = await cafeTablet.addProfile({ ...derivedProfile(title, pressure), author: "Lab", notes: "First notes" });
-    await expect.poll(async () => (await api.call("GET", path(String(record.id)))).status, { timeout: 15_000 }).toBe(200);
-    return String(record.id);
-  }
-  const profileCount = async () => (await api.get<{ profiles: unknown[] }>("/profiles")).profiles.length;
-  /** The tablet's record of the Profile's title, author and notes, if it holds one. */
-  const textOn = (tablet: SimulatedTablet, id: string) => {
-    const held = tablet.profiles().find((record) => record.id === id)?.profile as Fields | undefined;
-    return held && { title: held.title, author: held.author, notes: held.notes };
-  };
 
   it("publishes a new version that changes only the Profile's notes as an edit of that Profile, written to its tablets, changing nothing else (#667)", async () => {
     const id = await savedOnCafeTablet("Publish text", 9.05);
     const onIt = (await api.send<{ recipe: { id: string } }>("POST", "/recipes", { locationId: cafe.id, content: { name: "Publish Text Espresso", profileId: id } }, 201)).recipe.id;
-    const before = { count: await profileCount(), shown: await shownAt(id), content: (await profile(id)).content };
+    const before = { count: await profileCount(), shown: await shownAt(id), content: (await profile(id)).content, versions: await versionsOf(id) };
 
     // Unchanged, it is the Profile itself, which leaves nothing to publish: no check says so, but publishing refuses it.
     const draft = await start({ profileId: id, as: "version" });
@@ -375,15 +687,13 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     expect(nothing.message).toBe('Nothing has changed since the Draft began: its steps, title, author and notes are those of "Publish text", so there is nothing to publish');
     expect(nothing.checks).toBeUndefined();
 
-    // Its notes reworded: an edit of them, which its checks no longer stop, naming no Location or Recipe.
+    // Its notes reworded: an edit of them, which its checks no longer stop, whatever Locations or Recipes are named.
     const reworded = await save(draft, { ...draft.profile, notes: "Reworded notes" });
-    expect(reworded).toMatchObject({ profileId: id, editsText: ["notes"], checks: { blocking: [] } });
-    for (const where of [{ locations: [cafe.id] }, { recipes: [onIt] }])
-      expect((await refusal(api, "POST", `/drafts/${reworded.id}/publish`, { saves: reworded.saves, ...where }, 400)).message).toMatch(/give no locations or recipes/);
-    const published = await publish(reworded, {});
-    expect(published).toEqual({ profile: { id, title: "Publish text" }, replaced: null, shownAt: [], hiddenAt: [], keptAt: [], moved: [], forked: [], edited: ["notes"] });
+    expect(reworded).toMatchObject({ profileId: id, editsText: ["notes"], over: { changesText: ["notes"] }, checks: { blocking: [] } });
+    const published = await publish(reworded, { locations: [cafe.id], recipes: [onIt] });
+    expect(published).toEqual({ profile: { id, title: "Publish text" }, profileId: before.versions.profile.profileId, version: 1, as: null, replaced: null, shownAt: [], hiddenAt: [], keptAt: [], moved: [], forked: [], edited: ["notes"] });
 
-    // The Draft is gone, and the Profile, under its id, read through the other instance, has the notes and nothing else changed.
+    // The Draft is gone, and the Profile, under its id, read through the other instance, has the notes and nothing else changed: no version, and no entry in its history.
     expect((await api.call("GET", `/drafts/${reworded.id}`)).status).toBe(404);
     expect(await profileCount()).toBe(before.count);
     const after = (await profile(id, otherApi)).content;
@@ -391,6 +701,7 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     expect(after.parentId).toEqual(before.content.parentId);
     expect(await shownAt(id)).toEqual(before.shown);
     expect((await recipe(onIt)).content.profileId).toBe(id);
+    expect(await versionsOf(id)).toMatchObject({ versions: [{ id, number: 1, current: true }], history: [] });
     const history = (await api.get<{ versions: { fields: Fields; source: { account: { id: string } | null; machine: unknown } }[] }>(path(id, "/history"))).versions;
     expect(history[0]).toMatchObject({ fields: { notes: "Reworded notes" }, source: { account: { id: adminId }, machine: null } });
 
@@ -410,7 +721,7 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
       versionOf: { id, text: { title: "Publish meanwhile", author: "Lab", notes: "First notes" } },
       checks: { blocking: [] },
     });
-    expect(await publish(reworded, {})).toMatchObject({ profile: { id, title: "Publish meanwhile (house)" }, edited: ["notes"] });
+    expect(await publish(reworded)).toMatchObject({ profile: { id, title: "Publish meanwhile (house)" }, edited: ["notes"] });
     // The title stays the page's; the Draft's notes, the later edit, win over the page's, which are kept as a Lost Edit.
     expect((await profile(id)).content.profile).toMatchObject({ title: "Publish meanwhile (house)", author: "Lab", notes: "Draft notes" });
     const { lostEdits } = await api.get<{ lostEdits: { field: string; value: unknown }[] }>(path(id, "/history"));
@@ -421,16 +732,21 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     await api.send("PATCH", path(id), { content: { author: "Roaster" } }, 200);
     expect((await api.get<{ draft: Draft }>(`/drafts/${later.id}`)).draft).toMatchObject({ editsText: [], checks: { blocking: [] } });
     expect((await refusal(api, "POST", `/drafts/${later.id}/publish`, { saves: later.saves }, 409)).message).toMatch(/^Nothing has changed since the Draft began/);
+
+    // A new version made after the edit keeps the page's title too, which the Draft never changed.
+    const stepped = await save(later, { ...later.profile, steps: soak("x", 4.2).steps });
+    expect(await publish(stepped)).toMatchObject({ profile: { title: "Publish meanwhile (house)" }, version: 2, edited: [] });
+    expect((await profile(id)).content.profile).toMatchObject({ title: "Publish meanwhile (house)", author: "Roaster", notes: "Draft notes" });
   });
 
-  it("refuses, as an edit of the Profile, a title another Profile has, Archived ones too; and as ever steps another Profile has, and a separate Profile with its source's (#667)", async () => {
+  it("refuses, as an edit of the Profile, a title another Profile has, Archived ones too (#667)", async () => {
     const id = await savedOnCafeTablet("Publish retitled", 9.15);
     const draft = await start({ profileId: id, as: "version" });
 
     // Another Profile's title, as Streamline compares titles: its checks say so, and publishing refuses it, leaving the Draft and the Profile.
-    const taken = await save(draft, { ...draft.profile, title: "publish SOAK " });
+    const taken = await save(draft, { ...draft.profile, title: "publish SOAK house " });
     expect(taken.editsText).toEqual(["title"]);
-    expect(taken.checks.blocking).toEqual([{ code: "titleInUse", step: null, path: "title", message: 'A Profile in the Library is titled "Publish soak" already.' }]);
+    expect(taken.checks.blocking).toEqual([{ code: "titleInUse", step: null, path: "title", message: 'A Profile in the Library is titled "Publish soak house" already.' }]);
     expect((await refusal(api, "POST", `/drafts/${taken.id}/publish`, { saves: taken.saves }, 409)).checks?.map((check) => check.code)).toEqual(["titleInUse"]);
     expect((await api.get<{ draft: Draft }>(`/drafts/${taken.id}`)).draft.saves).toBe(taken.saves);
     expect(((await profile(id)).content.profile as Fields).title).toBe("Publish retitled");
@@ -443,67 +759,23 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
 
     // A title of its own is taken, with its author, as one edit.
     const retitled = await save(asArchived, { ...draft.profile, title: "Publish retitled v2", author: "Coffee lead" });
-    expect((await publish(retitled, {})).edited).toEqual(["title", "author"]);
+    expect((await publish(retitled)).edited).toEqual(["title", "author"]);
     expect(((await profile(id)).content.profile as Fields)).toMatchObject({ title: "Publish retitled v2", author: "Coffee lead", notes: "First notes" });
 
-    // Steps another Profile has, which it would be, are still refused, naming it.
-    const third = profileId(soak("Publish soak", 7));
-    const other = await start({ profileId: id, as: "version" });
-    const asThird = await save(other, { ...soak("Publish retitled v2", 7) });
-    expect(asThird.editsText).toBeNull();
-    expect(asThird.profileId).toBe(third);
-    expect((await refusal(api, "POST", `/drafts/${asThird.id}/publish`, { saves: asThird.saves, locations: [cafe.id] }, 409)).checks?.map((check) => check.code)).toEqual(["sameSteps"]);
-
-    // A separate Profile needs steps of its own: with its source's, it is refused as ever, a bundled one's too, which only Duplicate starts a Draft from.
-    const copy = await start({ profileId: id, as: "separate" });
-    expect(copy.editsText).toBeNull();
-    expect((await refusal(api, "POST", `/drafts/${copy.id}/publish`, { saves: copy.saves, locations: [cafe.id] }, 409)).checks?.map((check) => check.code)).toEqual(["sameSteps"]);
-    expect((await refusal(api, "POST", "/drafts", { profileId: CLASSIC, as: "version" }, 409)).message).toMatch(/bundled/);
-    const classicCopy = await start({ profileId: CLASSIC, as: "separate" });
-    const fromBundled = await refusal(api, "POST", `/drafts/${classicCopy.id}/publish`, { saves: classicCopy.saves, locations: [cafe.id] }, 409);
-    expect(fromBundled.message).toMatch(/Its steps are those of "Classic Italian espresso"/);
-    // Any other Draft still names a Location to show it at.
-    expect((await refusal(api, "POST", `/drafts/${classicCopy.id}/publish`, { saves: classicCopy.saves }, 400)).message).toEqual([expect.stringMatching(/at least one/)]);
+    // A Profile that is Archived keeps the current version it has.
+    const next = await save(await start({ profileId: archived, as: "version" }), { ...(await start({ profileId: archived, as: "separate" })).profile, title: "Publish archived title", steps: soak("x", 4.1).steps });
+    expect((await refusal(api, "POST", `/drafts/${next.id}/publish`, { saves: next.saves }, 409)).message).toMatch(/is Archived: restore it/);
   });
 
-  it("warns of a newer version the Library gained since the Draft began, and publishing then forks the chain", async () => {
-    const fourth = profileId(soak("Publish soak", 6.8));
-    const draft = await save(await start({ profileId: fourth, as: "version" }), soak("Publish soak", 6.6));
-    // A barista saves a change to it on the cafe's tablet meanwhile.
-    const saved = await cafeTablet.addProfile(derivedProfile("Publish soak", 9.2), { parentId: fourth });
-    await expect.poll(async () => (await api.call("GET", path(String(saved.id)))).status, { timeout: 15_000 }).toBe(200);
-    const read = (await api.get<{ draft: Draft }>(`/drafts/${draft.id}`)).draft;
-    expect(read.newer).toEqual([{ id: saved.id, title: "Publish soak", savedAt: expect.any(String) }]);
-    const published = await publish(read, { locations: [cafe.id] });
-    expect(published.forked.map((version) => version.id)).toEqual([saved.id]);
-    // Both were saved from it, and both are in use, so no one Profile holds the two (ADR-0038).
-    const branches = await Promise.all([String(saved.id), published.profile.id].map((id) => api.get<{ profile: { profileId: string | null; content: { parentId: string | null } } }>(path(id))));
-    expect(branches.map((branch) => branch.profile.content.parentId)).toEqual([fourth, fourth]);
-    expect(branches[0]!.profile.profileId).not.toBeNull();
-    expect(branches[1]!.profile.profileId).not.toBeNull();
-    expect(branches[0]!.profile.profileId).not.toBe(branches[1]!.profile.profileId);
-  });
-
-  it("publishes a new version whose source the Library deleted since as saved from none, replacing nothing", async () => {
+  it("publishes a new version whose Profile the Library deleted since as a Profile of its own, at the Locations chosen", async () => {
     const gone = await cafeTablet.addProfile(derivedProfile("Publish gone", 9.6));
     await expect.poll(async () => (await api.call("GET", path(String(gone.id)))).status, { timeout: 15_000 }).toBe(200);
     const draft = await save(await start({ profileId: String(gone.id), as: "version" }), soak("Publish gone", 5.9));
     expect((await api.call("DELETE", path(String(gone.id)))).status).toBe(204);
+    expect((await api.get<{ draft: Draft }>(`/drafts/${draft.id}`)).draft.over).toBeNull();
     const published = await publish(draft, { locations: [roastery.id] });
-    expect(published).toMatchObject({ replaced: null, hiddenAt: [], keptAt: [], moved: [], forked: [] });
+    expect(published).toMatchObject({ as: null, replaced: null, shownAt: [{ id: roastery.id }], hiddenAt: [], moved: [] });
     expect((await profile(published.profile.id)).content.parentId).toBeNull();
-  });
-
-  it("lets Staff publish to and return at their own Locations only, and a Viewer neither", async () => {
-    const draft = await save(await start({ profileId: CLASSIC, as: "separate" }, staff), soak("Publish by Staff", 5.2), staff);
-    expect((await refusal(staff, "POST", `/drafts/${draft.id}/publish`, { saves: draft.saves, locations: [cafe.id, roastery.id] }, 403)).message).toMatch(/only at the Locations they work at/);
-    expect((await publish(draft, { locations: [roastery.id] }, staff)).shownAt).toEqual([{ id: roastery.id, name: "Publish roastery" }]);
-    const third = profileId(soak("Publish soak", 7));
-    expect((await refusal(staff, "POST", path(third, "/return"), { from: profileId(soak("Publish soak", 6.8)), locations: [cafe.id] }, 403)).message).toMatch(/only at the Locations/);
-
-    const forViewer = await start({ profileId: CLASSIC, as: "separate" });
-    expect((await refusal(viewer, "POST", `/drafts/${forViewer.id}/publish`, { saves: forViewer.saves, locations: [roastery.id] }, 403)).message).toBe("A Viewer can't change anything");
-    expect((await refusal(viewer, "POST", path(third, "/return"), { from: profileId(soak("Publish soak", 6.8)), locations: [cafe.id] }, 403)).message).toBe("A Viewer can't change anything");
   });
 
   it("reports on the Profile's page a tablet answering under another id", async () => {
@@ -522,52 +794,6 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     }
   });
 
-  it("publishes a Draft and returns to a version through an assistant, within the account's Locations", async () => {
-    const draft = await save(await start({ profileId: CLASSIC, as: "separate" }), soak("Publish by assistant", 5.6));
-    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves, locations: [roastery.id] });
-    expect(published).toMatchObject({ profile: { id: profileId(soak("Publish by assistant", 5.6)) }, shownAt: [{ id: roastery.id }] });
-    expect((await api.call("GET", `/drafts/${draft.id}`)).status).toBe(404);
-
-    const fourth = profileId(soak("Publish soak", 6.8));
-    const latest = profileId(soak("Publish soak", 6.6));
-    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: fourth, from: latest, locations: [cafe.id] });
-    expect(returned).toMatchObject({ profile: { id: fourth }, replaced: { id: latest }, hiddenAt: [{ id: cafe.id }] });
-
-    const staffDraft = await start({ profileId: CLASSIC, as: "separate" });
-    const result = await staffAssistant.client.callTool({ name: "publish_draft", arguments: { id: staffDraft.id, saves: staffDraft.saves, locations: [cafe.id] } });
-    expect(result.isError).toBe(true);
-    expect(JSON.stringify(result.content)).toMatch(/only at the Locations they work at/);
-    const staffReturn = await staffAssistant.client.callTool({ name: "return_to_profile_version", arguments: { profileId: latest, from: fourth, locations: [cafe.id] } });
-    expect(staffReturn.isError).toBe(true);
-    expect(JSON.stringify(staffReturn.content)).toMatch(/only at the Locations/);
-  });
-
-  it("publishes a Draft that changes only its Profile's text as an edit of it through an assistant, which get_draft tells apart (#667)", async () => {
-    const id = await savedOnCafeTablet("Publish text by assistant", 9.25);
-    const draft = await start({ profileId: id, as: "version" });
-    const unchanged = await assistant.client.callTool({ name: "publish_draft", arguments: { id: draft.id, saves: draft.saves } });
-    expect(unchanged.isError).toBe(true);
-    expect(JSON.stringify(unchanged.content)).toMatch(/Nothing has changed/);
-
-    const edited = await save(draft, { ...draft.profile, author: "Coffee lead" });
-    expect((await assistant.call<{ draft: Draft }>("get_draft", { id: draft.id })).draft).toMatchObject({ profileId: id, editsText: ["author"], checks: { blocking: [] } });
-    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: edited.saves });
-    expect(published).toEqual({ profile: { id, title: "Publish text by assistant" }, replaced: null, shownAt: [], hiddenAt: [], keptAt: [], moved: [], forked: [], edited: ["author"] });
-    expect((await api.call("GET", `/drafts/${draft.id}`)).status).toBe(404);
-    await expect.poll(() => textOn(cafeTablet, id), { timeout: 15_000 }).toEqual({ title: "Publish text by assistant", author: "Coffee lead", notes: "First notes" });
-
-    // A title another Profile has is refused here too; and an edit given a Location to show it at.
-    const again = await start({ profileId: id, as: "version" });
-    const taken = await save(again, { ...again.profile, title: "Publish soak" });
-    const refused = await assistant.client.callTool({ name: "publish_draft", arguments: { id: again.id, saves: taken.saves } });
-    expect(refused.isError).toBe(true);
-    expect(JSON.stringify(refused.content)).toMatch(/titled \\"Publish soak\\" already/);
-    const notes = await save(taken, { ...again.profile, notes: "By assistant" });
-    const placed = await assistant.client.callTool({ name: "publish_draft", arguments: { id: again.id, saves: notes.saves, locations: [cafe.id] } });
-    expect(placed.isError).toBe(true);
-    expect(JSON.stringify(placed.content)).toMatch(/give no locations or recipes/);
-  });
-
   it("publishes to a Location whose tablet is off, which gets it on connecting", async () => {
     const annex = await api.createLocation("Publish annex", "America/Chicago");
     const annexMachine = await api.createMachine("Publish annex 1", annex.id);
@@ -577,5 +803,119 @@ describe("Publishing a Draft, and returning to an earlier version", { timeout: 1
     const annexTablet = tablets.syncing(annexMachine, server, { api: emptyLibrary("58003") });
     await api.waitForOnline(annexMachine);
     await expect.poll(() => held(annexTablet, published.profile.id)?.visibility, { timeout: 15_000 }).toBe("visible");
+  });
+
+  /** Resolves once `count` queries like `query`, an ILIKE pattern, wait for a lock. */
+  const waiting = async (query: string, count: number) => {
+    const database = await server.connectDatabase();
+    try {
+      await vi.waitFor(
+        async () => {
+          const { rows } = await database.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1",
+            [query],
+          );
+          if (rows[0]!.n < count) throw new Error(`${rows[0]!.n} of ${count} queries like ${query} wait for a lock`);
+        },
+        { timeout: 15_000, interval: 20 },
+      );
+    } finally {
+      await database.end();
+    }
+  };
+  /** The title, author and notes of the version. */
+  const textOf = async (id: string) => {
+    const { title, author, notes } = (await profile(id)).content.profile as Fields;
+    return { title, author, notes };
+  };
+  /** A Draft of the Profile `id` is a version of, with its last pressure step at `pressure` and the text it began with. */
+  const stepsOnly = async (id: string, pressure: number) => {
+    const draft = await start({ profileId: id, as: "version" });
+    return save(draft, { ...soak(draft.profile.title, pressure), author: draft.profile.author, notes: draft.profile.notes });
+  };
+
+  it("makes an edit and an Archive that waited for a publish on the version it made current, not on the one it replaced", async () => {
+    const draft = await changed(4.9);
+    const replaced = await currentOf(soakId);
+    let publishing: Promise<Published> | undefined;
+    let editing: Promise<{ profile: ProfileView }> | undefined;
+    let archiving: Promise<{ profile: ProfileView }> | undefined;
+    try {
+      const holder = await server.connectDatabase();
+      try {
+        // A Recipe's row held, so the publish waits for it holding the rows of the version it replaces and the one it makes current.
+        await holder.query("BEGIN");
+        await holder.query("SELECT 1 FROM recipes WHERE id = $1 FOR UPDATE", [recipes.roast]);
+        publishing = publish(draft);
+        await waiting("%FROM recipes r JOIN profiles named%", 1);
+        // Both read the current version as the one being replaced, then wait for its row.
+        editing = api.send<{ profile: ProfileView }>("PATCH", path(soakId), { content: { notes: "Edited while publishing" } }, 200);
+        archiving = otherApi.send<{ profile: ProfileView }>("PUT", path(soakId, "/archived"), { archived: true }, 200);
+        await waiting("%FROM profiles WHERE id = ANY%FOR NO KEY UPDATE%", 2);
+        await holder.query("COMMIT");
+      } finally {
+        await holder.end();
+      }
+      const made = (await publishing).profile.id;
+      expect(made).not.toBe(replaced);
+      expect(await currentOf(soakId)).toBe(made);
+      // Each was made on the version made current, and answers it.
+      expect((await editing).profile.id).toBe(made);
+      expect((await archiving).profile).toMatchObject({ id: made, archived: true });
+      expect(((await profile(made)).content.profile as Fields).notes).toBe("Edited while publishing");
+      const before = await profile(replaced);
+      expect(before.archived).toBe(false);
+      expect((before.content.profile as Fields).notes).not.toBe("Edited while publishing");
+    } finally {
+      await Promise.allSettled([publishing, editing, archiving]);
+      await api.send("PUT", path(soakId, "/archived"), { archived: false }, 200);
+    }
+  });
+
+  it("publishes a Draft begun before an attach, on either side, editing only the text it changed of what it began over", async () => {
+    // One begun on the Profile attached to, and one on the Profile attached, which has a text of its own, both before the attach.
+    const ours = await stepsOnly(soakId, 4.7);
+    const stray = await savedOnCafeTablet("Publish attached before", 9.25);
+    const theirs = await stepsOnly(stray, 4.6);
+    await api.send("POST", path(stray, "/attach"), { to: soakId }, 200);
+    const kept = await textOf(await currentOf(soakId));
+    expect(kept.title).not.toBe("Publish attached before");
+    // An edit of the Profile's notes after the attach, which neither Draft changed, so neither undoes.
+    await api.send("PATCH", path(soakId), { content: { notes: "Edited after the attach" } }, 200);
+    for (const draft of [ours, theirs]) {
+      const read = (await api.get<{ draft: Draft }>(`/drafts/${draft.id}`)).draft;
+      expect(read.over?.changesText, draft.profile.title).toEqual([]);
+      const published = await publish(read);
+      expect(await textOf(published.profile.id)).toEqual({ ...kept, notes: "Edited after the attach" });
+    }
+  });
+
+  it("attaches a Profile once when two attach it to two Profiles at once, refusing the other, which is not the one it named", async () => {
+    const [stray, one, two] = [await savedOnCafeTablet("Publish attached twice", 9.0), await savedOnCafeTablet("Publish attach one", 9.1), await savedOnCafeTablet("Publish attach two", 9.2)];
+    const lasting = async (id: string) => (await profile(id)).profileId!;
+    const [strayId, oneId, twoId] = [await lasting(stray), await lasting(one), await lasting(two)];
+    const holder = await server.connectDatabase();
+    let answers: Response[];
+    try {
+      // Both read the Profiles, then wait for PROFILE_JOINING_LOCK, held here.
+      await holder.query("SELECT pg_advisory_lock(4000008)");
+      const both = [api.call("POST", path(strayId, "/attach"), { to: oneId }), otherApi.call("POST", path(strayId, "/attach"), { to: twoId })];
+      await waiting("%pg_advisory_xact_lock%", 2);
+      await holder.query("SELECT pg_advisory_unlock(4000008)");
+      answers = await Promise.all(both);
+    } finally {
+      await holder.end();
+    }
+    // The other is refused: 409 where it read the Profiles before the first committed, 404 where the background placing job's wait for the lock
+    // was counted above and it read them after, the Profile it named gone.
+    const [first, second] = answers.map((answer) => answer.status).sort();
+    expect(first).toBe(200);
+    expect([404, 409]).toContain(second);
+    // Neither Profile it was attached to is attached to the other.
+    const kept = answers[0]!.status === 200 ? oneId : twoId;
+    const other = kept === oneId ? twoId : oneId;
+    expect((await versionsOf(kept)).versions.map((version) => version.id)).toContain(stray);
+    expect((await versionsOf(other)).versions.map((version) => version.id)).not.toContain(stray);
+    expect((await api.call("GET", path(other))).status).toBe(200);
   });
 });

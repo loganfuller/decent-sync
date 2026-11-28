@@ -76,6 +76,29 @@ deploying unless a script of yours creates batches over the REST API: have it
 name one Location, then move the batch to the others with
 `POST /api/bean-batches/:id/moves`.
 
+### A new version of a Profile now replaces the current one everywhere
+
+Publishing a Draft as a new version, and returning a Profile to an earlier
+version, no longer ask which Locations and Recipes to change
+([ADR-0038](docs/adr/0038-a-profile-has-one-current-version-everywhere-and-a-history.md)).
+The version becomes the Profile's current version at every Location showing
+the Profile, with every Recipe on it, after one confirmation that lists them.
+There is nothing to do, but two things differ from before:
+
+- Staff publish a new version, or return to one, only when they work at every
+  Location showing the Profile. Where they don't, an Admin does it. Staff
+  still publish a separate Profile at their own Locations.
+- The REST routes and assistant tools that publish a Draft and return to a
+  version still accept `locations` and `recipes`, and ignore them for a new
+  version and a return. They will be removed in the release after: stop
+  sending them.
+
+A Profile's page now lists its history, each change of its current version
+from this release on, and offers **Attach to another Profile**, in its
+**More actions** menu (⋯), for a Profile
+that is really the newest version of another, such as an extra row the
+conversion above left.
+
 ## 1.15.0
 
 ### Check every tablet runs the 1.13.1 plugin or later before deploying

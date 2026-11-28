@@ -163,6 +163,7 @@ describe("connecting an assistant", () => {
         "summarise_shots",
       ];
       const changing = [
+        "attach_profile",
         "copy_recipe",
         "create_basket",
         "create_bean",

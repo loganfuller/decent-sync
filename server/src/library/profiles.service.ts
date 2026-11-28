@@ -5,6 +5,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { type LocationView, viewLocation } from "../locations/locations.service.js";
 import { PrismaService } from "../prisma.service.js";
 import { profileOfSql, shotListedSql, shotPulledWithSql } from "../shots/links.js";
+import { CURRENT_FIELD, type CurrentAs } from "./current-version.js";
 import { type SourceView, viewSource, withSource } from "./history.service.js";
 import { accountModels } from "./profile-reach.js";
 
@@ -117,12 +118,41 @@ export interface EarlierOnView {
   version: { id: string; number: number | null };
 }
 
-/** A Profile's versions, as the REST API returns them. */
+/**
+ * One entry of a Profile's history (ADR-0038): a change of its current
+ * version, as publishing a new version, returning to an earlier one or
+ * attaching a Profile makes.
+ */
+export interface CurrentEntryView {
+  id: string;
+  /** The version that became current, with its number. A return names an earlier version again, and gives no number anew. */
+  version: { id: string; number: number | null };
+  /** How it became current: published as a new version, returned to, or attached from another Profile. */
+  as: CurrentAs;
+  /** When, by PostgreSQL's clock. */
+  at: string;
+  /** The account that made it so, with the Connected App it used, if one. */
+  by: SourceView;
+  /** The version it took the place of, where the Profile still has it. */
+  replaced: { id: string; number: number | null } | null;
+  /** For a new version, the version its Draft was started from, where the Profile still has it. */
+  madeFrom: { id: string; number: number | null } | null;
+  /** For an attach, the Profile it came from, which is gone: its id then, and its title then. */
+  attachedFrom: { profileId: string; title: string | null } | null;
+}
+
+/** A Profile's versions and history, as the REST API returns them. */
 export interface ProfileVersionsView {
   /** The Profile's own id, null until placed, and its current version's Decaid id. */
   profile: { profileId: string | null; currentVersionId: string };
   /** Its versions, the latest to join first. */
   versions: ProfileVersionView[];
+  /**
+   * Its history: each change of its current version, the newest first. None
+   * is kept of the changes made before the Profile had a history, by the
+   * release before ADR-0038 or as the server gathered its versions.
+   */
+  history: CurrentEntryView[];
   /**
    * The Machines whose current Workflow holds the steps of an earlier
    * version, found as a Shot's Profile is (`profileOfSql`), while they have
@@ -273,7 +303,8 @@ export class ProfilesService {
    * The Profile Versions (ADR-0038) of the Profile an id addresses, its own
    * or any of its versions' Decaid id: every `profiles` row placed in it,
    * the latest to join first, each with its number, whether it is current,
-   * who saved it, where it is shown and how many Shots are on it; and the
+   * who saved it, where it is shown and how many Shots are on it; its
+   * history, each change of its current version, the newest first; and the
    * Machines on an earlier version (`ProfileVersionsView.earlierOn`). A row
    * not yet placed, and each of Decaid's bundled Profiles, is itself alone.
    * 404 for no such Profile.
@@ -281,8 +312,14 @@ export class ProfilesService {
   async versions(asked: string, scope: Scope): Promise<ProfileVersionsView> {
     const { profileId, currentVersionId } = await this.addressed(asked);
     const ids = await this.versionIds(asked);
-    const [profiles, firsts, shots, earlierOn] = await Promise.all([
+    const [profiles, changes, firsts, shots, earlierOn] = await Promise.all([
       this.prisma.profile.findMany({ where: { id: { in: ids } }, include: withPlaces }),
+      this.prisma.itemVersion.findMany({
+        where: { kind: "profile", itemId: { in: ids }, locationId: null, fields: { path: [CURRENT_FIELD], not: Prisma.AnyNull } },
+        // In the order they took effect: each is kept under PROFILE_JOINING_LOCK, while a transaction's time is when it began.
+        orderBy: { seq: "desc" },
+        include: withSource,
+      }),
       this.prisma.itemVersion.findMany({
         where: { kind: "profile", itemId: { in: ids } },
         distinct: ["itemId"],
@@ -315,49 +352,30 @@ export class ProfilesService {
         };
       })
       .sort((a, b) => (b.number ?? 0) - (a.number ?? 0) || a.id.localeCompare(b.id));
-    return { profile: { profileId, currentVersionId }, versions, earlierOn };
-  }
-
-  /**
-   * The rows linked to one by Decaid's `parentId`, whatever Profiles they
-   * are placed in: up to the first, whose link names no row in the Library
-   * or one of Decaid's bundled Profiles, and down through every row saved
-   * from one of them, a fork's branches both; a bundled row's are itself
-   * alone. Publishing a new version and returning to one still act on these
-   * (ADR-0032), one version at a time, until they act on the Profile
-   * (ADR-0038): the titles a new version may share, and the versions a
-   * Profile may return to. 404 for no such row.
-   */
-  async lineage(id: string): Promise<{ id: string; title: string | null; bundled: boolean; parentId: string | null }[]> {
-    const found = await this.prisma.profile.findUnique({ where: { id }, select: { bundled: true } });
-    if (!found) throw profileNotFound();
-    // UNION ALL to a depth, so a loop of links, which Decaid's hash makes all but impossible, ends; then UNION in the walk down.
-    const chain = found.bundled
-      ? [{ id }]
-      : await this.prisma.$queryRaw<{ id: string }[]>`
-      WITH RECURSIVE up AS (
-        SELECT id, content ->> 'parentId' AS parent, bundled, 0 AS depth FROM profiles WHERE id = ${id}
-        UNION ALL
-        SELECT p.id, p.content ->> 'parentId', p.bundled, up.depth + 1 FROM profiles p JOIN up ON p.id = up.parent
-        WHERE NOT up.bundled AND up.depth < ${MAX_PROFILE_VERSIONS}
-      ), top AS (
-        SELECT id, bundled, depth FROM up ORDER BY depth DESC LIMIT 1
-      ), first AS (
-        SELECT coalesce((SELECT up.id FROM up, top WHERE top.bundled AND up.depth = top.depth - 1 LIMIT 1), (SELECT id FROM top)) AS id
-      ), down AS (
-        SELECT id FROM first
-        UNION
-        SELECT p.id FROM profiles p JOIN down ON p.content ->> 'parentId' = down.id WHERE NOT p.bundled
-      )
-      SELECT id FROM (SELECT id FROM down LIMIT ${MAX_PROFILE_VERSIONS}) AS saved
-      UNION
-      SELECT id FROM top WHERE bundled`;
-    const ids = new Set(chain.map((row) => row.id));
-    const rows = await this.prisma.profile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, content: true, bundled: true } });
-    return rows.map((row) => {
-      const parentId = object(row.content).parentId;
-      return { id: row.id, title: titled(row.content).title, bundled: row.bundled, parentId: typeof parentId === "string" && parentId !== row.id && ids.has(parentId) ? parentId : null };
+    const numbered = (id: unknown) => {
+      const version = typeof id === "string" ? versions.find((each) => each.id === id) : undefined;
+      return version ? { id: version.id, number: version.number } : null;
+    };
+    const history = changes.flatMap((entry): CurrentEntryView[] => {
+      const change = object(object(entry.fields)[CURRENT_FIELD] as Prisma.JsonValue);
+      const version = numbered(entry.itemId);
+      const as = change.as;
+      if (!version || (as !== "version" && as !== "return" && as !== "attached")) return [];
+      const from = object(change.attachedFrom as Prisma.JsonValue);
+      return [
+        {
+          id: entry.id,
+          version,
+          as,
+          at: entry.editedAt.toISOString(),
+          by: viewSource(entry, scope),
+          replaced: numbered(change.replaced),
+          madeFrom: numbered(change.madeFrom),
+          attachedFrom: typeof from.profileId === "string" ? { profileId: from.profileId, title: typeof from.title === "string" ? from.title : null } : null,
+        },
+      ];
     });
+    return { profile: { profileId, currentVersionId }, versions, history, earlierOn };
   }
 
   /**

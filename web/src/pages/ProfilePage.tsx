@@ -7,7 +7,7 @@ import {
   simulateProfile,
   standardPuck,
 } from "@decent-sync/protocol";
-import { Copy, Download, Pencil } from "lucide-react";
+import { ChevronDownIcon, Copy, Download, Ellipsis, Pencil } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useMayChange } from "@/auth";
@@ -15,23 +15,24 @@ import { ItemHistoryCard, SourceText, itemPath } from "@/components/item-history
 import { ItemShotsCard } from "@/components/item-shots";
 import { textFieldsText, useStartDraft } from "@/components/drafts";
 import { Field, Fields } from "@/components/fields";
-import { CardTitleWithInfo } from "@/components/info-tip";
+import { CardTitleWithInfo, InfoTip } from "@/components/info-tip";
 import { ArchiveButton, ContentForm, DeleteButton, PROFILE_FIELDS } from "@/components/library-forms";
 import { formatTime } from "@/components/machines";
 import { type GraphEditing, ProfileGraph } from "@/components/profile-graph";
 import { DoseFields, type GraphShot, GrindControl, ModelChoice, type PuckAsk, RunFigures, loadGraphShot, startingAsk, unsimulatable } from "@/components/profile-simulation";
 import { ProfileBadges, ProfileLocationsCard, profilePath, profileTitle } from "@/components/profiles";
-import { PublishDialog } from "@/components/publish-profile";
+import { AttachDialog, PublishDialog } from "@/components/publish-profile";
 import { OrNone } from "@/components/records";
 import { ShotPicker } from "@/components/shot-picker";
 import { shotTime } from "@/components/shots";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ApiError, api, type MachineOnEarlierVersion, type Profile, type ProfileVersion, type ProfileVersions, type Published, type RecipeOnProfile } from "@/lib/api";
+import { ApiError, api, type CurrentVersionEntry, type MachineOnEarlierVersion, type Profile, type ProfileVersion, type ProfileVersions, type Published, type RecipeOnProfile } from "@/lib/api";
 import { measure, profileFacts, seconds, stepAction, stepMovesOn, stepName, stepSimulated } from "@/lib/profile-words";
 import { otherVersions, versionNames } from "@/lib/profile-versions";
 import { askOf } from "@/lib/puck-ask";
@@ -91,6 +92,7 @@ function ProfileDetails({ id }: { id: string }) {
   // What publishing a Draft, or returning to this version, did, where the page was opened from one.
   const published = (useLocation().state as { published?: Published } | null)?.published;
   const [editing, setEditing] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   // A change here changes the item, so it is loaded again, with its history.
   const [changes, setChanges] = useState(0);
   const changed = () => setChanges((count) => count + 1);
@@ -98,6 +100,8 @@ function ProfileDetails({ id }: { id: string }) {
   // Undefined until read, null where the server, of the release before, has no such route.
   const [versions, setVersions] = useState<ProfileVersion[] | null>();
   const [earlierOn, setEarlierOn] = useState<MachineOnEarlierVersion[]>([]);
+  const [history, setHistory] = useState<CurrentVersionEntry[]>([]);
+  const navigate = useNavigate();
   const [recipes, setRecipes] = useState<RecipeOnProfile[] | null>();
   const [sideError, setSideError] = useState<string>();
   // The run the graph draws, which the steps table says what each step did in.
@@ -117,6 +121,7 @@ function ProfileDetails({ id }: { id: string }) {
         if (!current) return;
         setVersions(read.versions);
         setEarlierOn(read.earlierOn ?? []);
+        setHistory(read.history ?? []);
       },
       failed(() => setVersions(null)),
     );
@@ -200,13 +205,34 @@ function ProfileDetails({ id }: { id: string }) {
           <p className="font-mono text-xs break-all text-muted-foreground">{profile.id}</p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          {/* At an earlier version only a Duplicate of its steps: an edit is of the Profile, made from its current version. */}
-          {mayChange && definition && <StartDraftButtons profile={profile} editable={!current} />}
+          {/* At an earlier version, Edit starts a Draft from that version's steps, which publishes as the Profile's next version. */}
+          {mayChange && definition && <StartDraftButtons profile={profile} earlier={current !== undefined} />}
           <ExportButton profile={profile} />
           {mayChange && !current && (
             <>
               <ArchiveButton path={path} name={profileTitle(profile)} archived={profile.archived} effect="hidden on every tablet that holds it" onDone={changed} />
               {!profile.bundled && <DeleteButton path={path} name={profileTitle(profile)} back="/library/profiles" />}
+              {/* A server of the release before, which has no Profile above its versions, attaches none. */}
+              {!profile.bundled && !profile.archived && profile.profileId != null && (
+                <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="icon" aria-label="More actions">
+                        <Ellipsis aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-auto">
+                      <DropdownMenuItem onSelect={() => setAttaching(true)}>Attach to another Profile</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <AttachDialog
+                    profile={profile}
+                    open={attaching}
+                    onOpenChange={setAttaching}
+                    onAttached={(published) => void navigate(profilePath(published.profileId ?? published.profile.id), { state: { published } })}
+                  />
+                </>
+              )}
             </>
           )}
         </div>
@@ -267,7 +293,16 @@ function ProfileDetails({ id }: { id: string }) {
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
         {versions !== null && (
-          <VersionsCard profile={profile} versions={versions} names={names} returnable={new Set(others.map((version) => version.id))} earlierOn={earlierOn} mayChange={mayChange} />
+          <VersionsCard
+            profile={profile}
+            versions={versions}
+            names={names}
+            returnable={new Set(others.map((version) => version.id))}
+            earlierOn={earlierOn}
+            history={history}
+            mayChange={mayChange}
+            onChanged={changed}
+          />
         )}
         <div className="grid min-w-0 gap-6">
           {!current && <ProfileLocationsCard profile={profile} onChanged={changed} />}
@@ -355,17 +390,18 @@ function ProfileDetails({ id }: { id: string }) {
 }
 
 /**
- * Starts a Draft of it (#579): Edit, to change it, publishing as a new
- * version of it, which one of Decaid's bundled Profiles doesn't offer, and
- * Duplicate, a copy of it to publish as a Profile of its own.
+ * Starts a Draft of it (#579): Edit, to change it, publishing as the next
+ * version of its Profile, which one of Decaid's bundled Profiles doesn't
+ * offer, and Duplicate, a copy of it to publish as a Profile of its own. At
+ * an earlier version (`earlier`), Edit starts from that version's steps.
  */
-function StartDraftButtons({ profile, editable }: { profile: Profile; editable: boolean }) {
+function StartDraftButtons({ profile, earlier }: { profile: Profile; earlier: boolean }) {
   const { start, starting, error } = useStartDraft();
   return (
     <>
-      {!profile.bundled && editable && (
-        <Button disabled={starting} onClick={() => void start({ profileId: profile.id, as: "version" })}>
-          <Pencil aria-hidden /> Edit
+      {!profile.bundled && (
+        <Button disabled={starting} variant={earlier ? "outline" : "default"} onClick={() => void start({ profileId: profile.id, as: "version" })}>
+          <Pencil aria-hidden /> {earlier ? "Edit from this version" : "Edit"}
         </Button>
       )}
       <Button variant="outline" disabled={starting} onClick={() => void start({ profileId: profile.id, as: "separate" })}>
@@ -668,29 +704,54 @@ function StepsCard({ definition, run }: { definition: ProfileDefinition | null; 
   );
 }
 
-/** What publishing, or returning to a version, did: for a Draft that edited its title, author or notes, which (#667); otherwise where it is shown, where the one it replaced was hidden or kept shown, the Recipes moved, and any fork. */
+/**
+ * What publishing, returning to a version, or attaching did: for a Draft
+ * that edited only its Profile's title, author or notes, which (#667);
+ * otherwise the version now current, where it is shown and the Recipes
+ * that followed. A server of the release before says where it hid the
+ * Profile it replaced, what it kept shown and what it forked beside too.
+ */
 function PublishedNotice({ published }: { published: Published }) {
   const names = (places: { name: string }[]) => places.map((place) => place.name).join(", ");
   const replaced = published.replaced ? profileTitle(published.replaced) : null;
-  if (published.edited)
+  const edited = published.edited && published.edited.length > 0 ? published.edited : null;
+  if (edited && !published.replaced && published.shownAt.length === 0)
     return (
       <Alert role="status">
         <AlertDescription>
-          <p>{`Its ${textFieldsText(published.edited)} changed. Tablets that hold it get the change as they get any edit of it.`}</p>
+          <p>{`Its ${textFieldsText(edited)} changed. Tablets that hold it get the change as they get any edit of it.`}</p>
         </AlertDescription>
       </Alert>
     );
+  const version = published.version != null ? `Version ${published.version}` : "This version";
+  const became =
+    published.as === "version"
+      ? `${version} is now the Profile's current version.`
+      : published.as === "return"
+        ? `The Profile returned to ${version}, which is its current version again.`
+        : published.as === "attached"
+          ? `${version}, attached from another Profile, is now this Profile's current version.`
+          : null;
+  // A change of the current version replaces the version before everywhere at once, which goes without saying beside where it is
+  // shown; a server of the release before replaces a Profile where chosen, and says where it is hidden.
+  const lines = [
+    published.shownAt.length === 0 ? "It is shown at no Location." : `Shown at ${names(published.shownAt)}. Tablets there get it as they get any Profile.`,
+    !published.as && replaced && published.hiddenAt.length > 0 && `${replaced} is hidden at ${names(published.hiddenAt)}.`,
+    ...(replaced
+      ? published.keptAt.map(
+          (kept) =>
+            `${replaced} stays shown at ${kept.location.name}, as ${kept.recipes.map((recipe) => recipe.name ?? "a Recipe").join(", ")} still ${kept.recipes.length === 1 ? "names" : "name"} it.`,
+        )
+      : []),
+    published.moved.length > 0 && `${published.as ? "Following it" : "Moved to it"}: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`,
+    edited && `The Profile's ${textFieldsText(edited)} changed with it.`,
+    published.forked.length > 0 && `It forks the chain beside ${published.forked.map((version) => profileTitle(version)).join(", ")}, saved since its Draft began.`,
+  ].filter(Boolean);
   return (
     <Alert role="status">
-      <AlertDescription className="grid gap-1">
-        <p>Shown at {names(published.shownAt)}. Tablets there get it as they get any Profile.</p>
-        {replaced && published.hiddenAt.length > 0 && <p>{`${replaced} is hidden at ${names(published.hiddenAt)}.`}</p>}
-        {replaced &&
-          published.keptAt.map((kept) => (
-            <p key={kept.location.id}>{`${replaced} stays shown at ${kept.location.name}, as ${kept.recipes.map((recipe) => recipe.name ?? "a Recipe").join(", ")} still ${kept.recipes.length === 1 ? "names" : "name"} it.`}</p>
-          ))}
-        {published.moved.length > 0 && <p>{`Moved to it: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`}</p>}
-        {published.forked.length > 0 && <p>{`It forks the chain beside ${published.forked.map((version) => profileTitle(version)).join(", ")}, saved since its Draft began.`}</p>}
+      {became && <AlertTitle>{became}</AlertTitle>}
+      <AlertDescription>
+        <p>{lines.join(" ")}</p>
       </AlertDescription>
     </Alert>
   );
@@ -698,8 +759,10 @@ function PublishedNotice({ published }: { published: Published }) {
 
 /**
  * The Profile's Profile Versions, the latest first, each with who saved it
- * and which is current, a comparison with any of the others, and the
- * Machines whose Workflow still holds an earlier one.
+ * and which is current, a comparison with any of the others, a return to
+ * any earlier one and a Draft started from it; its history, each change of
+ * its current version, the newest first; and the Machines whose Workflow
+ * still holds an earlier one.
  */
 function VersionsCard({
   profile,
@@ -707,7 +770,9 @@ function VersionsCard({
   names,
   returnable,
   earlierOn,
+  history,
   mayChange,
+  onChanged,
 }: {
   profile: Profile;
   versions: ProfileVersion[] | undefined;
@@ -715,17 +780,25 @@ function VersionsCard({
   /** The Profile's other versions, which it can return to. */
   returnable: Set<string>;
   earlierOn: MachineOnEarlierVersion[];
+  /** Each change of the Profile's current version, the newest first. */
+  history: CurrentVersionEntry[];
   mayChange: boolean;
+  /** Called once a return changed the Profile, whose page stays at its address, so is read again. */
+  onChanged(): void;
 }) {
   const navigate = useNavigate();
+  const { start, starting, error: startError } = useStartDraft();
+  // Its history, a log, starts closed.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const numbered = (version: { id: string; number: number | null } | null) => (version ? (names.get(version.id) ?? (version.number === null ? null : `Version ${version.number}`)) : null);
   return (
     <Card role="region" aria-label="Versions" className="min-w-0">
       <CardHeader>
         <CardTitleWithInfo title="Versions">
           <p>
             Each set of steps the Profile has had, the latest first, named in the order they joined it: a number is never given again. Each says who saved it: the Machine whose
-            tablet saved it, or who published it. One is current, the same at every Location showing the Profile. A Duplicate is a Profile of its own, listed among no other&apos;s
-            versions.
+            tablet saved it, or who published it. One is current, the same at every Location showing the Profile: publishing a new version, or returning to an earlier one, changes
+            it everywhere at once, with every Recipe on the Profile. A Duplicate is a Profile of its own, listed among no other&apos;s versions.
           </p>
         </CardTitleWithInfo>
       </CardHeader>
@@ -780,12 +853,21 @@ function VersionsCard({
                           Compare
                         </Link>
                       </Button>
-                      {mayChange && returnable.has(version.id) && !version.archived && !profile.bundled && (profile.current === undefined || profile.current.id === profile.id) && (
+                      {mayChange && !version.bundled && !profile.bundled && (
+                        <Button variant="outline" size="sm" disabled={starting} aria-label={`Start a Draft from ${name}`} onClick={() => void start({ profileId: version.id, as: "version" })}>
+                          Edit from it
+                        </Button>
+                      )}
+                      {/* An Archived Profile's current version doesn't change until it is restored. */}
+                      {mayChange && returnable.has(version.id) && !version.current && !profile.bundled && !profile.archived && (profile.current === undefined || profile.current.id === profile.id) && (
                         <PublishDialog
                           target={{ kind: "return", to: { id: version.id, name }, from: profile }}
                           label="Return to it"
                           ariaLabel={`Return to ${name}`}
-                          onPublished={(published) => void navigate(profilePath(published.profile.id), { state: { published } })}
+                          onPublished={(published) => {
+                            void navigate(profilePath(published.profileId ?? published.profile.id), { state: { published } });
+                            onChanged();
+                          }}
                         />
                       )}
                     </div>
@@ -794,6 +876,49 @@ function VersionsCard({
               );
             })}
           </ul>
+        )}
+        {startError && (
+          <Alert variant="destructive" className="mt-2">
+            <AlertDescription>{startError}</AlertDescription>
+          </Alert>
+        )}
+        {history.length > 0 && (
+          <Collapsible open={historyOpen} onOpenChange={setHistoryOpen} className="mt-4 grid gap-2 border-t pt-4" role="region" aria-label="Version history">
+            <div className="flex items-center gap-1.5">
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="-ml-2 font-semibold">
+                  {`Version history (${history.length})`}
+                  <ChevronDownIcon data-icon="inline-end" className={historyOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+                </Button>
+              </CollapsibleTrigger>
+              <InfoTip label="About Version history">
+                <p>Each change of the current version, the newest first. A return makes no new version.</p>
+              </InfoTip>
+            </div>
+            <CollapsibleContent asChild>
+              <ol className="grid gap-2 text-sm">
+                {history.map((entry) => {
+                  const version = numbered(entry.version) ?? "A version";
+                  const from = entry.madeFrom && entry.madeFrom.id !== entry.replaced?.id ? numbered(entry.madeFrom) : null;
+                  return (
+                    <li key={entry.id} className="grid gap-0.5">
+                      <span>
+                        {entry.as === "return"
+                          ? `Returned to ${version}`
+                          : entry.as === "attached"
+                            ? `${version} became current, attached from ${entry.attachedFrom?.title ? `"${entry.attachedFrom.title}"` : "another Profile"}`
+                            : `${version} became current`}
+                        {from && `, made from ${from}`}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {formatTime(entry.at)}, <SourceText source={entry.by} />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </CollapsibleContent>
+          </Collapsible>
         )}
         {earlierOn.length > 0 && (
           <div className="mt-4 grid gap-1 border-t pt-4" role="region" aria-label="Machines on an earlier version">

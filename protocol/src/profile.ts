@@ -632,13 +632,14 @@ export interface ProfileCheckContext {
   /** The Library's Profiles, by id and title: one with this profile's id has its steps. */
   libraryProfiles?: ReadonlyArray<{ id: string; title: string }>;
   /**
-   * For a new version, the Profile it would replace, by id, with its title,
-   * author and notes as they were when the Draft began, so an edit of them
-   * made since is not taken for the Draft's. A profile with its steps is an
-   * edit of those it changes (#667,
-   * `textEditOf`), not a Profile of its own, so is checked as one: not for
-   * its steps, and, where it changes the title, for a title another of
-   * `libraryProfiles` has (`titleInUse`). One that changes none of them has
+   * For a new version, the current version of the Profile it is a version
+   * of (ADR-0038), by id, with the Profile's title, author and notes as they
+   * were when the Draft began, so an edit of them made since is not taken
+   * for the Draft's. A profile with its steps is an edit of those it changes
+   * (#667, `textEditOf`), not a version of its own, so is not checked for
+   * its steps. One that changes the title, whatever its steps, is checked
+   * for a title another of `libraryProfiles` has (`titleInUse`), so those
+   * must not list the Profile's own versions. One that changes nothing has
    * nothing to publish, which is no fault of it, so no check says so.
    */
   versionOf?: { id: string; text: ProfileText };
@@ -713,13 +714,13 @@ export function checkProfile(profile: Profile, context: ProfileCheckContext = {}
     blocking.push({ code: "outOfRange", step: value.step, path: value.path, message: `${outOfRangeText(profile, value)}.` });
   }
   const textEdit = context.versionOf && profile.steps.length > 0 ? textEditOf(profile, context.versionOf) : null;
-  if (textEdit !== null) {
-    if (textEdit.includes("title")) {
-      const title = profile.title.trim().toLowerCase();
-      const other = context.libraryProfiles?.find((item) => item.id !== context.versionOf!.id && item.title.trim().toLowerCase() === title);
-      if (title !== "" && other) blocking.push({ code: "titleInUse", step: null, path: "title", message: `A Profile in the Library is titled "${other.title.trim()}" already.` });
-    }
-  } else if (context.libraryProfiles && profile.steps.length > 0) {
+  // A new version keeps its Profile's title unless it changes it, with its steps or without, and then takes none another Profile has.
+  if (context.versionOf && profile.title.trim() !== context.versionOf.text.title.trim()) {
+    const title = profile.title.trim().toLowerCase();
+    const other = context.libraryProfiles?.find((item) => item.id !== context.versionOf!.id && item.title.trim().toLowerCase() === title);
+    if (title !== "" && other) blocking.push({ code: "titleInUse", step: null, path: "title", message: `A Profile in the Library is titled "${other.title.trim()}" already.` });
+  }
+  if (textEdit === null && context.libraryProfiles && profile.steps.length > 0) {
     const id = profileId(profile);
     const same = context.libraryProfiles.find((item) => item.id === id);
     if (same) blocking.push({ code: "sameSteps", step: null, path: "steps", message: `Its steps are those of "${same.title}", which the Library has.` });

@@ -442,8 +442,7 @@ export class LibraryChangesTools {
     budget: { whole: PROFILE_WHOLE },
   })
   async editProfile({ id: given, ...fields }: z.infer<typeof profileEditInput>, context: McpContext): Promise<ItemOutput> {
-    const profileId = await this.currentVersion(given);
-    await this.edits.editProfile(profileId, readContentEdit("profile", { content: changed(fields) }), editorOf(context));
+    const profileId = await this.edits.editProfile(await this.currentVersion(given), readContentEdit("profile", { content: changed(fields) }), editorOf(context));
     return this.library.read("profile", profileId, callerOf(context).scope);
   }
 
@@ -521,8 +520,7 @@ export class LibraryChangesTools {
         await this.edits.archiveBatch(readBeanBatchId(itemId), archived, editor);
         break;
       case "profile":
-        acted = await this.currentVersion(itemId);
-        await this.edits.archiveProfile(acted, archived, editor);
+        acted = await this.edits.archiveProfile(await this.currentVersion(itemId), archived, editor);
         break;
       case "grinder":
         await this.edits.archiveGrinder(readGrinderId(itemId), archived, editor);

@@ -302,8 +302,8 @@ export class LibraryEditsService {
    * no such Profile or Location, 403 for Staff elsewhere, and 409 for
    * showing it where a Machine can't run its values (`refuseUnrunnableAt`).
    */
-  async showProfile(id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<void> {
-    await this.show("profile", id, locationId, shown, editor, scope);
+  async showProfile(id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<string> {
+    return this.show("profile", id, locationId, shown, editor, scope);
   }
 
   /**
@@ -388,12 +388,14 @@ export class LibraryEditsService {
   }
 
   /** Shows or hides an item of a kind shown per Location, as the account's edit of the Location's state, having seen every decision made there before it. */
-  private async show(kind: ShownKind, id: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<void> {
+  private async show(kind: ShownKind, named: string, locationId: string, shown: boolean, editor: Editor, scope: Scope): Promise<string> {
     const description = KINDS[kind];
     if (!includesLocation(scope, locationId)) throw staffElsewhere(`show or hide a ${description.name}`);
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       await this.checkLocations(tx, [locationId]);
       await lockLocation(tx, locationId);
+      // Whether a Profile is shown is its current version's state (ADR-0038), read under the Location's lock, which a change of the current version holds every one of: so never an earlier version's.
+      const id = kind === "profile" ? await currentVersionOf(tx, named) : named;
       // Under its key's lock, so it is not hard-deleted until its state here changes.
       const item = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ${Prisma.raw(description.table)} WHERE id = ${idSql(description, id)} FOR KEY SHARE`;
       if (item.length === 0) throw notFound(kind);
@@ -402,6 +404,7 @@ export class LibraryEditsService {
       const [{ seenAt }] = await tx.$queryRaw<[{ seenAt: Date }]>`SELECT clock_timestamp() AS "seenAt"`;
       await showAt(tx, kind, id, locationId, accountSource(editor), shown, await editTime(tx), seenAt);
       await notify(tx, "library_changes", locationId);
+      return id;
     }, INTAKE_TRANSACTION);
   }
 
@@ -420,9 +423,22 @@ export class LibraryEditsService {
    * a Draft that changes only these edits its Profile (#667), and then made
    * over the Profile as it was at `seenAt`, when the Draft began, so an edit
    * of the same field made since is kept as a Lost Edit where it gives way.
+   * Otherwise the version named is its Profile's current version as the
+   * caller read it, and the edit is made on the one that took its place
+   * where it was replaced meanwhile (`asCurrent`). Answers the version edited.
    */
-  async editProfile(id: string, values: Record<string, unknown>, editor: Editor, within?: { tx: Prisma.TransactionClient; seenAt: Date }): Promise<void> {
+  async editProfile(named: string, values: Record<string, unknown>, editor: Editor, within?: { tx: Prisma.TransactionClient; seenAt: Date }): Promise<string> {
+    if (within) {
+      await this.editProfileVersion(named, values, editor, within);
+      return named;
+    }
+    return asCurrent(named, (id) => this.editProfileVersion(id, values, editor));
+  }
+
+  /** `editProfile` of the version `id`, which, outside a caller's transaction, is refused with `NotCurrent` unless it is its Profile's current version once its row is locked. */
+  private async editProfileVersion(id: string, values: Record<string, unknown>, editor: Editor, within?: { tx: Prisma.TransactionClient; seenAt: Date }): Promise<void> {
     await this.editShared({ kind: "profile", id }, values, editor, null, async (content, row, tx) => {
+      if (!within) await refuseUnlessCurrent(tx, id);
       if (row.bundled) throw new ConflictException(BUNDLED_PROFILE_TEXT);
       const title = values.title;
       // A title kept as it is, as an assistant may send with other fields, takes nothing from another Profile.
@@ -445,10 +461,16 @@ export class LibraryEditsService {
    * Archives a Profile, so it is shown nowhere and hidden on every tablet
    * that holds it, or restores it, shown again where it is shown: anywhere,
    * Staff too. Only the management interface Archives a Profile (ADR-0019).
+   * Made on its Profile's current version, as `editProfile` is: answers it.
    */
-  async archiveProfile(id: string, archived: boolean, editor: Editor): Promise<void> {
+  async archiveProfile(named: string, archived: boolean, editor: Editor): Promise<string> {
+    return asCurrent(named, (id) => this.archiveProfileVersion(id, archived, editor));
+  }
+
+  private async archiveProfileVersion(id: string, archived: boolean, editor: Editor): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       await lockItems(tx, "profile", [id]);
+      await refuseUnlessCurrent(tx, id);
       const changed = await tx.profile.updateMany({ where: { id, archived: !archived }, data: { archived } });
       if (changed.count === 0) {
         if ((await tx.profile.count({ where: { id } })) === 0) throw notFound("profile");
@@ -572,6 +594,52 @@ function roastDateOf(content: unknown): string | null {
 function violatesBatchCodeIndex(error: unknown): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
   return `${error.message} ${JSON.stringify(error.meta ?? {})}`.includes(BATCH_CODE_INDEX);
+}
+
+/** The version an edit of a Profile's current version locked is no longer current, as a change of the current version committed while it waited for its row: the edit is made again on `current`. */
+class NotCurrent extends Error {
+  constructor(readonly current: string) {
+    super(`${current} is now the Profile's current version`);
+  }
+}
+
+/**
+ * Throws `NotCurrent` unless `id`, whose row the caller has locked, is its
+ * Profile's current version. A change of the current version holds the row
+ * of the version it replaces until it commits (`makeCurrent`), so one read
+ * under that lock is what it left.
+ */
+async function refuseUnlessCurrent(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  const current = await currentVersionOf(tx, id);
+  if (current !== id) throw new NotCurrent(current);
+}
+
+/**
+ * Makes an edit of a Profile's current version, `named` as the caller read
+ * it, again on the one that took its place where it was replaced while the
+ * edit waited for its row (`NotCurrent`), so a publish, return or attach
+ * meanwhile never leaves it on an earlier version. Answers the version
+ * edited.
+ */
+async function asCurrent(named: string, edit: (id: string) => Promise<void>): Promise<string> {
+  let id = named;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await edit(id);
+      return id;
+    } catch (error) {
+      if (!(error instanceof NotCurrent) || attempt >= 4) throw error;
+      id = error.current;
+    }
+  }
+}
+
+/** Decaid's id of the current version of the Profile a version belongs to: the version itself where it is in no Profile yet, or its Profile's current version is not that Profile's own. */
+async function currentVersionOf(tx: Prisma.TransactionClient, versionId: string): Promise<string> {
+  const [row] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT c.id FROM profiles p JOIN library_profiles l ON l.id = p.library_profile_id JOIN profiles c ON c.id = l.current_version_id AND c.library_profile_id = l.id
+    WHERE p.id = ${versionId}`;
+  return row?.id ?? versionId;
 }
 
 /** When an edit made now is timed: PostgreSQL's clock (ADR-0016), to the millisecond it keeps. */
