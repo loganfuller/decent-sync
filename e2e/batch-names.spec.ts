@@ -124,7 +124,7 @@ test("Recipes lists name each Recipe's batch by its Bean and Batch Code over its
   // Bean, linked, over "No batch".
   await page.goto("/library/recipes?view=archived");
   const guest = rows(page.getByRole("table", { name: "Archived Recipes at Downtown" }));
-  await expect(guest).toHaveText([/^Guest KenyaKenya Nyeri AANo batch-20 g → 44 g-No referenceRestore$/]);
+  await expect(guest).toHaveText([/^Guest KenyaKenya Nyeri AANo batch-Restore$/]);
   await expect(guest.getByRole("link", { name: "Kenya Nyeri AA" })).toHaveAttribute("href", /^\/library\/beans\//);
   await page.goto("/library/recipes");
   const atDowntown = page.getByRole("table", { name: "Recipes at Downtown" });
