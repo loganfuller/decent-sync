@@ -255,14 +255,15 @@ function AccountTable({
         <TableBody>
           {accounts.map((account) => (
             <TableRow key={account.id}>
-              <TableCell className={narrow ? "align-top font-medium whitespace-normal" : "font-medium"}>
+              {/* On a phone a name, email or Location with no space in it breaks anywhere, so none widens the table past the screen. */}
+              <TableCell className={narrow ? "align-top font-medium whitespace-normal [overflow-wrap:anywhere]" : "font-medium"}>
                 <span className="flex items-center gap-2">
                   {account.name}
                   {account.id === me && <Badge variant="secondary">You</Badge>}
                 </span>
                 {narrow && (
                   <span className="mt-1 grid gap-0.5 font-normal text-muted-foreground">
-                    <span className="[overflow-wrap:anywhere]">{account.email}</span>
+                    <span>{account.email}</span>
                     <span>{describeRole(account)}</span>
                     {account.deactivatedAt && <span>Deactivated {formatTime(account.deactivatedAt)}</span>}
                   </span>

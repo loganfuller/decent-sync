@@ -168,12 +168,12 @@ async function expectActionsInView(table: Locator, width: number) {
   expect(await table.page().evaluate(() => window.innerWidth)).toBe(width);
 }
 
-/** Runs `work` with a page signed in as a new account: Staff working at the Location, or a Viewer. */
-async function asNew(page: Page, browser: Browser, role: "staff" | "viewer", locationId: string | undefined, work: (page: Page) => Promise<void>) {
+/** Runs `work` with a page signed in as a new account: Staff working at the Location, or a Viewer, named Sam Staff or Val Viewer unless `name` says otherwise. */
+async function asNew(page: Page, browser: Browser, role: "staff" | "viewer", locationId: string | undefined, work: (page: Page) => Promise<void>, name = role === "staff" ? "Sam Staff" : "Val Viewer") {
   const { link } = await post<{ link: string }>(page, "/api/invites", { email: `${role}-${Date.now()}@example.com`, role, locationIds: locationId ? [locationId] : [] });
   const context = await browser.newContext({ baseURL: server.url() });
   try {
-    const accepted = await context.request.post(`/api/invite-links/${new URL(link).pathname.split("/").at(-1)}/accept`, { data: { name: role === "staff" ? "Sam Staff" : "Val Viewer", password: "account password 1" } });
+    const accepted = await context.request.post(`/api/invite-links/${new URL(link).pathname.split("/").at(-1)}/accept`, { data: { name, password: "account password 1" } });
     expect(accepted.status()).toBe(201);
     await work(await context.newPage());
   } finally {
@@ -359,6 +359,8 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
 test("a search looks only in the view shown, counts its matches, and says what the other view has too, leading there with the search kept", async ({ page }) => {
   await page.goto("/library/beans");
   const beans = page.getByRole("search", { name: "Find a Bean" });
+  // The status line is there, empty, before anything is typed, so the first search's count is heard as it changes (#751).
+  await expect(beans.getByRole("status")).toHaveText("");
   await beans.getByRole("searchbox").fill("guji");
   await expect(page).toHaveURL(/\/library\/beans\?q=guji$/);
   await expect(rows(page.getByRole("table", { name: "Beans", exact: true }))).toHaveText([/^Guji Natural/]);
@@ -505,6 +507,9 @@ test("Restore in a row restores the item without a confirmation and takes it out
 test("the accounts table opens on the active accounts, with the deactivated in a view of their own that has Reactivate", async ({ page, browser }) => {
   let samsId = "";
   await asNew(page, browser, "staff", seeded.downtown.id, async () => undefined);
+  // A name as long as one may be, with no space to break at, which a phone's table must still fit (#751).
+  const longName = "Wilhelmina".repeat(10);
+  await asNew(page, browser, "viewer", undefined, async () => undefined, longName);
   const { accounts } = (await (await page.request.get("/api/accounts")).json()) as { accounts: { id: string; name: string; deactivatedAt: string | null }[] };
   // The accounts earlier tests made are deactivated, all but the last, which this one deactivates on the page.
   const others = accounts.filter(({ name }) => name !== "Ada Admin");
@@ -560,6 +565,7 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Actions"]);
   await expectActionsInView(gone, PHONE.width);
   await expect(rows(gone).first().getByRole("cell").first()).toContainText(/Deactivated .*\d/);
+  await expect(gone.getByRole("button", { name: `Reactivate ${longName}` })).toBeInViewport();
   await expectFits(page, PHONE.width);
   await page.setViewportSize(WIDE);
 

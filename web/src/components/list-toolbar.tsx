@@ -135,20 +135,23 @@ export function ListToolbar({
           <Input id={`${id}-search`} className="w-full pl-8" type="search" placeholder={placeholder} value={view.search} onChange={(event) => view.setSearch(event.target.value)} />
         </div>
         {children}
-        {count !== undefined && (
-          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="text-muted-foreground">{count}</span>
-            {elsewhere !== undefined && (
-              <>
-                {/* Read as "No Bean matches, 1 Archived Bean matches too", where the two are drawn apart. */}
-                <span className="sr-only">, </span>
-                <Link to={view.other} className="underline underline-offset-4">
-                  {elsewhere}
-                </Link>
-              </>
-            )}
-          </div>
-        )}
+        {/* There, empty and out of the row, before anything is typed: a screen reader hears a status line change, not one appearing. */}
+        <div role="status" className={count === undefined ? "sr-only" : "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"}>
+          {count !== undefined && (
+            <>
+              <span className="text-muted-foreground">{count}</span>
+              {elsewhere !== undefined && (
+                <>
+                  {/* Read as "No Bean matches, 1 Archived Bean matches too", where the two are drawn apart. */}
+                  <span className="sr-only">, </span>
+                  <Link to={view.other} className="underline underline-offset-4">
+                    {elsewhere}
+                  </Link>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
       {/* The tooltip before the control, so the control stays where it was clicked as the tooltip comes and goes. */}
       <div className="ml-auto flex items-center gap-2">
