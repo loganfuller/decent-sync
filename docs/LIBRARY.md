@@ -1628,10 +1628,13 @@ plugin is read the same.
   `createdAt` of the new and `updatedAt` of the hidden, both in the tablet's
   local time, so by neither the server's clock nor which report carried
   them, and in either order. A record hidden outside it is only hidden. The
-  hide must be one the report brings, a change of a record the map holds or
-  a record new to it: a hide the map holds already may be the server's own
-  write, as when another version replaced the one saved from, so a record
-  saved from that is a separate Profile.
+  hide must be one the report brings, as a change of a record the map holds,
+  or a record new to the Library, as the first of two Saves in one report
+  is: a hide the map holds already may be the server's own write, as when
+  another version replaced the one saved from, so a record saved from that
+  is a separate Profile. So is one saved over a record the map lacks, or
+  whose hide reached the map in the answer to one of the server's writes
+  before a report brought it: both rare, and a person can attach it by hand.
 - **A Save** adds the record's row to the Profile it was saved over, with
   the next number, and makes it current at the time the record was created
   (`createdAt`, placed in UTC by its distance from the record's `updatedAt`,

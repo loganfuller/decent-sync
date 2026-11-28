@@ -389,8 +389,9 @@ function readings(
    * Whether the tablet hid `from`, which `profile` was saved from, within
    * PROFILE_SAVE_WINDOW_MS of `profile`'s creation, by the two records' own
    * times. The hide must be one this report brings, as a change of a record
-   * the map holds or a record new to it: one the map holds already may be
-   * the server's own write, as when another version replaced `from`.
+   * the map holds, or a record new to the Library, as the first of two Saves
+   * is: one the map holds already may be the server's own write, as when
+   * another version replaced `from`.
    */
   const hidOnSave = (profile: ReportedProfile, from: string): boolean => {
     const parent = byId.get(from);

@@ -173,6 +173,23 @@ describe("A tablet's report read for what was done to a Profile's versions", { t
     ]);
   });
 
+  it("shows the Profile again at the saving tablet's Location where another tablet there had hidden it", async () => {
+    const held = await scenario("Reshown", 73781, 1.5);
+    const machine = await api.createMachine("Reshown lab 2", held.labLocation.id);
+    const beside = load(machine, emptyLibrary(73783));
+    await api.waitForOnline(machine);
+    await holds(beside, held.first, "visible");
+    // The lab's first tablet has no network while the other hides the Profile there, so it saves over a version it still shows.
+    held.lab.loseNetwork();
+    await beside.setProfileVisibility(held.first, "hidden");
+    await expect.poll(() => shownAt("Reshown", held.first), { timeout: 20_000 }).toEqual(["Reshown cafe"]);
+    const saved = String((await held.lab.addProfile(derivedProfile("Reshown House", 1.75), { parentId: held.first })).id);
+    held.lab.restoreNetwork();
+    await expect.poll(() => shownAt("Reshown", saved), { timeout: 20_000 }).toEqual(held.everywhere);
+    expect(await shownAt("Reshown", held.first)).toEqual([]);
+    await holds(beside, saved, "visible");
+  });
+
   it("ends the same where the hide arrives in a later report: the separate Profile first made is folded into the one it was saved from", async () => {
     const held = await scenario("Folded", 73711, 5.5);
     // Streamline's first call, and a report of it: a separate Profile, shown at the lab, the original as it was.
