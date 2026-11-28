@@ -624,14 +624,15 @@ describe("Publishing a Draft, returning to an earlier version, and attaching a P
       expect(outputsOf(name), name).not.toContain("keptAt");
       expect(outputsOf(name), name).not.toContain("forked");
     }
-    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves });
+    // An assistant that still sends the removed inputs has them dropped, not refused.
+    const { published } = await assistant.call<{ published: Published }>("publish_draft", { id: draft.id, saves: draft.saves, recipes: [recipes.espresso] });
     expect(published).toMatchObject({ profileId: soakId, version: 11, as: "version", shownAt: both() });
     expect(published).not.toHaveProperty("keptAt");
     expect(published).not.toHaveProperty("forked");
     // Every Recipe on the Profile: the three it had, and the one the Profile attached above brought.
     expect(published.moved).toHaveLength(4);
     const tenth = published.replaced!.id;
-    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: tenth });
+    const { published: returned } = await assistant.call<{ published: Published }>("return_to_profile_version", { profileId: tenth, from: soakId, locations: [cafe.id], recipes: [recipes.espresso] });
     expect(returned).toMatchObject({ profile: { id: tenth }, version: 10, as: "return", shownAt: both() });
     expect(returned).not.toHaveProperty("keptAt");
 

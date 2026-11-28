@@ -107,8 +107,9 @@ export class PublishingService {
    * Publishes the Draft as it was at `saves`, its count of saves as the
    * person last read it: 409 where it was saved since, as they would publish
    * what they have not seen. As a new version of the Profile it was started
-   * from (`publishVersion`), it takes no Locations: any given are ignored. As a separate Profile, or where the Library no longer has the
-   * Profile it was started from, it becomes a Profile of its own under
+   * from (`publishVersion`), it takes no Locations: any given are ignored.
+   * As a separate Profile, or where the Library no longer has the Profile
+   * it was started from, it becomes a Profile of its own under
    * Decaid's id, shown at the Locations, at least one (400), which Staff
    * choose among their own only (403). The Draft is discarded. Refused, 409,
    * with the reasons, for what its checks stop (`checkProfile`): among them

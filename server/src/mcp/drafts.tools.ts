@@ -199,7 +199,7 @@ const publishInput = z.object({
     .array(id)
     .optional()
     .describe(
-      "For a separate Profile (publishesAs separate, or started from none): the ids of the Locations to show it at, at least one; Staff only those they work at. A new version takes none: it is shown wherever its Profile is.",
+      "For a Profile of its own (publishesAs separate, started from none, or over null as the Library no longer has the Profile it was started from): the ids of the Locations to show it at, at least one; Staff only those they work at. A new version takes none: it is shown wherever its Profile is.",
     ),
 });
 

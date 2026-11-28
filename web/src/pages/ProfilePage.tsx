@@ -712,12 +712,10 @@ function StepsCard({ definition, run }: { definition: ProfileDefinition | null; 
  * What publishing, returning to a version, or attaching did: for a Draft
  * that edited only its Profile's title, author or notes, which (#667);
  * otherwise the version now current, where it is shown and the Recipes
- * that followed. A server of the release before says where it hid the
- * Profile it replaced too.
+ * that followed.
  */
 function PublishedNotice({ published }: { published: Published }) {
   const names = (places: { name: string }[]) => places.map((place) => place.name).join(", ");
-  const replaced = published.replaced ? profileTitle(published.replaced) : null;
   const edited = published.edited && published.edited.length > 0 ? published.edited : null;
   if (edited && !published.replaced && published.shownAt.length === 0)
     return (
@@ -736,12 +734,10 @@ function PublishedNotice({ published }: { published: Published }) {
         : published.as === "attached"
           ? `${version}, attached from another Profile, is now this Profile's current version.`
           : null;
-  // A change of the current version replaces the version before everywhere at once, which goes without saying beside where it is
-  // shown; a server of the release before replaces a Profile where chosen, and says where it is hidden.
+  // A change of the current version replaces the version before everywhere at once, which goes without saying beside where it is shown.
   const lines = [
     published.shownAt.length === 0 ? "It is shown at no Location." : `Shown at ${names(published.shownAt)}. Tablets there get it as they get any Profile.`,
-    !published.as && replaced && published.hiddenAt.length > 0 && `${replaced} is hidden at ${names(published.hiddenAt)}.`,
-    published.moved.length > 0 && `${published.as ? "Following it" : "Moved to it"}: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`,
+    published.moved.length > 0 && `Following it: ${published.moved.map((recipe) => `${recipe.name ?? "a Recipe"} at ${recipe.location.name}`).join(", ")}.`,
     edited && `The Profile's ${textFieldsText(edited)} changed with it.`,
   ].filter(Boolean);
   return (

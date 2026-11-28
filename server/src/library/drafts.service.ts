@@ -126,7 +126,7 @@ export interface DraftOverView {
   changesText: ProfileTextField[];
 }
 
-/** A Profile's current version, where a Draft was started from an earlier one. */
+/** A version of a Profile, as `PublishedView.forked` lists them, always none since ADR-0038. */
 export interface NewerVersion {
   id: string;
   title: string | null;
