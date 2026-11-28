@@ -151,10 +151,10 @@ test("the Profiles list shows each Profile and the Locations showing it, and a P
   // A lab Profile, saved again from it with new steps, which Streamline hides; and one created at both Locations.
   const bloom = await labTablet.addProfile(derivedProfile("Lab Bloom", 8.5));
   await expect.poll(async () => shownAt(page, String(bloom.id))).toEqual(["Profile lab"]);
-  // Hidden first, and seen hidden, so the new one is the Profile's next version whichever report carries it (ADR-0038).
-  await labTablet.setProfileVisibility(bloom.id, "hidden");
-  await expect.poll(async () => shownAt(page, String(bloom.id))).toEqual([]);
+  // Both of the Save's calls in one report, so the new one is the Profile's next version (ADR-0038).
+  labTablet.loseNetwork();
   const turbo = await labTablet.addProfile(derivedProfile("Lab Bloom Turbo", 9.5), { parentId: bloom.id });
+  labTablet.restoreNetwork();
   await expect.poll(async () => shownAt(page, String(turbo.id))).toEqual(["Profile lab"]);
   const house = await labTablet.addProfile(derivedProfile("House Espresso", 7.5));
   await expect.poll(async () => shownAt(page, String(house.id))).toEqual(["Profile lab"]);

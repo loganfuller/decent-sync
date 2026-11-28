@@ -94,6 +94,13 @@ export interface ProfileVersionView {
   number: number | null;
   /** Whether it is the Profile's current version. */
   current: boolean;
+  /**
+   * Whether it was saved on a tablet over a version that another had already
+   * taken the place of, so joined the history without ever being current
+   * (ADR-0038, a Lost Edit of the current version, ADR-0033). It can be
+   * returned to as any earlier version can, and is then no longer so.
+   */
+  neverCurrent: boolean;
   title: string | null;
   bundled: boolean;
   archived: boolean;
@@ -120,18 +127,18 @@ export interface EarlierOnView {
 
 /**
  * One entry of a Profile's history (ADR-0038): a change of its current
- * version, as publishing a new version, returning to an earlier one or
- * attaching a Profile makes.
+ * version, as publishing a new version, returning to an earlier one,
+ * attaching a Profile, or a Save or a Reset on a tablet makes.
  */
 export interface CurrentEntryView {
   id: string;
   /** The version that became current, with its number. A return names an earlier version again, and gives no number anew. */
   version: { id: string; number: number | null };
-  /** How it became current: published as a new version, returned to, or attached from another Profile. */
+  /** How it became current: published, or saved on a tablet, as a new version, returned to, or attached from another Profile. */
   as: CurrentAs;
-  /** When, by PostgreSQL's clock. */
+  /** When: by PostgreSQL's clock for an account's change, and by the tablet's record for one made on a tablet. */
   at: string;
-  /** The account that made it so, with the Connected App it used, if one. */
+  /** The account that made it so, with the Connected App it used, if one, or the Machine whose tablet saved or returned to it. */
   by: SourceView;
   /** The version it took the place of, where the Profile still has it. */
   replaced: { id: string; number: number | null } | null;
@@ -312,7 +319,7 @@ export class ProfilesService {
   async versions(asked: string, scope: Scope): Promise<ProfileVersionsView> {
     const { profileId, currentVersionId } = await this.addressed(asked);
     const ids = await this.versionIds(asked);
-    const [profiles, changes, firsts, shots, earlierOn] = await Promise.all([
+    const [profiles, changes, firsts, shots, earlierOn, lost] = await Promise.all([
       this.prisma.profile.findMany({ where: { id: { in: ids } }, include: withPlaces }),
       this.prisma.itemVersion.findMany({
         where: { kind: "profile", itemId: { in: ids }, locationId: null, fields: { path: [CURRENT_FIELD], not: Prisma.AnyNull } },
@@ -328,8 +335,12 @@ export class ProfilesService {
       }),
       Promise.all(ids.map((id) => this.shotCount(id))),
       this.earlierOn(profileId, currentVersionId),
+      this.prisma.lostEdit.findMany({ where: { kind: "profile", itemId: { in: ids }, locationId: null, field: CURRENT_FIELD }, select: { itemId: true } }),
     ]);
     const among = new Set(ids);
+    /** The versions a tablet saved that lost to a newer current version, but for those made current since. */
+    const everCurrent = new Set(changes.map((entry) => entry.itemId));
+    const neverCurrent = new Set(lost.flatMap((edit) => (everCurrent.has(edit.itemId) ? [] : [edit.itemId])));
     const firstOf = new Map(firsts.map((version) => [version.itemId, version]));
     const shotsOf = new Map(ids.map((id, index) => [id, shots[index]!]));
     const versions = profiles
@@ -341,6 +352,7 @@ export class ProfilesService {
           id: profile.id,
           number: profile.versionNumber,
           current: profile.id === currentVersionId,
+          neverCurrent: neverCurrent.has(profile.id) && profile.id !== currentVersionId,
           title,
           bundled,
           archived,

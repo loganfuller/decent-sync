@@ -1693,6 +1693,8 @@ export interface ProfileVersion {
   number?: number | null;
   /** Whether it is the Profile's current version. Absent from a server of the release before. */
   current?: boolean;
+  /** Whether a tablet saved it after another version had taken the place of the one it was saved over, so it was never current. Absent from a server of the release before. */
+  neverCurrent?: boolean;
   title: string | null;
   bundled: boolean;
   archived: boolean;
@@ -1718,7 +1720,7 @@ export interface CurrentVersionEntry {
   id: string;
   /** The version that became current. */
   version: { id: string; number: number | null };
-  /** How: published as a new version, returned to, or attached from another Profile. */
+  /** How: published, or saved on a tablet, as a new version, returned to, or attached from another Profile. */
   as: "version" | "return" | "attached";
   at: string;
   by: EditSource;

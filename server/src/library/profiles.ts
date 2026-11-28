@@ -1,9 +1,10 @@
-import { type ProfileStep, profileOf } from "@decent-sync/protocol";
+import { PROFILE_TEXT_FIELDS, type ProfileStep, type ProfileTextField, profileOf } from "@decent-sync/protocol";
 import type { Prisma } from "../generated/prisma/client.js";
 import { notify } from "../notifications.js";
 import type { PrismaService } from "../prisma.service.js";
 import { type EditOutcome, editContent, heldIn, holdsWrittenContent, lockItems, recordJoined, recordLinked } from "./content-edits.js";
-import { tabletSource } from "./history.js";
+import { CURRENT_FIELD, type CurrentChange, type PlaceRef, lockEveryLocation, lockProfileOf, makeCurrent } from "./current-version.js";
+import { type EditSource, recordLostEdit, tabletSource } from "./history.js";
 import {
   type AnswerRecorded,
   type AnsweringTablet,
@@ -22,12 +23,16 @@ import { standing } from "./join-plan.js";
 import { currentEntry, takenIn } from "./joining.js";
 import { leaveOut, offersAny, screenLeftOut } from "./left-out.js";
 import { listedIds } from "./listed.js";
-import { decideProfileAt, deletedAt, lockLocation, showProfileAt, transactionTime } from "./location-state.js";
+import { decideProfileAt, deletedAt, lockLocation, showAt, showProfileAt, transactionTime } from "./location-state.js";
 import { changedFields } from "./merge.js";
 import { placeProfiles } from "./profile-placing.js";
 import {
+  NO_STANDINGS,
   type ProfileIntakeStep,
+  type ProfileStanding,
   type ReportedProfile,
+  type Standings,
+  type VersionStanding,
   planProfileIntake,
   profileContent,
   profileText,
@@ -51,6 +56,16 @@ import {
 // Profile, merged per field (content-edits.ts, ADR-0020), and the change is
 // written to every tablet that holds it. The server keeps, per tablet, the
 // record as the tablet last had it, under the locks beans.ts takes.
+//
+// A Profile is the lasting thing above its versions (ADR-0038), and a report
+// is read for what a barista did to it (#737, `readings` in
+// profile-intake.ts): a Save is a new version, current everywhere, credited
+// to the Machine; a Save As New, a Duplicate once edited and a save over a
+// bundled Profile are each a separate Profile; an earlier version made
+// visible while the current one is hidden or deleted is a return. A report
+// that may hold one takes the locks a change of a current version holds
+// (current-version.ts) in place of its own Location's alone:
+// PROFILE_JOINING_LOCK, then every Location's in id order.
 
 // Every report with profiles new to the tablet's map takes this advisory lock before it reads the Library's.
 export const PROFILE_JOINING_LOCK = 4_000_008;
@@ -60,7 +75,11 @@ export const PROFILE_JOINING_LOCK = 4_000_008;
  * takes its beans, in the transaction storing the report. A report with
  * profiles new to the tablet's map holds one advisory lock while it reads and
  * adds to the Library's, so two tablets reporting the same new Profile at
- * once make one, at whichever Location first. Returns where the report was
+ * once make one, at whichever Location first. A report that may change a
+ * Profile's current version (`mayRead`) holds that lock too, with every
+ * Location's, and is read by how its records' versions stand in their
+ * Profiles (`readStandings`), but as the tablet joins its Location, when
+ * nothing is read of what it did before. Returns where the report was
  * taken in (`standing`), or null if nowhere.
  */
 export async function takeInProfiles(
@@ -116,10 +135,18 @@ export async function takeInProfiles(
   const seenAt = new Map(mapped.map((profile) => [profile.profileId, profile.seenAt]));
   const mappedIds = new Set(mapped.map((profile) => profile.profileId));
   const reportedNew = screenedProfiles.filter((profile) => !mappedIds.has(profile.id));
-  if (reportedNew.length > 0) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROFILE_JOINING_LOCK}::bigint)`;
+  /** Whether the report may hold a Save or a return, so is read under the locks a change of a current version holds. */
+  const reading = !joining && mayRead(screenedProfiles, mapped, listedIds(value));
+  if (reportedNew.length > 0 || reading) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PROFILE_JOINING_LOCK}::bigint)`;
   if (screenedProfiles.length === 0 && mapped.length === 0) return takenInAt;
-  // Whether the Location shows each Profile reported that it has decided, when and by whose edit that was decided, read under its lock.
-  await lockLocation(tx, locationId);
+  // Whether the Location shows each Profile reported that it has decided, when and by whose edit that was decided, read under its
+  // lock: its own alone, or every Location's, by name, where the report is read for a change of a current version.
+  let places: PlaceRef[] | null = null;
+  if (reading) {
+    places = await lockEveryLocation(tx);
+    // Every row the Library has is in its Profile before the report is read by them.
+    await placeProfiles(tx);
+  } else await lockLocation(tx, locationId);
   /** Whether the report joins a Location that shows no user's Profile yet, so brings the tablet's own. */
   const bringing = joining && !(await offersAny(tx, locationId, "profile"));
   const left = await screenLeftOut(tx, tablet.tabletId, "profile", reportedNew, leftOutRecord, listedIds(value), mappedIds, joining);
@@ -144,6 +171,7 @@ export async function takeInProfiles(
     new Map(located.map(({ profileId, shown, changedAt, byTablet }) => [profileId, { shown, changedAt, byTablet }])),
     unmapped.length === 0 ? null : await joinedAt(tx, tablet),
     listedIds(value),
+    reading ? await readStandings(tx, tablet.tabletId, [...reported.map((profile) => profile.id), ...mapped.map((profile) => profile.profileId), ...reported.flatMap(savedFromOf)]) : NO_STANDINGS,
   );
   if (steps.length === 0) {
     if (left.due) await notify(tx, "library_changes", locationId);
@@ -165,10 +193,12 @@ export async function takeInProfiles(
   /** Whether the Location's tablets, this one included, may have something to be written. */
   let writesDue = left.due;
   for (const step of steps) {
+    // Carried out below, once every record is taken in.
+    if (step.kind === "save" || step.kind === "return") continue;
     if (step.kind === "delete") {
       await tx.$executeRaw`DELETE FROM tablet_profiles WHERE tablet_id = ${tablet.tabletId}::uuid AND profile_id = ${step.profileId}`;
-      // Deleted before the tablet joined, it is written again if the Location shows it.
-      if (!joining) {
+      // Deleted before the tablet joined, it is written again if the Location shows it. Deleted as part of a return, the Profile stays shown.
+      if (!joining && !step.returned) {
         const at = deletedAt(await transactionTime(tx), step.updatedAt);
         await showProfileAt(tx, step.profileId, locationId, source, false, at, seenAt.get(step.profileId) ?? null, knownRecords.get(step.profileId)?.visible);
       }
@@ -219,7 +249,9 @@ export async function takeInProfiles(
       // The tablet holds it as the Location has it, or is written so; the Location's other tablets may lack it. A user's
       // Profile a joining tablet holds is not shown at a Location that shows others already, unless it brings its own.
       const deciding = !joining || bringing || profile.bundled || bundled.has(profile.id);
-      if (step.decide !== undefined && deciding) decided = await decideProfileAt(tx, profile.id, locationId, source, step.decide, profile.updatedAt);
+      // The record of a Save decides nothing itself: it is shown wherever the version it replaces is.
+      const saved = step.kind === "add" && step.versionOf !== undefined;
+      if (step.decide !== undefined && deciding && !saved) decided = await decideProfileAt(tx, profile.id, locationId, source, step.decide, profile.updatedAt);
       // The map did not hold it, so only its time tells whether the tablet saw the Location's state, unless its own edit decided that.
       if (step.kind === "map" && step.shown) {
         decided = (await showProfileAt(tx, profile.id, locationId, source, true, profile.updatedAt, ownDecision.get(profile.id) ?? null)) ?? decided;
@@ -229,10 +261,190 @@ export async function takeInProfiles(
     // A report shows nothing of what the tablet saw of others' decisions, only of the one its own edit made.
     await saveRecord(tx, tablet.tabletId, profile.id, profile.record, profile.updatedAt, decided === null ? null : { at: decided, locationId }, null);
   }
-  // The rows it added are placed in Profiles (ADR-0038) as it stands now, under the lock they were added under.
-  if (reportedNew.length > 0) await placeProfiles(tx);
+  // What the report says a barista did to a Profile's versions (ADR-0038), under every Location's lock.
+  if (places !== null) {
+    const recordOf = new Map(reported.map((profile) => [profile.id, profile.record]));
+    for (const step of steps) {
+      if (step.kind === "save") {
+        /** The title, author and notes the save changed, by the tablet's own record of the version it was saved from. */
+        const before = knownRecords.get(step.from)?.record ?? recordOf.get(step.from);
+        const record = recordOf.get(step.version);
+        const changed = before && record ? Object.keys(changedFields(profileText(before), profileText(record))) : [];
+        const kept = PROFILE_TEXT_FIELDS.filter((field: ProfileTextField) => changed.includes(field));
+        writesDue = (await takeSave(tx, step, kept, locationId, places, source)) || writesDue;
+      } else if (step.kind === "return") {
+        writesDue = (await takeReturn(tx, step, locationId, places, source)) || writesDue;
+      }
+    }
+  }
+  // The rows it added are placed in Profiles (ADR-0038) as it stands now, under the lock they were added under: one saved
+  // from a Library version that is no Save is a Profile of its own, whatever that version is.
+  if (reportedNew.length > 0) await placeProfiles(tx, { separate: steps.flatMap((step) => (step.kind === "add" && step.separate ? [step.profile.id] : [])) });
   if (writesDue) await notify(tx, "library_changes", locationId);
   return takenInAt;
+}
+
+/** The record a reported profile says it was saved from, by Decaid's `parentId`, if any. */
+function savedFromOf(profile: ReportedProfile): string[] {
+  const { parentId } = profile.record;
+  return typeof parentId === "string" && parentId !== profile.id ? [parentId] : [];
+}
+
+/**
+ * Whether a report may hold a Save or a return (ADR-0038), judged before
+ * any lock but the tablet's: a user's profile new to the tablet's map that
+ * was saved from another, one the map holds whose visibility changed, or
+ * one the map holds that the list no longer does. Any other report changes
+ * no Profile's current version, and takes its own Location's lock alone.
+ */
+function mayRead(
+  reported: readonly ReportedProfile[],
+  mapped: readonly { profileId: string; visible: boolean; deleted: boolean }[],
+  listed: ReadonlySet<string>,
+): boolean {
+  const known = new Map(mapped.map((profile) => [profile.profileId, profile]));
+  return (
+    mapped.some((profile) => !listed.has(profile.profileId)) ||
+    reported.some((profile) => {
+      if (profile.bundled) return false;
+      const mine = known.get(profile.id);
+      return mine ? mine.visible !== profile.visible || mine.deleted !== profile.deleted : savedFromOf(profile).length > 0;
+    })
+  );
+}
+
+/**
+ * How the Library versions among `ids` stand in their Profiles (`Standings`
+ * in profile-intake.ts), read under PROFILE_JOINING_LOCK and every
+ * Location's lock, so no current version changes meanwhile. A row not yet
+ * placed in a Profile, or in one whose current version is not its own, is
+ * left out.
+ */
+async function readStandings(tx: Prisma.TransactionClient, tabletId: string, ids: readonly string[]): Promise<Standings> {
+  const rows = await tx.$queryRaw<(VersionStanding & ProfileStanding & { id: string })[]>`
+    SELECT p.id, l.id::text AS "profileId", l.current_version_id AS "currentVersionId", l.started_from_id::text AS "startedFromId",
+      holding.bundled, holding.archived,
+      (SELECT count(*)::int FROM profiles v WHERE v.library_profile_id = l.id) AS versions,
+      (SELECT made.edited_at FROM item_versions made JOIN profiles v ON v.id = made.item_id
+        WHERE made.kind = 'profile' AND v.library_profile_id = l.id AND made.location_id IS NULL AND jsonb_exists(made.fields, ${CURRENT_FIELD})
+        ORDER BY made.seq DESC LIMIT 1) AS "currentSince",
+      COALESCE((SELECT first.tablet_id = ${tabletId}::uuid FROM item_versions first
+        WHERE first.kind = 'profile' AND first.item_id = p.id ORDER BY first.received_at, first.seq LIMIT 1), false) AS "joinedHere"
+    FROM profiles p
+    JOIN library_profiles l ON l.id = p.library_profile_id
+    JOIN profiles holding ON holding.id = l.current_version_id AND holding.library_profile_id = l.id
+    WHERE p.id = ANY(${[...new Set(ids)]}::text[])`;
+  const versions = new Map<string, VersionStanding>();
+  const profiles = new Map<string, ProfileStanding>();
+  for (const { id, profileId, joinedHere, ...profile } of rows) {
+    versions.set(id, { profileId, joinedHere });
+    profiles.set(profileId, profile);
+  }
+  return { versions, profiles };
+}
+
+/**
+ * Carries out a Save a tablet reported (ADR-0038): the version joins the
+ * Profile it was saved over, with the next number, and becomes its current
+ * version everywhere (`makeCurrent`), credited to the tablet's Machine at
+ * the time the record was created, whatever Machine elsewhere can't run it.
+ * The Profile is then shown at the tablet's Location, where the tablet
+ * shows the version, as when the Location had hidden the Profile it was
+ * saved over. The version takes the Profile's title, author and notes, but
+ * for those the save itself changed (`kept`), which are the Profile's from
+ * then on, as the version holds them.
+ *
+ * Where the record was first taken as a separate Profile (`fold`), that
+ * Profile is folded into this one as attaching it by hand does
+ * (`PublishingService.attach`): its version joins this Profile's, a Profile
+ * started from it is started from this one, the Recipes of both follow, and
+ * its row is gone.
+ *
+ * A save that was never current, made before the current version became
+ * current, joins the Profile's history as a Lost Edit of its current
+ * version (ADR-0033), lost to the edit that made the current one so, and is
+ * shown nowhere, so the tablet is written the current one in its place.
+ *
+ * Under PROFILE_JOINING_LOCK and every Location's lock, which the caller
+ * holds. Says whether anything changed; nothing does where the Profile is
+ * no longer as the report was read.
+ */
+async function takeSave(
+  tx: Prisma.TransactionClient,
+  step: Extract<ProfileIntakeStep, { kind: "save" }>,
+  kept: readonly ProfileTextField[],
+  locationId: string,
+  places: readonly PlaceRef[],
+  source: EditSource,
+): Promise<boolean> {
+  const held = await lockProfileOf(tx, step.from);
+  if (!held || held.id !== step.profileId) return false;
+  const change: Omit<CurrentChange, "replaced"> = { as: "version", madeFrom: step.from };
+  if (step.fold !== undefined) {
+    const folded = await lockProfileOf(tx, step.version);
+    if (!folded || folded.id !== step.fold) return false;
+    const joining = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM profiles WHERE library_profile_id = ${folded.id}::uuid ORDER BY version_number NULLS LAST, id FOR UPDATE`;
+    let number = held.lastVersionNumber;
+    for (const row of joining) await tx.$executeRaw`UPDATE profiles SET library_profile_id = ${held.id}::uuid, version_number = ${++number} WHERE id = ${row.id}`;
+    await tx.$executeRaw`UPDATE library_profiles SET last_version_number = ${number} WHERE id = ${held.id}::uuid`;
+    await tx.$executeRaw`UPDATE library_profiles SET started_from_id = ${held.id}::uuid WHERE started_from_id = ${folded.id}::uuid AND id <> ${held.id}::uuid`;
+    await makeCurrent(tx, held, step.version, { ...change, joined: joining.map((row) => row.id) }, places, source, step.at, { both: true, refusing: false, keeping: kept });
+    await tx.$executeRaw`DELETE FROM library_profiles WHERE id = ${folded.id}::uuid`;
+  } else {
+    const number = held.lastVersionNumber + 1;
+    const joined = await tx.$executeRaw`
+      UPDATE profiles SET library_profile_id = ${held.id}::uuid, version_number = ${number} WHERE id = ${step.version} AND library_profile_id IS NULL`;
+    if (joined === 0) return false;
+    await tx.$executeRaw`UPDATE library_profiles SET last_version_number = ${number} WHERE id = ${held.id}::uuid`;
+    if (!step.current) {
+      const [made] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT made.id::text AS id FROM item_versions made JOIN profiles v ON v.id = made.item_id
+        WHERE made.kind = 'profile' AND v.library_profile_id = ${held.id}::uuid AND made.location_id IS NULL AND jsonb_exists(made.fields, ${CURRENT_FIELD})
+        ORDER BY made.seq DESC LIMIT 1`;
+      const lost: CurrentChange = { ...change, replaced: held.currentVersionId };
+      await recordLostEdit(tx, { kind: "profile", id: step.version }, null, CURRENT_FIELD, lost, source, step.at, made?.id ?? null);
+      return true;
+    }
+    await makeCurrent(tx, { ...held, lastVersionNumber: number }, step.version, change, places, source, step.at, { refusing: false, keeping: kept });
+    await showHere(tx, step.version, locationId, source, step.at);
+  }
+  return true;
+}
+
+/**
+ * Carries out a return a tablet reported (ADR-0038): the earlier version it
+ * made visible becomes its Profile's current version everywhere
+ * (`makeCurrent`), credited to the tablet's Machine at the time of that
+ * edit, and the Profile is shown at the tablet's Location, where the tablet
+ * shows it. Under the locks `takeSave` is. Says whether anything changed.
+ */
+async function takeReturn(
+  tx: Prisma.TransactionClient,
+  step: Extract<ProfileIntakeStep, { kind: "return" }>,
+  locationId: string,
+  places: readonly PlaceRef[],
+  source: EditSource,
+): Promise<boolean> {
+  const held = await lockProfileOf(tx, step.version);
+  if (!held || held.id !== step.profileId || held.currentVersionId === step.version) return false;
+  await makeCurrent(tx, held, step.version, { as: "return" }, places, source, step.at, { refusing: false });
+  await showHere(tx, step.version, locationId, source, step.at);
+  return true;
+}
+
+/**
+ * Shows a version just made current at the tablet's Location, unless it is
+ * shown there already: the tablet shows it, and so its Location shows the
+ * Profile, whatever had hidden it there. Under the Location's lock, as an
+ * edit that has seen everything, as `makeCurrent` shows a version.
+ */
+async function showHere(tx: Prisma.TransactionClient, versionId: string, locationId: string, source: EditSource, at: Date): Promise<void> {
+  const [shown] = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM profile_locations WHERE profile_id = ${versionId} AND location_id = ${locationId}::uuid AND shown`;
+  if (shown) return;
+  const [{ seenAt }] = await tx.$queryRaw<[{ seenAt: Date }]>`SELECT clock_timestamp() AS "seenAt"`;
+  await showAt(tx, "profile", versionId, locationId, source, true, at, seenAt);
 }
 
 /** A reported profile as what the Library leaves out is judged: set aside when hidden or deleted on the tablet. */

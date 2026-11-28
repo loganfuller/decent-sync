@@ -74,6 +74,8 @@ function plan(
     const id = step.kind === "add" ? step.profile.id : step.profileId;
     if (step.kind === "decide") return [step.kind, id, `decides ${step.shown ? "shown" : "hidden"}`];
     if ((step.kind === "add" || step.kind === "map") && step.decide !== undefined) return [step.kind, id, `decides ${step.decide ? "shown" : "hidden"}`];
+    // With no standings given, nothing is read of a Profile's versions (profile-readings.test.ts).
+    if (step.kind === "save" || step.kind === "return") throw new Error(`Nothing reads a ${step.kind} here`);
     return [step.kind, id, step.shown === undefined ? "unchanged" : step.shown ? "shows" : "hides"];
   });
 }

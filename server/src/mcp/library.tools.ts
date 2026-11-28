@@ -481,6 +481,9 @@ const profileVersionsOutput = z.object({
         id,
         number: z.number().nullable().describe("Its number among the Profile's versions, as in Version 2, in the order they joined it, never given again; null until placed."),
         current: z.boolean().describe("Whether it is the Profile's current version."),
+        neverCurrent: z
+          .boolean()
+          .describe("Whether it was saved on a tablet over a version that another had already taken the place of, as by a tablet that was offline, so it joined the history without ever being current. It can be returned to as any earlier version can."),
         title: z.string().nullable(),
         bundled: z.boolean().describe("One of Decaid's own Profiles, which every tablet has."),
         archived: z.boolean(),
@@ -496,11 +499,13 @@ const profileVersionsOutput = z.object({
     .array(
       z.object({
         version: z.object({ id, number: z.number().nullable() }).describe("The version that became current. A return names an earlier version again."),
-        as: z.enum(["version", "return", "attached"]).describe("How: published as a new version, returned to, or attached from another Profile."),
+        as: z
+          .enum(["version", "return", "attached"])
+          .describe("How: published, or saved over the Profile on a tablet, as a new version; returned to, in the management interface or by a Reset on a tablet; or attached from another Profile."),
         at: time("When."),
-        by: source.describe("The account that made it so, with the Connected App it used, if one."),
+        by: source.describe("The account that made it so, with the Connected App it used, if one, or the Machine whose tablet saved or returned to it."),
         replaced: z.object({ id, number: z.number().nullable() }).nullable().describe("The version it took the place of."),
-        madeFrom: z.object({ id, number: z.number().nullable() }).nullable().describe("For a new version, the version its Draft was started from."),
+        madeFrom: z.object({ id, number: z.number().nullable() }).nullable().describe("For a new version, the version its Draft was started from, or the one it was saved over on a tablet."),
         attachedFrom: z.object({ profileId: id, title: z.string().nullable() }).nullable().describe("For an attach, the Profile it came from, which is gone: its id and title then."),
       }),
     )
@@ -646,7 +651,7 @@ export class LibraryTools {
   @BudgetedTool({
     name: "get_profile_versions",
     title: "Get a Profile's versions",
-    description: `Reads a Profile's Profile Versions, as its page in the management interface lists them: each set of steps the Profile has had, numbered in the order they joined it, with which is current, when and by whom each was saved, where each is shown and how many Shots are on each; its history, each change of its current version, the newest first, with the version, when, the account that made it, and for an attach the Profile it came from; the Recipes that name the Profile, with the Machines that have each loaded now; and the Machines whose Workflow still holds an earlier version with no Recipe loaded. The Profile is named by its own id or by Decaid's id of any of its versions. get_library_item reads each version's steps by its Decaid id, and simulate_profile runs each on the same puck to compare them. Times are in UTC.`,
+    description: `Reads a Profile's Profile Versions, as its page in the management interface lists them: each set of steps the Profile has had, numbered in the order they joined it, with which is current, when and by whom each was saved, where each is shown and how many Shots are on each; its history, each change of its current version, the newest first, with the version, when, the account that made it or the Machine it was saved or reset on, and for an attach the Profile it came from; the Recipes that name the Profile, with the Machines that have each loaded now; and the Machines whose Workflow still holds an earlier version with no Recipe loaded. The Profile is named by its own id or by Decaid's id of any of its versions. get_library_item reads each version's steps by its Decaid id, and simulate_profile runs each on the same puck to compare them. Times are in UTC.`,
     inputSchema: profileVersionsInput,
     outputSchema: profileVersionsOutput,
     annotations: { readOnlyHint: true },
@@ -951,6 +956,7 @@ function profileVersionOf(version: ProfileVersionView): z.infer<typeof profileVe
     id: version.id,
     number: version.number,
     current: version.current,
+    neverCurrent: version.neverCurrent,
     title: version.title,
     bundled: version.bundled,
     archived: version.archived,

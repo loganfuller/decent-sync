@@ -10,7 +10,8 @@ import { refuseUnrunnableAt } from "./profile-reach.js";
 
 // Making a version a Profile's current version (ADR-0038, #736): the one
 // operation behind publishing a Draft as a new version, returning to an
-// earlier version and attaching a Profile by hand. In the caller's
+// earlier version, attaching a Profile by hand, and a Save or a return a
+// tablet reports (profiles.ts, #737). In the caller's
 // transaction it checks every Location showing the Profile for a Machine
 // that can't run the version, shows the version wherever the current one is
 // shown and hides that one there, moves every Recipe on the Profile to it,
@@ -38,7 +39,7 @@ import { refuseUnrunnableAt } from "./profile-reach.js";
 /** The field of a Profile Version's history that says it became its Profile's current version, and how (`CurrentChange`). */
 export const CURRENT_FIELD = "current";
 
-/** How a version became current: published as a new version, returned to, or attached from another Profile. */
+/** How a version became current: published or saved on a tablet as a new version, returned to, or attached from another Profile. */
 export type CurrentAs = "version" | "return" | "attached";
 
 /** What a history entry keeps of a change of the current version, as the value of CURRENT_FIELD. */
@@ -144,9 +145,14 @@ function listed(names: readonly string[]): string {
  *
  * - refused, 409, while the Profile is Archived, and naming the Location and
  *   the Machine where a Machine at a Location showing the Profile can't run
- *   the version (`refuseUnrunnableAt`);
+ *   the version (`refuseUnrunnableAt`), unless `refusing` is false, as for
+ *   a tablet's save, which can't be refused: the version becomes current,
+ *   and such a Machine is written nothing of it, the refusal on its page
+ *   (`markUnrunnable` in profile-reach.ts);
  * - the version is written the Profile's title, author and notes, which the
- *   one it replaces keeps as it had them, as an edit of them by `source`;
+ *   one it replaces keeps as it had them, as an edit of them by `source`,
+ *   but for those in `keeping`, which the version holds as the Profile's now,
+ *   as a tablet's save that changed them does;
  * - it is shown at every Location showing the Profile, or either of the two
  *   where `both` is set, as for an attach, and the one it replaces hidden
  *   there; one Archived until now is hidden at any other Location it was
@@ -166,7 +172,7 @@ export async function makeCurrent(
   places: readonly PlaceRef[],
   source: EditSource,
   at: Date,
-  both = false,
+  { both = false, refusing = true, keeping = [] }: { both?: boolean; refusing?: boolean; keeping?: readonly ProfileTextField[] } = {},
 ): Promise<MadeCurrent> {
   const from = profile.currentVersionId;
   await lockItems(tx, "profile", [from, to]);
@@ -177,7 +183,7 @@ export async function makeCurrent(
 
   const shownAt = await showing(tx, both ? [from, to] : [from], places);
   // A version reaches only the Machines that can run it (#588): refused before anything changes.
-  for (const place of shownAt) await refuseUnrunnableAt(tx, to, place.id);
+  if (refusing) for (const place of shownAt) await refuseUnrunnableAt(tx, to, place.id);
 
   // An earlier version Archived before it was one of a Profile's, which is not Archived, is current as the Profile is.
   const toArchived = rows.find((row) => row.id === to)?.archived === true;
@@ -187,7 +193,7 @@ export async function makeCurrent(
   }
   // The title, author and notes are the Profile's: the version made current takes them.
   const now = text(to);
-  const carried = PROFILE_TEXT_FIELDS.filter((field: ProfileTextField) => now[field] !== was[field]);
+  const carried = PROFILE_TEXT_FIELDS.filter((field: ProfileTextField) => now[field] !== was[field] && !keeping.includes(field));
   if (carried.length > 0) {
     await editContent(tx, { kind: "profile", id: to }, { values: Object.fromEntries(carried.map((field) => [field, was[field]])), at, seenAt: "everything" }, source);
   }

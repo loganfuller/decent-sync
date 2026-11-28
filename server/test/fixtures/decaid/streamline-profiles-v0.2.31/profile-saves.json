@@ -1,0 +1,2813 @@
+{
+  "decaid": "0.9.3+3265",
+  "streamline": "0.2.31",
+  "bundledLeftOut": 93,
+  "profiles": {
+    "profile:c656d7fe1c75e0493987": {
+      "version": "2",
+      "title": "80's Espresso",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": {
+            "value": 0,
+            "range": 0.6
+          }
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": {
+            "value": 0,
+            "range": 0.6
+          }
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": {
+            "value": 0,
+            "range": 0.6
+          }
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": {
+            "value": 0,
+            "range": 0.6
+          }
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    },
+    "profile:56f8044e1d407b70618c": {
+      "version": "2",
+      "title": "80's Espresso",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": null
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": null
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    },
+    "profile:b71944e76a5fbaac73c1": {
+      "version": "2",
+      "title": "80's Espresso",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": null
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": null
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    },
+    "profile:5818804c8a6e2a4c73f3": {
+      "version": "2",
+      "title": "80's Espresso",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": null
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": null
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    },
+    "profile:a63956d49ec2c0c7d9bd": {
+      "version": "2",
+      "title": "Fixture Save As New",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": null
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": null
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    },
+    "profile:815c6b74f2e638ba6570": {
+      "version": "2",
+      "title": "80's Espresso (2)",
+      "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+      "author": "Decent",
+      "beverage_type": "espresso",
+      "steps": [
+        {
+          "name": "preinfusion start",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "New Step",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 2,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "preinfusion",
+          "pump": "flow",
+          "transition": "fast",
+          "exit": {
+            "type": "pressure",
+            "condition": "over",
+            "value": 3.8
+          },
+          "volume": 0,
+          "seconds": 6,
+          "weight": 0,
+          "temperature": 82,
+          "sensor": "coffee",
+          "flow": 7.5,
+          "limiter": null
+        },
+        {
+          "name": "rise and hold",
+          "pump": "pressure",
+          "transition": "fast",
+          "exit": null,
+          "volume": 0,
+          "seconds": 4,
+          "weight": 0,
+          "temperature": 80,
+          "sensor": "coffee",
+          "pressure": 7.8,
+          "limiter": null
+        },
+        {
+          "name": "decline",
+          "pump": "pressure",
+          "transition": "smooth",
+          "exit": null,
+          "volume": 0,
+          "seconds": 50,
+          "weight": 0,
+          "temperature": 72,
+          "sensor": "coffee",
+          "pressure": 5,
+          "limiter": null
+        }
+      ],
+      "target_volume": 0,
+      "target_weight": 36,
+      "target_volume_count_start": 1,
+      "tank_temperature": 0
+    }
+  },
+  "steps": {
+    "saveOverBundled": {
+      "before": [
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 4361,
+          "answeredAt": 4392,
+          "request": {
+            "method": "POST",
+            "path": "/profiles",
+            "body": {
+              "profile": {
+                "version": "2",
+                "title": "80's Espresso",
+                "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+                "author": "Decent",
+                "beverage_type": "espresso",
+                "steps": [
+                  {
+                    "name": "preinfusion start",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "preinfusion",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": {
+                      "type": "pressure",
+                      "condition": "over",
+                      "value": 3.8
+                    },
+                    "volume": 0,
+                    "seconds": 6,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "rise and hold",
+                    "pump": "pressure",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 4,
+                    "weight": 0,
+                    "temperature": 80,
+                    "sensor": "coffee",
+                    "pressure": 7.8,
+                    "limiter": null
+                  },
+                  {
+                    "name": "decline",
+                    "pump": "pressure",
+                    "transition": "smooth",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 50,
+                    "weight": 0,
+                    "temperature": 72,
+                    "sensor": "coffee",
+                    "pressure": 5,
+                    "limiter": null
+                  }
+                ],
+                "target_volume": 0,
+                "target_weight": 36,
+                "target_volume_count_start": 1,
+                "tank_temperature": 0
+              },
+              "parentId": "profile:c656d7fe1c75e0493987"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "profile:56f8044e1d407b70618c",
+              "profile": {
+                "$profile": "profile:56f8044e1d407b70618c"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+              "parentId": "profile:c656d7fe1c75e0493987",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:00.860437",
+              "updatedAt": "2026-11-28T16:41:00.860437",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:00.860437",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "save": {
+      "before": [
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:00.860437",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 4372,
+          "answeredAt": 4392,
+          "request": {
+            "method": "POST",
+            "path": "/profiles",
+            "body": {
+              "profile": {
+                "version": "2",
+                "title": "80's Espresso",
+                "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+                "author": "Decent",
+                "beverage_type": "espresso",
+                "steps": [
+                  {
+                    "name": "preinfusion start",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "preinfusion",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": {
+                      "type": "pressure",
+                      "condition": "over",
+                      "value": 3.8
+                    },
+                    "volume": 0,
+                    "seconds": 6,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "rise and hold",
+                    "pump": "pressure",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 4,
+                    "weight": 0,
+                    "temperature": 80,
+                    "sensor": "coffee",
+                    "pressure": 7.8,
+                    "limiter": null
+                  },
+                  {
+                    "name": "decline",
+                    "pump": "pressure",
+                    "transition": "smooth",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 50,
+                    "weight": 0,
+                    "temperature": 72,
+                    "sensor": "coffee",
+                    "pressure": 5,
+                    "limiter": null
+                  }
+                ],
+                "target_volume": 0,
+                "target_weight": 36,
+                "target_volume_count_start": 1,
+                "tank_temperature": 0
+              },
+              "parentId": "profile:56f8044e1d407b70618c"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "profile:b71944e76a5fbaac73c1",
+              "profile": {
+                "$profile": "profile:b71944e76a5fbaac73c1"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+              "parentId": "profile:56f8044e1d407b70618c",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:07.768110",
+              "updatedAt": "2026-11-28T16:41:07.768110",
+              "metadata": null
+            }
+          }
+        },
+        {
+          "sentAt": 4394,
+          "answeredAt": 4408,
+          "request": {
+            "method": "PUT",
+            "path": "/profiles/profile%3A56f8044e1d407b70618c/visibility",
+            "body": {
+              "visibility": "hidden"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "profile:56f8044e1d407b70618c",
+              "profile": {
+                "$profile": "profile:56f8044e1d407b70618c"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+              "parentId": "profile:c656d7fe1c75e0493987",
+              "visibility": "hidden",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:00.860437",
+              "updatedAt": "2026-11-28T16:41:07.788837",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:07.768110",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "saveAgain": {
+      "before": [
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:07.768110",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 4344,
+          "answeredAt": 4363,
+          "request": {
+            "method": "POST",
+            "path": "/profiles",
+            "body": {
+              "profile": {
+                "version": "2",
+                "title": "80's Espresso",
+                "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+                "author": "Decent",
+                "beverage_type": "espresso",
+                "steps": [
+                  {
+                    "name": "preinfusion start",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "preinfusion",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": {
+                      "type": "pressure",
+                      "condition": "over",
+                      "value": 3.8
+                    },
+                    "volume": 0,
+                    "seconds": 6,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "rise and hold",
+                    "pump": "pressure",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 4,
+                    "weight": 0,
+                    "temperature": 80,
+                    "sensor": "coffee",
+                    "pressure": 7.8,
+                    "limiter": null
+                  },
+                  {
+                    "name": "decline",
+                    "pump": "pressure",
+                    "transition": "smooth",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 50,
+                    "weight": 0,
+                    "temperature": 72,
+                    "sensor": "coffee",
+                    "pressure": 5,
+                    "limiter": null
+                  }
+                ],
+                "target_volume": 0,
+                "target_weight": 36,
+                "target_volume_count_start": 1,
+                "tank_temperature": 0
+              },
+              "parentId": "profile:b71944e76a5fbaac73c1"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "profile:5818804c8a6e2a4c73f3",
+              "profile": {
+                "$profile": "profile:5818804c8a6e2a4c73f3"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+              "parentId": "profile:b71944e76a5fbaac73c1",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:14.650277",
+              "updatedAt": "2026-11-28T16:41:14.650277",
+              "metadata": null
+            }
+          }
+        },
+        {
+          "sentAt": 4365,
+          "answeredAt": 4378,
+          "request": {
+            "method": "PUT",
+            "path": "/profiles/profile%3Ab71944e76a5fbaac73c1/visibility",
+            "body": {
+              "visibility": "hidden"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "profile:b71944e76a5fbaac73c1",
+              "profile": {
+                "$profile": "profile:b71944e76a5fbaac73c1"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+              "parentId": "profile:56f8044e1d407b70618c",
+              "visibility": "hidden",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:07.768110",
+              "updatedAt": "2026-11-28T16:41:14.669954",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "saveAsNew": {
+      "before": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 4638,
+          "answeredAt": 4655,
+          "request": {
+            "method": "POST",
+            "path": "/profiles",
+            "body": {
+              "profile": {
+                "version": "2",
+                "title": "Fixture Save As New",
+                "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+                "author": "Decent",
+                "beverage_type": "espresso",
+                "steps": [
+                  {
+                    "name": "preinfusion start",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "preinfusion",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": {
+                      "type": "pressure",
+                      "condition": "over",
+                      "value": 3.8
+                    },
+                    "volume": 0,
+                    "seconds": 6,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "rise and hold",
+                    "pump": "pressure",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 4,
+                    "weight": 0,
+                    "temperature": 80,
+                    "sensor": "coffee",
+                    "pressure": 7.8,
+                    "limiter": null
+                  },
+                  {
+                    "name": "decline",
+                    "pump": "pressure",
+                    "transition": "smooth",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 50,
+                    "weight": 0,
+                    "temperature": 72,
+                    "sensor": "coffee",
+                    "pressure": 5,
+                    "limiter": null
+                  }
+                ],
+                "target_volume": 0,
+                "target_weight": 36,
+                "target_volume_count_start": 1,
+                "tank_temperature": 0
+              },
+              "parentId": "profile:5818804c8a6e2a4c73f3"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "profile:a63956d49ec2c0c7d9bd",
+              "profile": {
+                "$profile": "profile:a63956d49ec2c0c7d9bd"
+              },
+              "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+              "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+              "parentId": "profile:5818804c8a6e2a4c73f3",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:21.833211",
+              "updatedAt": "2026-11-28T16:41:21.833211",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "duplicate": {
+      "before": [
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [],
+      "after": [
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "duplicateEdited": {
+      "before": [
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 5145,
+          "answeredAt": 5162,
+          "request": {
+            "method": "POST",
+            "path": "/profiles",
+            "body": {
+              "profile": {
+                "version": "2",
+                "title": "80's Espresso (2)",
+                "notes": "For medium to dark roasted beans. Produced a complex espresso meant for sipping, not for mixing with milk. The low starting temperature of 82C--which declines to 72C--is the magic.  This creates a silky, textured shot with good aroma, pleasant acidity, great complexity, and no off flavors. There are two styles: a ristretto or a double shot.  With a ristretto, put the recommended dose weight (ie, 14g, 15g, 18g, 20g) into the basket, and pull it as a 1:1 ratio shot.  For a double shot, updose by 10% to 20% and extract to a 2:1 ratio (and grind a bit coarser).  With both approaches, immediately after preinfusion aim for a flow rate in the range of 0.5-1.2ml/sec. The darker the roast, the slower the recommended flow rate. The ristretto has more flavor and complexity while the overdosed double shot is very smooth, easy to drink, and classic.",
+                "author": "Decent",
+                "beverage_type": "espresso",
+                "steps": [
+                  {
+                    "name": "preinfusion start",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "New Step",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 2,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "preinfusion",
+                    "pump": "flow",
+                    "transition": "fast",
+                    "exit": {
+                      "type": "pressure",
+                      "condition": "over",
+                      "value": 3.8
+                    },
+                    "volume": 0,
+                    "seconds": 6,
+                    "weight": 0,
+                    "temperature": 82,
+                    "sensor": "coffee",
+                    "flow": 7.5,
+                    "limiter": null
+                  },
+                  {
+                    "name": "rise and hold",
+                    "pump": "pressure",
+                    "transition": "fast",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 4,
+                    "weight": 0,
+                    "temperature": 80,
+                    "sensor": "coffee",
+                    "pressure": 7.8,
+                    "limiter": null
+                  },
+                  {
+                    "name": "decline",
+                    "pump": "pressure",
+                    "transition": "smooth",
+                    "exit": null,
+                    "volume": 0,
+                    "seconds": 50,
+                    "weight": 0,
+                    "temperature": 72,
+                    "sensor": "coffee",
+                    "pressure": 5,
+                    "limiter": null
+                  }
+                ],
+                "target_volume": 0,
+                "target_weight": 36,
+                "target_volume_count_start": 1,
+                "tank_temperature": 0
+              },
+              "parentId": "profile:5818804c8a6e2a4c73f3"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "profile:815c6b74f2e638ba6570",
+              "profile": {
+                "$profile": "profile:815c6b74f2e638ba6570"
+              },
+              "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+              "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+              "parentId": "profile:5818804c8a6e2a4c73f3",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:33.647388",
+              "updatedAt": "2026-11-28T16:41:33.647388",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "reset": {
+      "before": [
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:14.669954",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:14.650277",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 1983,
+          "answeredAt": 2004,
+          "request": {
+            "method": "GET",
+            "path": "/profiles/profile%3A5818804c8a6e2a4c73f3/lineage"
+          },
+          "response": {
+            "status": 200,
+            "body": [
+              {
+                "id": "profile:c656d7fe1c75e0493987",
+                "profile": {
+                  "$profile": "profile:c656d7fe1c75e0493987"
+                },
+                "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+                "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+                "parentId": null,
+                "visibility": "visible",
+                "isDefault": true,
+                "createdAt": "2026-11-28T16:40:43.119471",
+                "updatedAt": "2026-11-28T16:40:43.119471",
+                "metadata": {
+                  "source": "bundled",
+                  "filename": "80s_Espresso.json"
+                }
+              },
+              {
+                "id": "profile:56f8044e1d407b70618c",
+                "profile": {
+                  "$profile": "profile:56f8044e1d407b70618c"
+                },
+                "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+                "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+                "parentId": "profile:c656d7fe1c75e0493987",
+                "visibility": "hidden",
+                "isDefault": false,
+                "createdAt": "2026-11-28T16:41:00.860437",
+                "updatedAt": "2026-11-28T16:41:07.788837",
+                "metadata": null
+              },
+              {
+                "id": "profile:b71944e76a5fbaac73c1",
+                "profile": {
+                  "$profile": "profile:b71944e76a5fbaac73c1"
+                },
+                "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+                "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+                "parentId": "profile:56f8044e1d407b70618c",
+                "visibility": "hidden",
+                "isDefault": false,
+                "createdAt": "2026-11-28T16:41:07.768110",
+                "updatedAt": "2026-11-28T16:41:14.669954",
+                "metadata": null
+              },
+              {
+                "id": "profile:5818804c8a6e2a4c73f3",
+                "profile": {
+                  "$profile": "profile:5818804c8a6e2a4c73f3"
+                },
+                "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+                "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+                "parentId": "profile:b71944e76a5fbaac73c1",
+                "visibility": "visible",
+                "isDefault": false,
+                "createdAt": "2026-11-28T16:41:14.650277",
+                "updatedAt": "2026-11-28T16:41:14.650277",
+                "metadata": null
+              },
+              {
+                "id": "profile:a63956d49ec2c0c7d9bd",
+                "profile": {
+                  "$profile": "profile:a63956d49ec2c0c7d9bd"
+                },
+                "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+                "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+                "parentId": "profile:5818804c8a6e2a4c73f3",
+                "visibility": "visible",
+                "isDefault": false,
+                "createdAt": "2026-11-28T16:41:21.833211",
+                "updatedAt": "2026-11-28T16:41:21.833211",
+                "metadata": null
+              },
+              {
+                "id": "profile:815c6b74f2e638ba6570",
+                "profile": {
+                  "$profile": "profile:815c6b74f2e638ba6570"
+                },
+                "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+                "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+                "parentId": "profile:5818804c8a6e2a4c73f3",
+                "visibility": "visible",
+                "isDefault": false,
+                "createdAt": "2026-11-28T16:41:33.647388",
+                "updatedAt": "2026-11-28T16:41:33.647388",
+                "metadata": null
+              }
+            ]
+          }
+        },
+        {
+          "sentAt": 2318,
+          "answeredAt": 2333,
+          "request": {
+            "method": "DELETE",
+            "path": "/profiles/profile%3A5818804c8a6e2a4c73f3"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "success": true,
+              "message": "Profile deleted",
+              "id": "profile:5818804c8a6e2a4c73f3"
+            }
+          }
+        },
+        {
+          "sentAt": 2334,
+          "answeredAt": 2349,
+          "request": {
+            "method": "PUT",
+            "path": "/profiles/profile%3Ab71944e76a5fbaac73c1/visibility",
+            "body": {
+              "visibility": "visible"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "profile:b71944e76a5fbaac73c1",
+              "profile": {
+                "$profile": "profile:b71944e76a5fbaac73c1"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+              "parentId": "profile:56f8044e1d407b70618c",
+              "visibility": "visible",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:07.768110",
+              "updatedAt": "2026-11-28T16:41:38.517443",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:38.517443",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:38.500895",
+          "metadata": null
+        },
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "hide": {
+      "before": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:38.517443",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:38.500895",
+          "metadata": null
+        },
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 1617,
+          "answeredAt": 1632,
+          "request": {
+            "method": "PUT",
+            "path": "/profiles/profile%3Ab71944e76a5fbaac73c1/visibility",
+            "body": {
+              "visibility": "hidden"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "profile:b71944e76a5fbaac73c1",
+              "profile": {
+                "$profile": "profile:b71944e76a5fbaac73c1"
+              },
+              "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+              "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+              "parentId": "profile:56f8044e1d407b70618c",
+              "visibility": "hidden",
+              "isDefault": false,
+              "createdAt": "2026-11-28T16:41:07.768110",
+              "updatedAt": "2026-11-28T16:41:42.685101",
+              "metadata": null
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:42.685101",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:38.500895",
+          "metadata": null
+        },
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "before": [
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:42.685101",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:38.500895",
+          "metadata": null
+        },
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:21.833211",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "sentAt": 1953,
+          "answeredAt": 1968,
+          "request": {
+            "method": "DELETE",
+            "path": "/profiles/profile%3Aa63956d49ec2c0c7d9bd"
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "success": true,
+              "message": "Profile deleted",
+              "id": "profile:a63956d49ec2c0c7d9bd"
+            }
+          }
+        }
+      ],
+      "after": [
+        {
+          "id": "profile:a63956d49ec2c0c7d9bd",
+          "profile": {
+            "$profile": "profile:a63956d49ec2c0c7d9bd"
+          },
+          "metadataHash": "73ea0f627e35973df1d3abcea63f6e2dd64dc2b880118a139067b4217aa07856",
+          "compoundHash": "589004c314064527e9b004c46e058c06b7755b2ec4c475194daac34648d204be",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:21.833211",
+          "updatedAt": "2026-11-28T16:41:47.184015",
+          "metadata": null
+        },
+        {
+          "id": "profile:b71944e76a5fbaac73c1",
+          "profile": {
+            "$profile": "profile:b71944e76a5fbaac73c1"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "9f5b8126936bf63c9a86914234e55a1b9802ebc9283006d01a00a967be71723b",
+          "parentId": "profile:56f8044e1d407b70618c",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:07.768110",
+          "updatedAt": "2026-11-28T16:41:42.685101",
+          "metadata": null
+        },
+        {
+          "id": "profile:5818804c8a6e2a4c73f3",
+          "profile": {
+            "$profile": "profile:5818804c8a6e2a4c73f3"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "40a4e9eeb437ca0b502092bf30e1ac780b4c796c67e7f1f56b1c34537ff4e27b",
+          "parentId": "profile:b71944e76a5fbaac73c1",
+          "visibility": "deleted",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:14.650277",
+          "updatedAt": "2026-11-28T16:41:38.500895",
+          "metadata": null
+        },
+        {
+          "id": "profile:815c6b74f2e638ba6570",
+          "profile": {
+            "$profile": "profile:815c6b74f2e638ba6570"
+          },
+          "metadataHash": "321dc5ce2ccf3fe8bc131d7ef42436efbde887b3ed9217d8e694767a8b2b4968",
+          "compoundHash": "bd9e8ce7238b52b1772594df0da092e577f6c92de9bf35ee68fcc6fa9b484834",
+          "parentId": "profile:5818804c8a6e2a4c73f3",
+          "visibility": "visible",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:33.647388",
+          "updatedAt": "2026-11-28T16:41:33.647388",
+          "metadata": null
+        },
+        {
+          "id": "profile:56f8044e1d407b70618c",
+          "profile": {
+            "$profile": "profile:56f8044e1d407b70618c"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "6cd918456503eab313c2765d1e09d3f9fa8c0968c447a188ccc0e89a981924ef",
+          "parentId": "profile:c656d7fe1c75e0493987",
+          "visibility": "hidden",
+          "isDefault": false,
+          "createdAt": "2026-11-28T16:41:00.860437",
+          "updatedAt": "2026-11-28T16:41:07.788837",
+          "metadata": null
+        },
+        {
+          "id": "profile:c656d7fe1c75e0493987",
+          "profile": {
+            "$profile": "profile:c656d7fe1c75e0493987"
+          },
+          "metadataHash": "6b05c86c341cf02473345b8427e901b2fe38c86f21995f58c2bdd29e4f990d6a",
+          "compoundHash": "d110229ddd134e4525971482e7fe5ce1706a72906ac94c0d296802f5094509d8",
+          "parentId": null,
+          "visibility": "visible",
+          "isDefault": true,
+          "createdAt": "2026-11-28T16:40:43.119471",
+          "updatedAt": "2026-11-28T16:40:43.119471",
+          "metadata": {
+            "source": "bundled",
+            "filename": "80s_Espresso.json"
+          }
+        }
+      ]
+    }
+  }
+}

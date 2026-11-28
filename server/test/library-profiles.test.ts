@@ -11,7 +11,8 @@ import { type TestServer, startTestServer } from "./support/test-server.js";
 // Library shown at that tablet's Location only, and is written to the
 // Location's other tablets; hiding, deleting or replacing one on a tablet
 // hides it at that tablet's Location only, and hidden there it is hidden on
-// the Location's tablets, never deleted (ADR-0008, ADR-0019). Through the
+// the Location's tablets, never deleted (ADR-0008, ADR-0019); a save over
+// one is its new version everywhere (ADR-0038). Through the
 // built plugin in simulated tablets, and raw frames where a test sets when a
 // tablet's edits are reported, on two server instances sharing one
 // database, with assertions through the REST API and what each simulated
@@ -171,28 +172,27 @@ describe("Profiles shown per Location", () => {
     await holds(cafeTwo, atLab.id, "visible");
   });
 
-  it("makes a Profile whose steps change on a lab tablet a new Profile shown at the lab only, and hides the old one there while the cafe still shows it", async () => {
+  it("makes a Profile whose steps change on a lab tablet its new version, shown wherever the Profile is, and hides the old one on every tablet", async () => {
     const { one, two, cafe, cafeTwo } = await lab("Changed", 17021);
     const old = await save("Changed", one, derivedProfile("Dial In", 6), ["lab"]);
     await save("Changed", cafe, derivedProfile("Dial In", 6), ["cafe", "lab"]);
     await holds(two, old.id, "visible");
 
-    // Streamline saves a profile whose steps changed as a new one, with the old as its parent, and hides the old.
+    // Streamline saves a profile whose steps changed as a new one, with the old as its parent, and hides the old: a new
+    // version of the Profile, current at every Location showing it (ADR-0038; tablet-profile-versions.test.ts has the rest).
     const changed = await one.addProfile(derivedProfile("Dial In", 6.25), { parentId: old.id });
     expect(changed.id).not.toBe(old.id);
-    await expect.poll(() => shownAt("Changed", changed.id)).toEqual(["Changed lab"]);
-    await expect.poll(() => shownAt("Changed", old.id)).toEqual(["Changed cafe"]);
+    await expect.poll(() => shownAt("Changed", changed.id)).toEqual(["Changed cafe", "Changed lab"]);
+    await expect.poll(() => shownAt("Changed", old.id)).toEqual([]);
     expect((await viewProfile(String(changed.id))).parent).toEqual({ id: old.id, title: "Dial In" });
 
-    // The lab's other tablet holds the new one, under its parent, and the old one hidden, not deleted.
-    await holds(two, changed.id, "visible");
-    await holds(two, old.id, "hidden");
-    expect(two.profiles().find((held) => held.id === changed.id)!.parentId).toBe(old.id);
-    // The cafe's tablets keep the old one, and lack the new one.
-    expect(visibilityOn(cafe, old.id)).toBe("visible");
-    expect(visibilityOn(cafeTwo, old.id)).toBe("visible");
-    expect(visibilityOn(cafeTwo, changed.id)).toBeUndefined();
-    expect(two.writes.some((write) => write.startsWith("DELETE"))).toBe(false);
+    // Every tablet holds the new one, under its parent, and the old one hidden, not deleted.
+    for (const tablet of [two, cafe, cafeTwo]) {
+      await holds(tablet, changed.id, "visible");
+      await holds(tablet, old.id, "hidden");
+      expect(tablet.profiles().find((held) => held.id === changed.id)!.parentId).toBe(old.id);
+      expect(tablet.writes.some((write) => write.startsWith("DELETE"))).toBe(false);
+    }
   });
 
   it("hides a Profile hidden, deleted, replaced or purged on a cafe tablet at that cafe only, hiding it on the cafe's other tablet, never deleting it there", async () => {
