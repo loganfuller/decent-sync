@@ -168,6 +168,16 @@ describe.each(RECORDINGS)("reading a tablet's report of what Streamline $streaml
       `save ${second} over ${first} in mine: never current`,
       `save ${third} over ${second} in mine: never current`,
     ]);
+    // Another version became current between the two: each is judged by its own time, so the second is current.
+    const firstMade = Date.parse(utc(gained(step("save")).createdAt));
+    const secondMade = Date.parse(utc(gained(step("saveAgain")).createdAt));
+    const midway = standings({ stock, mine: { standing: profile(newer, { currentSince: new Date((firstMade + secondMade) / 2) }), versions: [newer, first] } });
+    expect(read(before, after, ids(before), midway)).toEqual([
+      `add ${second}: version of mine`,
+      `add ${third}: version of mine`,
+      `save ${second} over ${first} in mine: never current`,
+      `save ${third} over ${second} in mine: current`,
+    ]);
   });
 
   it("reads a Save whose hide arrives in a later report as a separate Profile first, then folds that Profile into the one it was saved from", () => {

@@ -340,7 +340,7 @@ function savedFrom(record: Readonly<Record<string, unknown>>): string | null {
  *   from an earlier one before the current one became current, it was never
  *   current. A report after two Saves or more holds each record but the last
  *   hidden, by the Save over it: each is a version of the Profile in turn,
- *   current or never current as the first is. Where the hide arrives in a
+ *   current or never current by its own time. Where the hide arrives in a
  *   later report, the record was taken
  *   as a separate Profile first: a Profile of that one version, which
  *   joined the Library from this tablet and was started from the Profile it
@@ -429,13 +429,15 @@ function readings(
       if (adding) step.separate = true;
       continue;
     }
-    // A Save over one of these is current, or never was, as the first is.
-    const current = from === target.currentVersionId || target.currentSince === null || at.getTime() > target.currentSince.getTime();
+    /** Whether a save made at `when` becomes current: saved from the current version, or after it became current. */
+    const currentAt = (when: Date) => from === target.currentVersionId || target.currentSince === null || when.getTime() > target.currentSince.getTime();
     if (adding) {
+      // A Save over one of these is judged by its own time, so one made after a newer version became current is current.
       let over = from;
       for (const save of saves) {
         (stepOf.get(save.id) as Extract<ProfileIntakeStep, { kind: "add" }>).versionOf = target.id;
-        read.push({ kind: "save", profileId: target.id, version: save.id, from: over, at: createdAt(save)!, current });
+        const when = createdAt(save)!;
+        read.push({ kind: "save", profileId: target.id, version: save.id, from: over, at: when, current: currentAt(when) });
         over = save.id;
       }
     } else {
