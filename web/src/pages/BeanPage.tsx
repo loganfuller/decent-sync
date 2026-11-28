@@ -262,7 +262,7 @@ function BeanDetails({ id }: { id: string }) {
             <CardTitleWithInfo title="Likely duplicates">
               <p>
                 Other Beans, not Archived, with the same roaster and name. Beans are matched only when a tablet first reports
-                them, so these were kept apart. Archive one of two to settle it.
+                them, so these were kept apart. Archive all but one to settle them.
               </p>
             </CardTitleWithInfo>
           </CardHeader>

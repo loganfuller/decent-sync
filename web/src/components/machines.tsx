@@ -336,8 +336,9 @@ function ConfirmContent({ title, description, detail, confirmLabel, variant = "o
   const descriptionId = useId();
   const detailId = useId();
   return (
-    // The detail describes the dialog too, so a screen reader reads it as the dialog opens.
-    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} aria-describedby={detail === undefined ? undefined : `${descriptionId} ${detailId}`}>
+    // The detail describes the dialog too, so a screen reader reads it as the dialog opens. Always given, as an
+    // aria-describedby of undefined takes Radix's own away.
+    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} aria-describedby={detail === undefined ? descriptionId : `${descriptionId} ${detailId}`}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription id={descriptionId}>{description}</AlertDialogDescription>
