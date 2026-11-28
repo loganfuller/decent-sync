@@ -895,8 +895,12 @@ Lost Edit names is kept, still refused, so history goes on naming it
   page is measured against (`measuredAgainst`, #763) is worked out with it
   and kept no more than it is: the initial amount of the batch's current
   stay there, which is the first version setting `remainingWeight` at the
-  Location since the batch last left it, by a finish there or a move of all
-  away, or since its weight was last cleared, in `item_versions` by `seq`;
+  Location since a version added the batch there (`atLocation: true`, as
+  every add, move in, scan and creation records) after it last left it, by
+  a finish there or a move of all away, or since its weight was last
+  cleared, in `item_versions` by `seq`, a weight kept alone while the batch
+  is not there, as one typed on a tablet's record of it archived there,
+  being none;
   plus the amounts of the `batch_moves` that count against the counts the
   stay has started since, but the move that brought the initial amount, and
   less those taken from them; never below zero. Two queries, for every

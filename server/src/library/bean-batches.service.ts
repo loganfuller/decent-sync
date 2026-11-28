@@ -287,7 +287,8 @@ export class BeanBatchesService {
       const used = await usedSince(db, counts);
       const moved = await movedSince(db, counts);
       const ofBean = new Map<string, ReturnType<typeof summary>[]>();
-      for (const batch of batches) ofBean.set(batch.beanId, [...(ofBean.get(batch.beanId) ?? []), summary(batch, used, moved, new Map())]);
+      // The totals read no bar, so nothing is read for what one is measured against (`measuredAgainst`).
+      for (const batch of batches) ofBean.set(batch.beanId, [...(ofBean.get(batch.beanId) ?? []), summary(batch, used, moved, new Map(), new Map())]);
       return new Map([...ofBean].map(([beanId, summaries]) => [beanId, batchesHeld(summaries)]));
     });
   }
