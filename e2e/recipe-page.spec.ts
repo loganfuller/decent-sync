@@ -181,7 +181,7 @@ test("the Library opens on every Location's Recipes, in Recipe Slot order with t
   await expect(page).toHaveURL(/\/library\/recipes\?view=archived$/);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Lab"]);
   const archivedAtLab = page.getByRole("table", { name: "Archived Recipes at Lab" });
-  await expect(rows(archivedAtLab)).toHaveText([/^Guest-+No referenceRestore$/]);
+  await expect(rows(archivedAtLab)).toHaveText([/^Guest-+Restore$/]);
   await page.reload();
   await expect(which.getByRole("radio", { name: /^Archived/ })).toBeChecked();
   await expect(rows(archivedAtLab)).toHaveCount(1);

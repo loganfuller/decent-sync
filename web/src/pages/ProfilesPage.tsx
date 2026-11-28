@@ -4,7 +4,7 @@ import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { DraftsCard } from "@/components/drafts";
 import { PageTitleWithInfo } from "@/components/info-tip";
-import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { ProfileBadges, profilePagePath, profilePath, profileTitle } from "@/components/profiles";
 import { shownAtText } from "@/components/shown-locations";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -57,6 +57,7 @@ export function ProfilesPage() {
           find="Find a Profile"
           placeholder="Title or author"
           view={view}
+          about={<>Archived Profiles are shown nowhere and hidden on every tablet that holds them. They are kept so past Shots still name them.</>}
           counts={views?.counts}
           count={views && foundText(view.search, shown.length, views.of, "Profile", "Profiles")}
           elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Profile", "current Profiles") : matchToo(views.elsewhere, "Archived Profile", "Archived Profiles")) : undefined}
@@ -72,9 +73,8 @@ export function ProfilesPage() {
         </Alert>
       )}
       {profiles?.length === 0 && <p className="text-muted-foreground">No Profiles yet. They join the Library as tablets at a Location report them.</p>}
-      {restoring.refusal}
-      {view.second && <p className="text-sm text-muted-foreground">Archived Profiles are shown nowhere and hidden on every tablet that holds them. They are kept so past Shots still name them.</p>}
-      {views && profiles.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Profile is Archived." : "Every Profile is Archived."}</p>}
+      {restoring.notice}
+      {views && profiles.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Profile is Archived." : <>Every Profile is <OtherView view={view}>Archived</OtherView>.</>}</p>}
       {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Profile matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">

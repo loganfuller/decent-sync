@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ListToolbar, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, useListView, useRestore } from "@/components/list-toolbar";
 import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { ItemHistoryCard, attributePairs } from "@/components/item-history";
@@ -98,7 +98,8 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
   const restoring = useRestore(reload);
   const one = LIBRARY_KINDS[kind].name;
   const shownAt = params.get(SHOWN_AT) ?? ANY;
-  // What the view shown is narrowed by: the words searched for, and in the current view a Location too.
+  // What the view shown is narrowed by, which its count says: the words searched for, and in the current view a Location
+  // too. The other view's matches answer the words alone, as an Archived item is shown at no Location.
   const filtered = view.search.trim() !== "" || (!view.second && shownAt !== ANY);
 
   function showAt(value: string) {
@@ -131,9 +132,10 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
           find={`Find a ${one}`}
           placeholder={kind === "basket" ? "Name, size or notes" : "Name or attributes"}
           view={view}
+          about={<>Archived {title} are shown nowhere and removed from every tablet's DYE2 list. They are kept so past Shots still name them.</>}
           counts={views?.counts}
           count={views && filtered ? `${shown.length} of ${views.of} ${views.of === 1 ? one : title}` : undefined}
-          elsewhere={views && filtered && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, `current ${one}`, `current ${title}`) : matchToo(views.elsewhere, `Archived ${one}`, `Archived ${title}`)) : undefined}
+          elsewhere={views && view.search.trim() !== "" && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, `current ${one}`, `current ${title}`) : matchToo(views.elsewhere, `Archived ${one}`, `Archived ${title}`)) : undefined}
         >
           {!view.second && (
             <div className="flex items-center gap-2">
@@ -174,13 +176,8 @@ export function EquipmentList({ kind, title, description }: { kind: EquipmentKin
           No {title} yet. They join the Library as tablets at a Location save them in DYE2, or as they are created here.
         </p>
       )}
-      {restoring.refusal}
-      {view.second && (
-        <p className="text-sm text-muted-foreground">
-          Archived {title} are shown nowhere and removed from every tablet's DYE2 list. They are kept so past Shots still name them.
-        </p>
-      )}
-      {views && items.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? `No ${one} is Archived.` : `Every ${one} is Archived.`}</p>}
+      {restoring.notice}
+      {views && items.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? `No ${one} is Archived.` : <>Every {one} is <OtherView view={view}>Archived</OtherView>.</>}</p>}
       {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No {one} matches.</p>}
       {shown.length > 0 && (
         <div className="min-w-0 rounded-lg border">

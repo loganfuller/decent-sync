@@ -5,6 +5,7 @@ import { expectFits, textContrast } from "./support/layout.js";
 import { rows } from "./support/locators.js";
 import { createLocation, signInAsAdmin } from "./support/seed.js";
 import { tabletAt } from "./support/tablets.js";
+import { expectTip } from "./support/tooltips.js";
 
 // The two views of every Library list and of the accounts (ticket #738):
 // each opens on what is current, with its Archived items, or the batches
@@ -181,13 +182,13 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       expect(controlBox!.x).toBeGreaterThan(searchBox!.x + searchBox!.width);
       expect(Math.abs(controlBox!.y + controlBox!.height / 2 - (searchBox!.y + searchBox!.height / 2))).toBeLessThan(3);
 
-      // The second view, kept in the address: only what is not current, under a line saying what that means.
+      // The second view, kept in the address: only what is not current, with what that means in a tooltip beside the control.
       await choice(page, list.title, second(list)).click();
       await expect(page).toHaveURL(new RegExp(`${list.path}\\?view=archived$`));
       const archived = page.getByRole("table", { name: rest, exact: true });
       await expect(item(archived, list.archived)).toBeVisible();
       await expect(item(page.getByRole("main"), list.current)).toHaveCount(0);
-      await expect(page.getByRole("main").getByText(list.note)).toBeVisible();
+      await expectTip(page.getByRole("main"), `${second(list)} ${list.title}`, list.note);
       await expect(archived.getByRole("button", { name: /^Restore / }).first()).toBeVisible();
       await page.reload();
       await expect(choice(page, list.title, second(list))).toBeChecked();
@@ -196,7 +197,6 @@ test("every Library list opens on what is current, with the same toolbar, and ha
       // Both views read in the dark theme and fit a phone's width, the toolbar wrapping.
       await page.emulateMedia({ colorScheme: "dark" });
       await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-      expect(await textContrast(page.getByRole("main").getByText(list.note)), "dark: the line").toBeGreaterThanOrEqual(4.5);
       expect(await textContrast(archived.getByRole("button", { name: /^Restore / }).first()), "dark: Restore").toBeGreaterThanOrEqual(4.5);
       await page.setViewportSize(PHONE);
       await expectFits(page, PHONE.width);
@@ -293,6 +293,12 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await expect(refusal).toContainText("A code is one batch's until that batch is Archived.");
   await expect(refusal.getByRole("link")).toHaveAttribute("href", /^\/library\/bean-batches\//);
   await expect(row("LR-0405")).toHaveCount(1);
+  // It is about this view, and goes with it.
+  await choice(page, "Bean Batches", "Current").click();
+  await expect(refusal).toHaveCount(0);
+  await page.goBack();
+  await expect(row("LR-0405")).toHaveCount(1);
+  await expect(refusal).toHaveCount(0);
 
   // A restore allowed returns the batch to Current, as it is at a Location still, of a Bean that is not Archived.
   const { batches } = (await (await page.request.get("/api/bean-batches")).json()) as { batches: { bean: { id: string; name: string | null } }[] };
@@ -302,6 +308,7 @@ test("the Bean Batches list's second view has the batches finished everywhere, A
   await page.goto("/library/bean-batches?view=archived");
   await row("LR-0420").getByRole("button", { name: /^Restore / }).click();
   await expect(row("LR-0420")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /^House Espresso LR-0420, .* restored\.$/ })).toBeFocused();
   await expect(control(page, "Bean Batches").getByRole("radio")).toHaveText(["Current 3", "Finished and Archived 3"]);
   await choice(page, "Bean Batches", "Current").click();
   await expect(rows(current).filter({ hasText: "LR-0420" })).toHaveCount(1);
@@ -380,6 +387,10 @@ test("a search looks only in the view shown, counts its matches, and says what t
   await baskets.getByRole("link", { name: "1 Archived Basket matches too" }).click();
   await expect(item(page.getByRole("table", { name: "Archived Baskets" }), "Old 18g Ridged")).toBeVisible();
   await expect(baskets.getByRole("combobox", { name: "Shown at" })).toHaveCount(0);
+  // A Location chosen with nothing typed narrows the current view alone: an Archived Basket, shown nowhere, matches no Location.
+  await page.goto(`/library/baskets?shownAt=${seeded.riverside.id}`);
+  await expect(baskets.getByRole("status")).toHaveText("0 of 1 Basket");
+  await expect(baskets.getByRole("link")).toHaveCount(0);
 });
 
 test("Restore is on a row for those who restore the item on its page: no Viewer, and Staff for a Recipe only where they work", async ({ page, browser }) => {
@@ -418,6 +429,8 @@ test("Restore in a row restores the item without a confirmation and takes it out
       const row = rows(archived).filter({ has: item(page, list.archived) });
       await row.getByRole("button", { name: /^Restore / }).click();
       await expect(row).toHaveCount(0);
+      // It says what it restored, and has the focus the row's button had.
+      await expect(page.getByRole("status").filter({ hasText: / restored\.$/ })).toBeFocused();
       await expect(page.getByRole("alertdialog")).toHaveCount(0);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await page.goto(list.path);
@@ -444,6 +457,9 @@ test("Restore in a row restores the item without a confirmation and takes it out
   await page.goto("/library/grinders");
   await expect(page.getByText("Every Grinder is Archived.")).toBeVisible();
   await expect(control(page, "Grinders").getByRole("radio")).toHaveText(["Current 0", "Archived 2"]);
+  // Its "Archived" leads to them.
+  await page.getByRole("main").getByRole("link", { name: "Archived", exact: true }).click();
+  await expect(page).toHaveURL(/\/library\/grinders\?view=archived$/);
 });
 
 test("the accounts table opens on the active accounts, with the deactivated in a view of their own that has Reactivate", async ({ page, browser }) => {
@@ -475,18 +491,18 @@ test("the accounts table opens on the active accounts, with the deactivated in a
   await which.getByRole("radio", { name: /^Deactivated/ }).click();
   await expect(page).toHaveURL(/\/accounts\?view=deactivated$/);
   const gone = page.getByRole("table", { name: "Deactivated accounts" });
-  await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Status", "Actions"]);
+  await expect(gone.getByRole("columnheader")).toHaveText(["Name", "Email", "Role", "Deactivated", "Actions"]);
   await expect(rows(gone)).toHaveCount(deactivated + 1);
   await expect(page.getByRole("button", { name: "Deactivate Ada Admin" })).toHaveCount(0);
   // Each says when it was deactivated, and has Reactivate.
-  await expect(rows(gone).first().getByRole("cell").nth(3)).toHaveText(/^Deactivated.*\d/);
+  await expect(rows(gone).first().getByRole("cell").nth(3)).toHaveText(/\d/);
   await expect(gone.getByRole("button", { name: /^Reactivate / })).toHaveCount(deactivated + 1);
   await page.reload();
   await expect(which.getByRole("radio", { name: /^Deactivated/ })).toBeChecked();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator("html")).toHaveClass(colorScheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
-    expect(await textContrast(gone.getByText("Deactivated", { exact: true }).first()), colorScheme).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(rows(gone).first().getByRole("cell").nth(3)), colorScheme).toBeGreaterThanOrEqual(4.5);
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize(PHONE);

@@ -181,7 +181,7 @@ test("an Admin deactivates an account, which signs it out and refuses its sign-i
   const which = page.getByRole("radiogroup", { name: "Which accounts" });
   await which.getByRole("radio", { name: /^Deactivated/ }).click();
   await expect(page).toHaveURL(/\/accounts\?view=deactivated$/);
-  await expect(row.getByRole("cell").nth(3)).toContainText("Deactivated");
+  await expect(row.getByRole("cell").nth(3)).toHaveText(/\d/);
   await expect(row.getByRole("button", { name: `Reset ${sam.name}'s password` })).toHaveCount(0);
 
   // Sam's open page is refused at its next poll and goes to sign-in, where signing in is refused.

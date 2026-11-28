@@ -208,7 +208,7 @@ function describeRole({ role, locations }: { role: Role; locations: { name: stri
   return `Staff at ${LIST.format(locations.map((location) => location.name))}`;
 }
 
-/** The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a Status column the active have no use for. */
+/** The accounts of one view: the active ones, or the deactivated, each with when it was deactivated in a column the active have no use for. */
 function AccountTable({
   accounts,
   deactivated,
@@ -234,7 +234,7 @@ function AccountTable({
             <TableHead>Name</TableHead>
             <TableHead>Email</TableHead>
             <TableHead>Role</TableHead>
-            {deactivated && <TableHead>Status</TableHead>}
+            {deactivated && <TableHead>Deactivated</TableHead>}
             <TableHead>
               <span className="sr-only">Actions</span>
             </TableHead>
@@ -252,12 +252,7 @@ function AccountTable({
               <TableCell>{account.email}</TableCell>
               <TableCell className="whitespace-normal">{describeRole(account)}</TableCell>
               {deactivated && (
-                <TableCell>
-                  <span className="grid gap-0.5">
-                    <Badge variant="outline">Deactivated</Badge>
-                    {account.deactivatedAt && <span className="text-xs text-muted-foreground">{formatTime(account.deactivatedAt)}</span>}
-                  </span>
-                </TableCell>
+                <TableCell>{account.deactivatedAt && formatTime(account.deactivatedAt)}</TableCell>
               )}
               <TableCell>
                 <div className="flex flex-wrap justify-end gap-2">

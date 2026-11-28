@@ -5,7 +5,7 @@ import { LibraryNav } from "@/components/bean-batches";
 import { grinderLocationText, grinderName } from "@/components/grinders";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewGrinderDialog } from "@/components/library-forms";
-import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type GrinderSummary } from "@/lib/api";
@@ -44,6 +44,7 @@ export function GrindersPage() {
           find="Find a Grinder"
           placeholder="Model or burrs"
           view={view}
+          about={<>Archived Grinders are offered nowhere and are on no tablet's list. They are kept so past Shots still name them.</>}
           counts={views?.counts}
           count={views && foundText(view.search, shown.length, views.of, "Grinder", "Grinders")}
           elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Grinder", "current Grinders") : matchToo(views.elsewhere, "Archived Grinder", "Archived Grinders")) : undefined}
@@ -56,9 +57,8 @@ export function GrindersPage() {
         </Alert>
       )}
       {grinders?.length === 0 && <p className="text-muted-foreground">No Grinders yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
-      {restoring.refusal}
-      {view.second && <p className="text-sm text-muted-foreground">Archived Grinders are offered nowhere and are on no tablet's list. They are kept so past Shots still name them.</p>}
-      {views && grinders.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Grinder is Archived." : "Every Grinder is Archived."}</p>}
+      {restoring.notice}
+      {views && grinders.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Grinder is Archived." : <>Every Grinder is <OtherView view={view}>Archived</OtherView>.</>}</p>}
       {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Grinder matches.</p>}
       {shown.length > 0 && (
         <div className="min-w-0 rounded-lg border">

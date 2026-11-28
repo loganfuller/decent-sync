@@ -5,7 +5,7 @@ import { BatchCell } from "@/components/batch-name";
 import { LibraryNav, totalText } from "@/components/bean-batches";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewBatchDialog } from "@/components/library-forms";
-import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -69,6 +69,7 @@ export function BeanBatchesPage() {
           find="Find a batch"
           placeholder="Bean, roaster or Batch Code"
           view={view}
+          about={<>A finished batch is at no Location now. An Archived batch, or one whose Bean is Archived, is offered nowhere and is on no tablet's list. They are kept so past Shots still name them.</>}
           names={["Current", "Finished and Archived"]}
           counts={views?.counts}
           count={views && foundText(view.search, shown.length, views.of, "batch", "batches")}
@@ -82,14 +83,8 @@ export function BeanBatchesPage() {
         </Alert>
       )}
       {batches?.length === 0 && <p className="text-muted-foreground">No Bean Batches yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
-      {restoring.refusal}
-      {view.second && (
-        <p className="text-sm text-muted-foreground">
-          A finished batch is at no Location now. An Archived batch, or one whose Bean is Archived, is offered nowhere and is on no tablet's list. They are kept so past
-          Shots still name them.
-        </p>
-      )}
-      {views && batches.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No batch is finished or Archived." : "Every batch is finished or Archived."}</p>}
+      {restoring.notice}
+      {views && batches.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No batch is finished or Archived." : <>Every batch is <OtherView view={view}>finished or Archived</OtherView>.</>}</p>}
       {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No batch matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">

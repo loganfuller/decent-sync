@@ -28,7 +28,7 @@ Conventions of the management interface (`web/`) that no single file states.
 - A search looks only in the view shown, and `elsewhere` links to the other view where it has matches too.
 - The current view names nothing Archived, so a list has no column whose only content is that badge. An Archived item is still named where history names it: its own page, a Shot, a History, a Recipe that uses it.
 - The Bean Batches list's second view holds what `batchDone` says is done: Archived, of an Archived Bean, which the list reads from `GET /beans` as a batch's row doesn't say it, or at no Location.
-- A row's Restore (`useRestore`, `RestoreButton`) is for whoever restores the item on its page, by the same route, and shows a refusal over the list as the page does.
+- A row's Restore (`useRestore`, `RestoreButton`) is for whoever restores the item on its page, by the same route, and shows a refusal over the list as the page does, or which item it restored, focused as the row's button leaves, until the address changes.
 
 ## Trend marks
 

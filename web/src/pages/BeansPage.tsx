@@ -5,7 +5,7 @@ import { LibraryNav } from "@/components/bean-batches";
 import { BeanBadges, beanName, offeredAtText } from "@/components/beans";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { NewBeanDialog } from "@/components/library-forms";
-import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type BeanSummary } from "@/lib/api";
@@ -46,6 +46,7 @@ export function BeansPage() {
           find="Find a Bean"
           placeholder="Name or roaster"
           view={view}
+          about={<>Archived Beans are offered nowhere and are on no tablet's list. They are kept so past Shots still name them.</>}
           counts={views?.counts}
           count={views && foundText(view.search, shown.length, views.of, "Bean", "Beans")}
           elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Bean", "current Beans") : matchToo(views.elsewhere, "Archived Bean", "Archived Beans")) : undefined}
@@ -58,9 +59,8 @@ export function BeansPage() {
         </Alert>
       )}
       {beans?.length === 0 && <p className="text-muted-foreground">No Beans yet. They join the Library as tablets at a Location report them, or as they are created here.</p>}
-      {restoring.refusal}
-      {view.second && <p className="text-sm text-muted-foreground">Archived Beans are offered nowhere and are on no tablet's list. They are kept so past Shots still name them.</p>}
-      {views && beans.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Bean is Archived." : "Every Bean is Archived."}</p>}
+      {restoring.notice}
+      {views && beans.length > 0 && views.of === 0 && <p className="text-muted-foreground">{view.second ? "No Bean is Archived." : <>Every Bean is <OtherView view={view}>Archived</OtherView>.</>}</p>}
       {views && views.of > 0 && shown.length === 0 && <p className="text-muted-foreground">No Bean matches.</p>}
       {shown.length > 0 && view.second && (
         <div className="min-w-0 rounded-lg border">

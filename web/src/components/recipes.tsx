@@ -301,12 +301,25 @@ function ReferenceCell({ recipe }: { recipe: Recipe }) {
  * Recipes tab list them: each with its Recipe Slot, where `slots`, its name
  * linked to its page, with "Archived" beside it, its Bean Batch
  * (`RecipeBatchCell`), which says where its batch is finished, Profile, dose
- * and yield, Grinder and setting, and its Reference Shot's duration. `action`
- * ends each row with what it returns, as the Library's Archived view ends
- * one with Restore (#738), and that view, of Archived Recipes alone, says
- * "Archived" beside none.
+ * and yield, Grinder and setting, and its Reference Shot's duration. The
+ * Library's Archived view (`archived`, #738), of Archived Recipes alone, says
+ * "Archived" beside none and keeps only what tells two apart, the Bean Batch
+ * and the Profile, so its Restore fits a phone's width. `action` ends each
+ * row with what it returns, as that view ends one with Restore.
  */
-export function RecipesTable({ label, recipes, slots, action }: { label: string; recipes: Recipe[]; slots: boolean; action?: (recipe: Recipe) => ReactNode }) {
+export function RecipesTable({
+  label,
+  recipes,
+  slots,
+  archived = false,
+  action,
+}: {
+  label: string;
+  recipes: Recipe[];
+  slots: boolean;
+  archived?: boolean;
+  action?: (recipe: Recipe) => ReactNode;
+}) {
   const { pages } = LIBRARY_KINDS.recipe;
   return (
     <div className="min-w-0 rounded-lg border">
@@ -317,9 +330,13 @@ export function RecipesTable({ label, recipes, slots, action }: { label: string;
             <TableHead>Recipe</TableHead>
             <TableHead>Bean Batch</TableHead>
             <TableHead>Profile</TableHead>
-            <TableHead>Dose and yield</TableHead>
-            <TableHead>Grinder</TableHead>
-            <TableHead>Reference Shot</TableHead>
+            {!archived && (
+              <>
+                <TableHead>Dose and yield</TableHead>
+                <TableHead>Grinder</TableHead>
+                <TableHead>Reference Shot</TableHead>
+              </>
+            )}
             {action && (
               <TableHead>
                 <span className="sr-only">Actions</span>
@@ -338,7 +355,7 @@ export function RecipesTable({ label, recipes, slots, action }: { label: string;
               <TableCell className="font-medium">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <ItemLink to={`${pages}/${recipe.id}`}>{recipeName(recipe)}</ItemLink>
-                  {recipe.archived && !action && <Badge variant="secondary">Archived</Badge>}
+                  {recipe.archived && !archived && <Badge variant="secondary">Archived</Badge>}
                 </div>
               </TableCell>
               <TableCell className="whitespace-normal">
@@ -347,15 +364,19 @@ export function RecipesTable({ label, recipes, slots, action }: { label: string;
               <TableCell className="whitespace-normal">
                 <OrNone>{recipe.uses.profile ? profileTitle(recipe.uses.profile) : undefined}</OrNone>
               </TableCell>
-              <TableCell>
-                <OrNone>{dialText(recipe.content)}</OrNone>
-              </TableCell>
-              <TableCell>
-                <OrNone>{grindText(recipe)}</OrNone>
-              </TableCell>
-              <TableCell>
-                <ReferenceCell recipe={recipe} />
-              </TableCell>
+              {!archived && (
+                <>
+                  <TableCell>
+                    <OrNone>{dialText(recipe.content)}</OrNone>
+                  </TableCell>
+                  <TableCell>
+                    <OrNone>{grindText(recipe)}</OrNone>
+                  </TableCell>
+                  <TableCell>
+                    <ReferenceCell recipe={recipe} />
+                  </TableCell>
+                </>
+              )}
               {action && <TableCell className="text-right">{action(recipe)}</TableCell>}
             </TableRow>
           ))}

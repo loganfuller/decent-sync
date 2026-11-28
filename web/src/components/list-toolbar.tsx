@@ -1,5 +1,7 @@
-import { type ReactNode, useId, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { SearchIcon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
+import { InfoTip } from "@/components/info-tip";
 import { FormError, codeTaken, failure } from "@/components/library-forms";
 import { Segmented, SegmentedItem } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -70,7 +72,8 @@ export function ViewControl({ label, view, names, counts, className }: { label: 
  * drawn above it, as its placeholder says what it finds by; `children`, any
  * other filter; `count`, how many the search found, once something is typed,
  * and beside it `elsewhere`, a link to the other view where it has matches
- * too; and the view's control at the right end.
+ * too; and the view's control at the right end, with `about`, what the
+ * second view's items are, in a tooltip beside it while that view is shown.
  */
 export function ListToolbar({
   label,
@@ -78,6 +81,7 @@ export function ListToolbar({
   find,
   placeholder,
   view,
+  about,
   names = ["Current", "Archived"],
   counts,
   count,
@@ -90,6 +94,7 @@ export function ListToolbar({
   find: string;
   placeholder: string;
   view: ListView;
+  about: ReactNode;
   names?: [string, string];
   counts: [number, number] | undefined;
   count?: string;
@@ -100,11 +105,15 @@ export function ListToolbar({
   return (
     <div className="mt-2 flex flex-wrap items-center gap-3">
       {action}
-      <div role="search" aria-label={find} className="flex min-w-0 flex-wrap items-center gap-3">
+      <div role="search" aria-label={find} className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
         <Label htmlFor={`${id}-search`} className="sr-only">
           {find}
         </Label>
-        <Input id={`${id}-search`} className="w-72 max-w-full" type="search" placeholder={placeholder} value={view.search} onChange={(event) => view.setSearch(event.target.value)} />
+        {/* The icon says it is a search, its placeholder naming fields as a form's would. On a phone it spans the row. */}
+        <div className="relative w-full sm:w-72">
+          <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input id={`${id}-search`} className="w-full pl-8" type="search" placeholder={placeholder} value={view.search} onChange={(event) => view.setSearch(event.target.value)} />
+        </div>
         {children}
         {count !== undefined && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -117,7 +126,10 @@ export function ListToolbar({
           </Link>
         )}
       </div>
-      <ViewControl label={`Which ${label}`} view={view} names={names} counts={counts} className="ml-auto" />
+      <div className="ml-auto flex items-center gap-2">
+        <ViewControl label={`Which ${label}`} view={view} names={names} counts={counts} />
+        {view.second && <InfoTip label={`About ${names[1]} ${label}`}>{about}</InfoTip>}
+      </div>
     </div>
   );
 }
@@ -127,35 +139,53 @@ export function foundText(search: string, shown: number, of: number, one: string
   return search.trim() === "" ? undefined : `${shown} of ${of} ${of === 1 ? one : many}`;
 }
 
-/** Restoring from a list's rows: what was refused, shown over the list, and which row is being restored. */
+/** A link to a list's other view, with its search and any other filter kept, as in "Every Bean is Archived." */
+export function OtherView({ view, children }: { view: ListView; children: ReactNode }) {
+  return (
+    <Link to={view.other} className="underline underline-offset-4">
+      {children}
+    </Link>
+  );
+}
+
+/** Restoring from a list's rows: what came of the last restore, shown over the list, and which row is being restored. */
 export interface Restoring {
-  /** Why the last restore was refused, as the item's page says it, or nothing. */
-  refusal: ReactNode;
+  /** Why the last restore was refused, as the item's page says it, or which item it restored; nothing once the view changes. */
+  notice: ReactNode;
   busy: string | undefined;
-  restore(path: string): Promise<void>;
+  restore(path: string, name: string): Promise<void>;
 }
 
 /**
  * Restores an Archived item from its row by the route its own page uses,
  * with no confirmation, as there: `onDone` lists again, which takes it out
  * of the view. A refusal is said as the item's page says it, a Batch Code
- * another batch has taken with a link to that batch.
+ * another batch has taken with a link to that batch. A restore done says
+ * which item it restored, and takes the focus its row's button had.
  */
 export function useRestore(onDone: () => Promise<void> | void): Restoring {
-  const [refused, setRefused] = useState<{ at: number; why: ReactNode }>();
+  const [outcome, setOutcome] = useState<{ at: number } & ({ why: ReactNode } | { restored: string })>();
   const [busy, setBusy] = useState<string>();
+  // Each is about the view it came in, and goes once the address changes, as by another view, a search or Back.
+  const address = useLocation().key;
+  const [cameAt, setCameAt] = useState(address);
+  if (cameAt !== address) {
+    setCameAt(address);
+    setOutcome(undefined);
+  }
   return {
-    // Keyed, so each refusal is brought into view as it appears.
-    refusal: refused && <FormError key={refused.at} error={refused.why} />,
+    // Keyed, so each is brought into view, or focused, as it appears.
+    notice: outcome && ("why" in outcome ? <FormError key={outcome.at} error={outcome.why} /> : <Restored key={outcome.at} name={outcome.restored} />),
     busy,
-    async restore(path) {
-      setRefused(undefined);
+    async restore(path, name) {
+      setOutcome(undefined);
       setBusy(path);
       try {
         await api("PUT", `${path}/archived`, { archived: false });
         await onDone();
+        setOutcome({ at: Date.now(), restored: name });
       } catch (caught) {
-        setRefused({ at: Date.now(), why: codeTaken(caught) ?? failure(caught, "It could not be restored") });
+        setOutcome({ at: Date.now(), why: codeTaken(caught) ?? failure(caught, "It could not be restored") });
       } finally {
         setBusy(undefined);
       }
@@ -163,10 +193,21 @@ export function useRestore(onDone: () => Promise<void> | void): Restoring {
   };
 }
 
+/** Which item a restore restored, focused as it appears, as the button that restored it has left with its row. */
+function Restored({ name }: { name: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <p ref={ref} role="status" tabIndex={-1} className="text-sm text-muted-foreground outline-none">
+      {name} restored.
+    </p>
+  );
+}
+
 /** Restore at the end of an Archived item's row; `path` is the item's in the REST API. */
 export function RestoreButton({ restoring, path, name }: { restoring: Restoring; path: string; name: string }) {
   return (
-    <Button variant="outline" size="sm" aria-label={`Restore ${name}`} disabled={restoring.busy !== undefined} onClick={() => void restoring.restore(path)}>
+    <Button variant="outline" size="sm" aria-label={`Restore ${name}`} disabled={restoring.busy !== undefined} onClick={() => void restoring.restore(path, name)}>
       Restore
     </Button>
   );

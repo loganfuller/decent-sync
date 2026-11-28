@@ -4,7 +4,7 @@ import { useMayChange } from "@/auth";
 import { LibraryNav } from "@/components/bean-batches";
 import { PageTitleWithInfo } from "@/components/info-tip";
 import { useMayChangeAt } from "@/components/library-forms";
-import { ListToolbar, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
+import { ListToolbar, OtherView, RestoreButton, foundText, useListView, useRestore } from "@/components/list-toolbar";
 import { NewRecipeDialog, RecipesTable, recipeName } from "@/components/recipes";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api, type Location, type Recipe } from "@/lib/api";
@@ -60,6 +60,7 @@ export function RecipesPage() {
           find="Find a Recipe"
           placeholder="Name, Bean or Profile"
           view={view}
+          about={<>Archived Recipes are offered nowhere, removed from every tablet's DYE2 recipes and in no slot. They are kept so past Shots still name them.</>}
           counts={views?.counts}
           count={views && foundText(view.search, views.shown.length, views.of, "Recipe", "Recipes")}
           elsewhere={views && searched && views.elsewhere > 0 ? (view.second ? matchToo(views.elsewhere, "current Recipe", "current Recipes") : matchToo(views.elsewhere, "Archived Recipe", "Archived Recipes")) : undefined}
@@ -71,12 +72,7 @@ export function RecipesPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {restoring.refusal}
-      {view.second && (
-        <p className="text-sm text-muted-foreground">
-          Archived Recipes are offered nowhere, removed from every tablet's DYE2 recipes and in no slot. They are kept so past Shots still name them.
-        </p>
-      )}
+      {restoring.notice}
       {data?.length === 0 && <p className="text-muted-foreground">No Locations yet. A Recipe belongs to a Location.</p>}
       {views && view.second && views.of === 0 && data.length > 0 && <p className="text-muted-foreground">No Recipe is Archived.</p>}
       {views && searched && views.of > 0 && views.shown.length === 0 && <p className="text-muted-foreground">No Recipe matches.</p>}
@@ -88,12 +84,13 @@ export function RecipesPage() {
             </Link>
           </h2>
           {shown.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{recipes.length === 0 ? "No Recipes here yet." : "Its Recipes are all Archived."}</p>
+            <p className="text-sm text-muted-foreground">{recipes.length === 0 ? "No Recipes here yet." : <>Its Recipes are all <OtherView view={view}>Archived</OtherView>.</>}</p>
           ) : view.second ? (
             <RecipesTable
               label={`Archived Recipes at ${location.name}`}
               recipes={shown}
               slots={false}
+              archived
               // For whoever restores it on its page: an Admin, or Staff working at its Location.
               action={mayChangeAt(location.id) ? (recipe) => <RestoreButton restoring={restoring} path={`/recipes/${recipe.id}`} name={recipeName(recipe)} /> : undefined}
             />
