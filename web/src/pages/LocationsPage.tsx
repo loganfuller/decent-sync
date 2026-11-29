@@ -63,7 +63,13 @@ export function LocationsPage() {
   }
 
   async function update(id: string, values: LocationValues) {
-    await api("PATCH", `/locations/${id}`, values);
+    const { location } = await api<{ location: Location }>("PATCH", `/locations/${id}`, values);
+    // The previous release's instance, which may answer during a deploy (ADR-0025), saves the rest and knows neither of
+    // these settings: said, rather than shown as saved.
+    if ((values.answersQuestions !== undefined || values.houseGuidance !== undefined) && location.answersQuestions === undefined) {
+      await reload();
+      throw new Error("The server is being upgraded, and the instance that answered could not save whether Questions are answered here or the House Guidance. Save again in a moment.");
+    }
     setEditing(undefined);
     await reload();
   }

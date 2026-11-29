@@ -97,3 +97,9 @@ can't connect.
 Set `MCP_ENABLED=false`. The endpoint, the authorization server and their
 metadata then answer 404, and no Connected App's token is accepted. The
 Connected Apps pages still list existing apps and can disconnect them.
+
+This doesn't turn off the built-in assistant, which answers a barista's
+Question on a tablet and is no assistant app. It is off until the server has
+a key for the model provider and an Admin switches it on for a Location, and
+it has the server make requests out to Anthropic, never the other way
+([The built-in assistant](../../self-hosting/configuration/#the-built-in-assistant)).

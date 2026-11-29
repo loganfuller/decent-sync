@@ -55,7 +55,7 @@ async function until(holds: () => Promise<boolean> | boolean, timeoutMs = 60_000
   }
 }
 
-const connected = (tablet: SimulatedTablet) => (tablet.pushes("changes") as Record_[]).findLast((push) => push.what === "connection")?.connected === true;
+const connected = (tablet: SimulatedTablet) => (tablet.pushes("changes") as Record_[]).filter((push) => push.what === "connection").at(-1)?.connected === true;
 
 /** Asks a Question whose answer the provider was scripted with, and resolves with its pieces once it has ended. */
 async function asked(tablet: SimulatedTablet, question: string): Promise<Piece[]> {

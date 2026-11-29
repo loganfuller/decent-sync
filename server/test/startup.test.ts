@@ -61,7 +61,8 @@ describe("server startup", () => {
   });
 
   it("refuses the built-in assistant's settings it can't use, with or without a key, naming each variable and never the key (#771)", () => {
-    for (const key of [{}, { ANTHROPIC_API_KEY: "a-key-no-log-may-hold" }]) {
+    const keys: Record<string, string>[] = [{}, { ANTHROPIC_API_KEY: "a-key-no-log-may-hold" }];
+    for (const key of keys) {
       const result = start({
         DATABASE_URL: "postgresql://localhost:5432/decent_sync",
         PUBLIC_URL: "https://sync.example.com",

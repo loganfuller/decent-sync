@@ -81,7 +81,7 @@ async function until(holds: () => Promise<boolean> | boolean, timeoutMs = 60_000
 
 const textOf = (answer: Piece[]) => answer.map((piece) => piece.text ?? "").join("");
 /** Whether the plugin's connection is welcomed, as a Skin listening on `changes` was last told of it. */
-const connected = (tablet: SimulatedTablet) => (tablet.pushes("changes") as Record_[]).findLast((push) => push.what === "connection")?.connected === true;
+const connected = (tablet: SimulatedTablet) => (tablet.pushes("changes") as Record_[]).filter((push) => push.what === "connection").at(-1)?.connected === true;
 const welcomed = (tablet: SimulatedTablet) => expect.poll(() => connected(tablet), { timeout: 30_000 }).toBe(true);
 const requestsSent = (tablet: SimulatedTablet) => (tablet.sent as Record_[]).filter((frame) => frame.type === "request" && frame.ask === "question");
 
@@ -203,7 +203,7 @@ describe("A Question asked through the plugin", { timeout: 120_000 }, () => {
 
   it("sent the provider one streamed request, with the server's key, the model, adaptive thinking and no forced tool", () => {
     expect(provider.requests).toHaveLength(1);
-    const [{ apiKey, body }] = provider.requests as [{ apiKey: string; body: Record_ }];
+    const { apiKey, body } = provider.requests[0]!;
     expect(apiKey).toBe(FAKE_API_KEY);
     expect(body).toMatchObject({ model: "claude-sonnet-5-5", stream: true, thinking: { type: "adaptive" }, output_config: { effort: "medium" }, tool_choice: { type: "auto" } });
     // Sized for thinking and the reply together.

@@ -31,6 +31,7 @@ export const INSTRUCTIONS = `Decent Sync keeps the coffee data of Decent espress
 - Barista: the person who pulled a Shot, as named on its tablet. Names that differ only in case or the spaces around them are one Barista.
 - Shot Summary: what a set of Shots have in common, by group, such as by Machine or Recipe: how many there are, the median of each number they have, such as their duration, with the range the middle half of them fall in, and the share that did something, such as stopping at its target. It leaves out cleaning and calibration Shots, and counts them.
 - Steam Record: one recorded use of a Machine's steam wand. Its duration counts only the steaming, not the steam starting up, its pauses, puffs or purge.
+- Question: what a barista asks on a Machine's tablet, kept with its answer. The built-in assistant answers it: Decent Sync's own, which only reads, and is no assistant app a person connects. A Location answers Questions only once an Admin switches that on there (answersQuestions), on a server set up with a key for the model provider. House Guidance: a Location's own text, added to every Question asked there.
 
 A day, such as "yesterday", is each Location's own day in its time zone. Times are ISO 8601 with offsets.
 
