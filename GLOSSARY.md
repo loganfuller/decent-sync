@@ -149,6 +149,10 @@ _Avoid_: Lot number, batch number, batch id (the global id is another thing), SK
 How much of a bean batch is left at one location: the weight its count there starts from, less the dose of each shot pulled there with the batch since, plus what batch moves have brought there since, less what they have taken away, never below zero. The count starts from the weight last entered there, or, where the batch had none when a batch move brought some, from the amount that arrived. It is worked out, not kept. A batch with no weight at a location is untracked there, which is not zero, and entering zero finishes the batch there.
 _Avoid_: Stock, inventory, count, balance
 
+**Initial Amount**:
+The first weight a bean batch's count started from during its current stay at a location, from when it was added there until it is finished there: a weight entered, the roasted weight a new batch starts with, or the amount a batch move brought where it had none. The bar on a batch's page measures the remaining weight against it, with what batch moves have brought since and less what they have taken away, so a weight entered later does not return the bar to full. A batch finished at a location and added there again has a new one.
+_Avoid_: Starting stock, opening balance, capacity
+
 **Batch Move**:
 A bean batch taken from one location it is at to another: all of it, or part of its weight. Moving part lowers the remaining weight at the location it leaves by the amount and raises it at the location it joins by the same amount, so a move never changes how much of the batch there is. Moving all takes everything left and finishes the batch at the location it left. A batch with no weight where it is moves as all of it or some of it, and no weight changes. A wrong move is corrected by moving back.
 _Avoid_: Transfer, delivery, shipment, stock movement

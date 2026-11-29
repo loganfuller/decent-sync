@@ -144,18 +144,35 @@ export function weightLineParts(here: BatchAtLocation, readerId: string | undefi
 }
 
 /**
- * What a Location's bar on a batch's page draws: what is left of what stayed
- * there, its Remaining Weight over that weight plus what the Shots pulled
- * there since its count started have used, from 0 to 1, with both weights in
- * words for a screen reader. Coffee moved to another Location or received
- * from one is not drawn as used, so the bar is full while no Shot has been
- * pulled since, and empty at 0 g. Undefined, for no bar, where the batch is
- * untracked there, or the server gave no count of what was used, as the
- * release before does (ADR-0025).
+ * What a Location's bar on a batch's page draws (#763): how far the batch
+ * has been used up since it first had a weight there, its Remaining Weight
+ * over what the server says it is measured against (`measuredAgainst`), the
+ * initial amount of its current stay with what Batch Moves have brought
+ * since, less what they have taken away, from 0 to 1, with both weights in
+ * words for a screen reader. So it falls with Shots pulled there and with a
+ * weight entered lower than the one worked out, a move resizes it without
+ * emptying or filling it, and a weight entered does not return it to full.
+ * It stays between empty and full: a weight above what it is measured
+ * against draws a full bar, 0 g an empty one, and one measured against
+ * nothing is full while any weight remains.
+ *
+ * Where the server gave nothing to measure against, as the release before
+ * does (ADR-0025), it is drawn as that release drew it: the Remaining Weight
+ * over that weight plus what the Shots pulled there since its count started
+ * have used. Undefined, for no bar, where the batch is untracked there, or
+ * the server gave neither.
  */
-export function barOf(here: Pick<BatchAtLocation, "location" | "remainingWeight" | "used">): { fraction: number; label: string } | undefined {
-  if (here.remainingWeight === null || !here.used) return undefined;
+export function barOf(here: Pick<BatchAtLocation, "location" | "remainingWeight" | "used" | "measuredAgainst">): { fraction: number; label: string } | undefined {
+  if (here.remainingWeight === null) return undefined;
   const left = Math.max(0, here.remainingWeight);
+  if (typeof here.measuredAgainst === "number") {
+    const full = Math.max(0, here.measuredAgainst);
+    return {
+      fraction: left === 0 ? 0 : full === 0 ? 1 : Math.min(1, left / full),
+      label: `${grams(left)} left at ${here.location.name}, of ${grams(full)}`,
+    };
+  }
+  if (!here.used) return undefined;
   const used = Math.max(0, here.used.weight);
   return {
     fraction: left === 0 ? 0 : left / (left + used),

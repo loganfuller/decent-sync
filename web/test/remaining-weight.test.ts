@@ -173,7 +173,29 @@ describe("a batch's Remaining Weight in words", () => {
     expect(weightLineParts({ location, remainingWeight: 250, since: at }, undefined, now)).toBeUndefined();
   });
 
-  it("draws a Location's bar as what is left over that plus what Shots there have used: full with no Shot since, empty at 0 g, and unmoved by a Batch Move in or away (#726)", () => {
+  it("draws a Location's bar as what is left over what the server says it is measured against, so a weight entered lower lowers it and a Batch Move resizes it (#763)", () => {
+    // 4000 g to start, Shots used 500 g and 1000 g moved on: 2500 g of 3000 g.
+    const riverside = { ...location, id: "l2", name: "Riverside" };
+    const moved = { in: 0, from: [], away: 1000, to: [{ location: riverside, weight: 1000 }] };
+    expect(barOf(here({ remainingWeight: 2500, used: { shots: 25, weight: 500 }, moved, measuredAgainst: 3000 }))).toEqual({ fraction: 2500 / 3000, label: "2500 g left at Downtown, of 3000 g" });
+    // Weighed at 2400 g: the count starts again with no Shot since, and the bar is 2400 g of the same 3000 g, not full.
+    expect(barOf(here({ remainingWeight: 2400, used: { shots: 0, weight: 0 }, moved: { in: 0, from: [], away: 0, to: [] }, measuredAgainst: 3000 }))).toEqual({ fraction: 0.8, label: "2400 g left at Downtown, of 3000 g" });
+    // 500 g received since: 2900 g of 3500 g, the coffee received not drawn as filling it.
+    expect(barOf(here({ remainingWeight: 2900, used: { shots: 0, weight: 0 }, measuredAgainst: 3500 }))?.fraction).toBe(2900 / 3500);
+    // A tenth of a gram is written as the page writes weights.
+    expect(barOf(here({ remainingWeight: 5161.5, measuredAgainst: 5200 }))?.label).toBe("5161.5 g left at Downtown, of 5200 g");
+  });
+
+  it("keeps a Location's bar between empty and full: full for a weight entered above what it is measured against, empty at 0 g, and full while any weight remains where it is measured against nothing (#763)", () => {
+    expect(barOf(here({ remainingWeight: 3500, measuredAgainst: 3000 }))).toEqual({ fraction: 1, label: "3500 g left at Downtown, of 3000 g" });
+    expect(barOf(here({ remainingWeight: 0, used: { shots: 34, weight: 600 }, measuredAgainst: 3000 }))).toEqual({ fraction: 0, label: "0 g left at Downtown, of 3000 g" });
+    expect(barOf(here({ remainingWeight: 0, measuredAgainst: 0 }))?.fraction).toBe(0);
+    expect(barOf(here({ remainingWeight: 500, measuredAgainst: 0 }))?.fraction).toBe(1);
+    // A server never gives one below zero; one that did is read as nothing.
+    expect(barOf(here({ remainingWeight: 500, measuredAgainst: -200 }))).toEqual({ fraction: 1, label: "500 g left at Downtown, of 0 g" });
+  });
+
+  it("draws a Location's bar as the release before does where the server gives nothing to measure against: what is left over that plus what Shots there have used since its count started (#726, ADR-0025)", () => {
     expect(barOf(here({ remainingWeight: 2920, used: { shots: 38, weight: 760 } }))).toEqual({ fraction: 2920 / 3680, label: "2920 g left at Downtown, 760 g used by Shots there" });
     expect(barOf(here({ remainingWeight: 4180, used: { shots: 0, weight: 0 } }))?.fraction).toBe(1);
     expect(barOf(here({ remainingWeight: 0, used: { shots: 34, weight: 600 } }))).toEqual({ fraction: 0, label: "0 g left at Downtown, 600 g used by Shots there" });
@@ -183,10 +205,12 @@ describe("a batch's Remaining Weight in words", () => {
     const riverside = { ...location, id: "l2", name: "Riverside" };
     expect(barOf(here({ remainingWeight: 2420, used: { shots: 38, weight: 760 }, moved: { in: 0, from: [], away: 500, to: [{ location: riverside, weight: 500 }] } }))?.fraction).toBe(2420 / 3180);
     expect(barOf(here({ remainingWeight: 4680, used: { shots: 0, weight: 0 }, moved: { in: 500, from: [{ location: riverside, weight: 500 }], away: 0, to: [] } }))?.fraction).toBe(1);
+    // A value that is no number is nothing to measure against.
+    expect(barOf(here({ remainingWeight: 2920, used: { shots: 38, weight: 760 }, measuredAgainst: null }))?.fraction).toBe(2920 / 3680);
   });
 
-  it("draws no bar where the batch is untracked, or the release before gave no count of what was used (#726)", () => {
-    expect(barOf(here({ remainingWeight: null, entered: null, used: null }))).toBeUndefined();
+  it("draws no bar where the batch is untracked, or a release before gave neither what to measure against nor a count of what was used (#726)", () => {
+    expect(barOf(here({ remainingWeight: null, entered: null, used: null, measuredAgainst: null }))).toBeUndefined();
     expect(barOf({ location, remainingWeight: 250 })).toBeUndefined();
     expect(barOf({ location, remainingWeight: 250, used: null })).toBeUndefined();
   });

@@ -891,7 +891,22 @@ Lost Edit names is kept, still refused, so history goes on naming it
   `server/src/library/remaining-weight.ts`), for every batch of a list in
   one query for the Shots and one for the moves, and nothing is written as
   a Shot is stored: a Shot edited, linked to another batch, deleted or
-  arriving late changes the next read. A batch with no weight at a Location
+  arriving late changes the next read. What a Location's bar on the batch's
+  page is measured against (`measuredAgainst`, #763) is worked out with it
+  and kept no more than it is: the initial amount of the batch's current
+  stay there, which is the first version setting `remainingWeight` at the
+  Location since a version added the batch there (`atLocation: true`, as
+  every add, move in, scan and creation records) after it last left it, by
+  a finish there or a move of all away, or since its weight was last
+  cleared, in `item_versions` by `seq`, a weight kept alone while the batch
+  is not there, as one typed on a tablet's record of it archived there,
+  being none;
+  plus the amounts of the `batch_moves` that count against the counts the
+  stay has started since, but the move that brought the initial amount, and
+  less those taken from them; never below zero. Two queries, for every
+  batch of a list. Where the Location's count is none the stay started, as
+  for a batch added again where it was finished with the count it had, it
+  is the weight the count starts from with what was moved since. A batch with no weight at a Location
   is untracked there, null and never zero, and reaching zero through Shots
   finishes nothing. Each tablet's record of the batch holds its own
   Location's Remaining Weight, worked out as its writes are planned
@@ -3682,7 +3697,7 @@ finishedAt }`.
   and the spaces around it: at most one that is not Archived, and any
   Archived that held it. `locations`
   lists the Locations it is at, by name, each `{ location, remainingWeight,
-  entered, used, moved, since }`: its Remaining Weight there, in grams,
+  entered, used, moved, measuredAgainst, since }`: its Remaining Weight there, in grams,
   worked out (ADR-0037), or null where it has none or it was cleared;
   `entered`, the weight its count there starts from, when (`at`), who
   entered or moved it (`by`, as a version's `source`, its account named to
@@ -3691,7 +3706,9 @@ finishedAt }`.
   `used`, the `shots` pulled there since and the `weight` they used; and
   `moved`, what Batch Moves have brought there (`in`) and taken from there
   (`away`) since, each with the amounts by the other Location (`from`, `to`,
-  each `{ location, weight }`), all three null where it is untracked; and
+  each `{ location, weight }`), all three null where it is untracked;
+  `measuredAgainst`, what its bar on the batch's page is measured against,
+  in grams (Remaining Weight, above), null where it is untracked; and
   when it was last added there, which a tablet
   adding it again while it is there moves. `totalRemainingWeight` is the
   sum over the Locations that track it, null where none does.
@@ -4178,7 +4195,9 @@ day it was roasted, which links to it, its Batch Code, the Locations it is
 at with its remaining weight at each, and its remaining weight in all; then
 its content, where it is
 offered and its likely duplicates. Each batch's page shows its roast,
-the Locations it is at with its remaining weight at each, a line saying
+the Locations it is at with its remaining weight at each, a bar of that
+weight over what the server says it is measured against (`barOf`, which
+draws it as the release before did where the server gives none), a line saying
 what that count starts from and what Shots have used and Batch Moves have
 brought and taken since (`web/src/lib/remaining-weight.ts`), each with
 **Move to…**, whose dialog moves all of it or part of its weight to another

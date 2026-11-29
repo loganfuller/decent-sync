@@ -38,6 +38,7 @@ interface AtLocation {
   entered: { weight: number; at: string; by: Source | null; arrivedFrom: LocationView | null } | null;
   used: { shots: number; weight: number } | null;
   moved: { in: number; from: MovedWith[]; away: number; to: MovedWith[] } | null;
+  measuredAgainst: number | null;
 }
 
 interface BatchView {
@@ -518,6 +519,8 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     await expect.poll(async () => at(await getBatch(id), left)?.entered?.weight, { timeout: 15_000 }).toBe(800);
     const fromLeft = await getBatch(id);
     expect(at(fromLeft, left)).toMatchObject({ remainingWeight: 500, moved: { in: 0, away: 300, to: [{ location: { id: joined.location.id }, weight: 300 }] } });
+    // Its bar is measured against the 1000 g it started with less the 300 g moved away, which the entry received late takes on as its count does (#763).
+    expect(at(fromLeft, left)?.measuredAgainst).toBe(700);
     expect(at(fromLeft, joined)).toMatchObject({ remainingWeight: 300 });
     expect(fromLeft.totalRemainingWeight).toBe(800);
 
@@ -536,6 +539,8 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     await expect.poll(async () => at(await getBatch(arriving), joined)?.entered?.weight, { timeout: 15_000 }).toBe(150);
     const toJoined = await getBatch(arriving);
     expect(at(toJoined, joined)).toMatchObject({ remainingWeight: 450, entered: { arrivedFrom: null }, moved: { in: 300, away: 0 } });
+    // Measured against the 200 g that arrived first with the 300 g that arrived since (#763).
+    expect(at(toJoined, joined)?.measuredAgainst).toBe(500);
     expect(at(toJoined, left)).toMatchObject({ remainingWeight: 500 });
     expect(toJoined.totalRemainingWeight).toBe(950);
   });
@@ -596,6 +601,8 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     const moved = await move(id, lab, cafe, 200);
     expect(moved.totalRemainingWeight).toBe(970);
     expect(at(moved, cafe)).toMatchObject({ remainingWeight: 200, entered: { weight: 200, arrivedFrom: { id: lab.location.id } }, used: { shots: 0, weight: 0 }, moved: { in: 0 } });
+    // The amount a later count started with is still a move in: the bar is measured against the 30 g that arrived first with the 200 g since (#763).
+    expect(at(moved, cafe)?.measuredAgainst).toBe(230);
     expect(at(moved, lab)).toMatchObject({ remainingWeight: 770 });
   });
 
@@ -723,6 +730,116 @@ describe("A Batch Move between Locations", { timeout: 120_000 }, () => {
     expect(at(batch, lab)).toMatchObject({ remainingWeight: 640, moved: { in: 0, away: 0 } });
     expect(batch.totalRemainingWeight).toBe(640);
     expect((await versions(id)).some((version) => version.move !== null)).toBe(false);
+  });
+
+  it("measures a Location's bar against the initial amount of the batch's stay there, with what moves have brought since and less what they have taken away: a weight entered lower, or above it, leaves it as it was (#763)", async () => {
+    // Created with no weight entered, so its count starts from its roasted weight.
+    const id = await batchAt(lab, {}, { weight: 4000 });
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 4000, entered: { weight: 4000 }, measuredAgainst: 4000 });
+    // Pulled now, before the move and the weights entered below.
+    await pull(lab, id, 500, new Date());
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 3500, measuredAgainst: 4000 });
+
+    // 1000 g moved on resizes the bar, and is not drawn as used: 2500 g of 3000 g. The cafe's count starts with the move, at what arrived.
+    const moved = await move(id, lab, cafe, 1000);
+    expect(at(moved, lab)).toMatchObject({ remainingWeight: 2500, measuredAgainst: 3000 });
+    expect(at(moved, cafe)).toMatchObject({ remainingWeight: 1000, entered: { weight: 1000, arrivedFrom: { id: lab.location.id } }, measuredAgainst: 1000 });
+
+    // Weighed lower: the count starts again, with no Shot or move since, and the bar is measured against what it was.
+    expect((await put(id, lab, { remainingWeight: 2400 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 2400, entered: { weight: 2400 }, used: { shots: 0, weight: 0 }, moved: { in: 0, away: 0 }, measuredAgainst: 3000 });
+
+    // Moves after the weight entered go on resizing it, in and away, at both Locations.
+    const back = await move(id, cafe, lab, 250);
+    expect(at(back, lab)).toMatchObject({ remainingWeight: 2650, moved: { in: 250 }, measuredAgainst: 3250 });
+    expect(at(back, cafe)).toMatchObject({ remainingWeight: 750, measuredAgainst: 750 });
+    const on = await move(id, lab, annex, 50);
+    expect(at(on, lab)).toMatchObject({ remainingWeight: 2600, measuredAgainst: 3200 });
+    expect(at(on, annex)).toMatchObject({ remainingWeight: 50, measuredAgainst: 50 });
+
+    // Weighed above it, through the assistant tool: what it is measured against is as it was, for the page to draw a full bar.
+    await assistant.call("set_location_offering", { kind: "beanBatch", id, locationId: lab.location.id, remainingWeight: 3600 });
+    const above = await getBatch(id);
+    expect(at(above, lab)).toMatchObject({ remainingWeight: 3600, measuredAgainst: 3200 });
+
+    // The list, the Location's list and the assistant tools give the same.
+    const { batches } = await api.get<{ batches: BatchView[] }>("/bean-batches");
+    expect(batches.find((listed) => listed.id === id)?.locations.map((here) => here.measuredAgainst)).toEqual(above.locations.map((here) => here.measuredAgainst));
+    const here = await api.get<{ batches: (AtLocation & { id: string })[] }>(`/locations/${lab.location.id}/bean-batches`);
+    expect(here.batches.find((listed) => listed.id === id)).toMatchObject({ remainingWeight: 3600, measuredAgainst: 3200 });
+    const got = await assistant.call<{ beanBatch: BatchView }>("get_library_item", { kind: "beanBatch", id });
+    expect(got.beanBatch.locations.map((each) => each.measuredAgainst)).toEqual(above.locations.map((each) => each.measuredAgainst));
+    const listed = await assistant.call<{ beanBatches: (AtLocation & { id: string })[] }>("list_location_batches", { locationId: lab.location.id, limit: 50 });
+    expect(listed.beanBatches.find((each) => each.id === id)).toMatchObject({ remainingWeight: 3600, measuredAgainst: 3200 });
+  });
+
+  it("measures a batch finished at a Location and added there again against the first weight of its new stay, and against its count until one is entered; one untracked there has nothing to measure against (#763)", async () => {
+    const id = await batchAt(lab, { remainingWeight: 1000 });
+    await move(id, lab, cafe, 200);
+    expect((await put(id, lab, { remainingWeight: 700 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 700, measuredAgainst: 800 });
+
+    // Finished there and added again with no weight: the count it kept is from the stay before, so the bar is measured against that count, as it was before #763.
+    expect((await put(id, lab, { atLocation: false })).status).toBe(200);
+    expect((await put(id, lab, { atLocation: true })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 700, entered: { weight: 700 }, measuredAgainst: 700 });
+    // A move since counts against that count.
+    expect(at(await move(id, lab, cafe, 100), lab)).toMatchObject({ remainingWeight: 600, measuredAgainst: 600 });
+    // The first weight entered in the new stay is its initial amount, and the next one leaves it as it is.
+    expect((await put(id, lab, { remainingWeight: 500 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 500, measuredAgainst: 500 });
+    expect((await put(id, lab, { remainingWeight: 350 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 350, measuredAgainst: 500 });
+
+    // Finished by a weight of zero and added again with a weight: measured against that weight, not the 500 g of the stay before.
+    expect((await put(id, lab, { remainingWeight: 0 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toBeUndefined();
+    expect((await put(id, lab, { atLocation: true, remainingWeight: 900 })).status).toBe(200);
+    expect((await put(id, lab, { remainingWeight: 850 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
+
+    // All of it moved away and some moved back: the stay starts with what arrives.
+    await move(id, lab, annex, "all");
+    const returned = await move(id, annex, lab, 400);
+    expect(at(returned, lab)).toMatchObject({ remainingWeight: 400, entered: { weight: 400, arrivedFrom: { id: annex.id } }, measuredAgainst: 400 });
+    expect(at(returned, annex)).toMatchObject({ remainingWeight: 450, measuredAgainst: 450 });
+
+    // Its weight cleared, it is untracked there, and a weight entered after is where it starts over.
+    expect((await put(id, lab, { remainingWeight: null })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: null, measuredAgainst: null });
+    expect((await put(id, lab, { remainingWeight: 300 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 300, measuredAgainst: 300 });
+  });
+
+  it("takes no weight typed on a tablet's record of a batch finished at a Location as the initial amount of its next stay there (#763)", async () => {
+    const id = await batchAt(lab, { remainingWeight: 1000 });
+    expect((await put(id, lab, { atLocation: false })).status).toBe(200);
+    await expect.poll(() => held(lab.tablet, id)?.archived, { timeout: 15_000 }).toBe(true);
+    // A barista sets zero on the archived record: kept as a weight alone, while the batch is not there.
+    await lab.tablet.editBatch(held(lab.tablet, id)!.id, { weightRemaining: 0 });
+    await expect.poll(async () => (await versions(id))[0]?.fields, { timeout: 15_000 }).toEqual({ remainingWeight: 0 });
+
+    expect((await put(id, lab, { atLocation: true, remainingWeight: 900 })).status).toBe(200);
+    expect((await put(id, lab, { remainingWeight: 850 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
+  });
+
+  it("takes no weight of a batch a tablet reports archived, never added at its Location, as the initial amount of its first stay there (#763)", async () => {
+    // Entered and archived on the tablet while it is offline, so the server first hears of it archived, with its weight alone.
+    lab.tablet.loseNetwork();
+    const offline = await lab.tablet.addBean({ roaster: "Roux", name: "Archived Offline" });
+    const record = await lab.tablet.addBatch(offline.id, { roastDate: "2026-10-03", weight: 1000, notes: "Archived offline" });
+    await lab.tablet.editBatch(record.id, { archived: true });
+    lab.tablet.restoreNetwork();
+    const find = () => globalIdOf(lab.tablet.batches().find((held) => held.id === record.id));
+    await expect.poll(find, { timeout: 15_000 }).not.toBeNull();
+    const id = find()!;
+    await expect.poll(async () => (await versions(id)).some((version) => version.fields.remainingWeight === 1000 && !("atLocation" in version.fields)), { timeout: 15_000 }).toBe(true);
+    expect(at(await getBatch(id), lab)).toBeUndefined();
+
+    expect((await put(id, lab, { atLocation: true, remainingWeight: 900 })).status).toBe(200);
+    expect((await put(id, lab, { remainingWeight: 850 })).status).toBe(200);
+    expect(at(await getBatch(id), lab)).toMatchObject({ remainingWeight: 850, measuredAgainst: 900 });
   });
 
   it("reads a list of many moved batches with no query per batch", async () => {

@@ -1367,6 +1367,17 @@ export interface BatchAtLocation {
    * (ADR-0025), which moves nothing.
    */
   moved?: { in: number; from: MovedWith[]; away: number; to: MovedWith[] } | null;
+  /**
+   * What its bar on the batch's page is measured against, in grams, never
+   * below zero (#763): the initial amount of its current stay there, the
+   * first weight its count started from since it was last finished there or
+   * moved away from it entirely (a move in, or adding it again while it is
+   * there, starts no new stay), plus what Batch Moves have brought there since, less what they have taken
+   * away since, which a weight entered since does not change. Null where it
+   * is untracked. Absent from the release before (ADR-0025), whose bar is
+   * measured against the current count (`barOf`).
+   */
+  measuredAgainst?: number | null;
   /** When it was added there. */
   since: string;
 }
