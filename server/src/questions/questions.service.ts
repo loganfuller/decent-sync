@@ -57,6 +57,8 @@ export class QuestionsService {
   private readonly client: Anthropic | null;
   /** The Questions this instance is answering, each ended as failed where it stops first. */
   private readonly answering = new Set<AbortController>();
+  /** Whether this instance is stopping: a Question stored as it began is ended as failed without asking the provider. */
+  private stopped = false;
   /** The tools the built-in assistant is offered, and so the provider's cached prefix: the same for every Question. */
   private offered: { byName: Map<string, OfferedTool>; tools: Anthropic.Tool[] } | undefined;
 
@@ -111,6 +113,7 @@ export class QuestionsService {
    */
   async answer(question: AskedQuestion, push: (piece: QuestionPiece) => void): Promise<void> {
     const stop = new AbortController();
+    if (this.stopped) stop.abort();
     this.answering.add(stop);
     let number = 0;
     const send = (piece: { piece: "step"; step: QuestionStep } | { piece: "text"; text: string } | { piece: "end"; ended: QuestionEnding }) => {
@@ -142,9 +145,10 @@ export class QuestionsService {
       this.logger.warn(`Question ${question.id} failed: ${describe(error)}`);
     }
     try {
+      // PostgreSQL stores no NUL character, in text or in jsonb, and the model's text and a tool call's input may hold one.
       await this.prisma.$executeRaw`
         UPDATE questions
-        SET answer = ${answer}, ended = ${ended}, ended_at = clock_timestamp(), tool_calls = ${JSON.stringify(toolCalls)}::jsonb,
+        SET answer = ${withoutNul(answer)}, ended = ${ended}, ended_at = clock_timestamp(), tool_calls = ${JSON.stringify(toolCalls).replace(ESCAPED_NUL, "$1")}::jsonb,
           input_tokens = ${used.input}, output_tokens = ${used.output}, cache_read_tokens = ${used.cacheRead}, cache_write_tokens = ${used.cacheWrite}
         WHERE id = ${question.id}::uuid`;
     } catch (error) {
@@ -157,6 +161,7 @@ export class QuestionsService {
 
   /** Ends every Question this instance is answering, as it stops: each is stored as failed, with what was written. */
   stop(): void {
+    this.stopped = true;
     for (const stop of this.answering) stop.abort();
   }
 
@@ -170,6 +175,7 @@ export class QuestionsService {
     const { client } = this;
     const config = this.config.questions;
     if (!client || !config) throw new Error("A Question was asked of a server with no key for the model provider");
+    signal.throwIfAborted();
     const offered = (this.offered ??= this.offer());
     const { machineId, location, askedAt, language, barista, shotId } = question;
     const snapshot = await snapshotOf(this.tools, { machineId, location, askedAt, language, barista, shotId }, signal);
@@ -214,6 +220,13 @@ export class QuestionsService {
       tools: offered.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema as Anthropic.Tool.InputSchema })),
     };
   }
+}
+
+/** A NUL character as JSON.stringify escapes it, in a key or a value, and not a backslash written before "u0000". */
+const ESCAPED_NUL = /(?<!\\)((?:\\\\)*)\\u0000/g;
+
+function withoutNul(text: string): string {
+  return text.replaceAll("\u0000", "");
 }
 
 /** An error as the log names it: its kind and message, never a stack, nor anything of a request. */

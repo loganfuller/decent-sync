@@ -14,6 +14,8 @@ export interface Turn {
   stop?: string;
   /** An HTTP error in place of an answer. */
   error?: { status: number; type?: string; message?: string };
+  /** An error event in place of the stream's end, after its content, as when the API is overloaded mid-answer. */
+  breakOff?: { type?: string; message?: string };
   /** How long it waits before it answers. */
   delayMs?: number;
   /** The output tokens it reports, where not counted from its content. */

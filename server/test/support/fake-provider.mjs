@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 // loopback address, which a server is pointed at with ANTHROPIC_BASE_URL in
 // place of Anthropic's API. It answers `POST /v1/messages` as the Messages
 // API streams one, with whatever a test told it to: text, tool calls, a stop
-// reason or an HTTP error. It keeps every request it receives, so a test
+// reason, an HTTP error or an error part-way through the stream. It keeps every request it receives, so a test
 // reads what the server sent. No test calls a real model.
 //
 // What it checks of a request, answering 400 as the API does: that it has
@@ -39,10 +39,12 @@ export const DEFAULT_TEXT = "This is the fake provider's answer.";
  * - `stop`: its stop reason, where not the one its content gives (`tool_use`
  *   with tools, `end_turn` without), such as `refusal` or `max_tokens`;
  * - `error`: an HTTP error in place of an answer, `{ status, type, message }`;
+ * - `breakOff`: an error event in place of the stream's end, after its
+ *   content, as when the API is overloaded mid-answer, `{ type, message }`;
  * - `delayMs`: how long it waits before it answers;
  * - `outputTokens`: the output tokens it reports, where not counted from its content.
  *
- * @typedef {{ text?: string; tools?: { name: string; input: unknown }[]; stop?: string; error?: { status: number; type?: string; message?: string }; delayMs?: number; outputTokens?: number }} Turn
+ * @typedef {{ text?: string; tools?: { name: string; input: unknown }[]; stop?: string; error?: { status: number; type?: string; message?: string }; breakOff?: { type?: string; message?: string }; delayMs?: number; outputTokens?: number }} Turn
  */
 
 /**
@@ -100,7 +102,10 @@ export async function startFakeProvider({ port = 0 } = {}) {
         const message = messageOf(body, turn, usage, ++answered);
         if (body.stream !== true) return json(200, message);
         response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
-        for (const [event, data] of eventsOf(message)) response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        const events = eventsOf(message);
+        // Its stop reason and end replaced by an error, which the API sends with a 200 already given.
+        if (turn.breakOff) events.splice(-2, 2, ["error", apiError(turn.breakOff.type ?? "overloaded_error", turn.breakOff.message ?? "The fake provider was told to break off")]);
+        for (const [event, data] of events) response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
         response.end();
       };
       if (turn.delayMs) setTimeout(answer, turn.delayMs);

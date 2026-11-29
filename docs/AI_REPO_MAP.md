@@ -109,6 +109,7 @@ Where things live, and what to read for each kind of task. Each file says what i
 - `test/support/fake-github.ts`: the stand-in for GitHub a test server asks in place of it (`TEST_GITHUB_URL`).
 - `test/support/fake-provider.mjs`, `fake-provider.d.mts`: the scripted stand-in for the model provider a test server asks in place of Anthropic's API (`ANTHROPIC_BASE_URL`), which keeps every request it receives and can be started on its own.
 - `test/questions.test.ts`: a Question from a Skin to a stored answer, with and without tool calls, what the provider is sent, and each refusal (#771).
+- `test/questions-stopping.test.ts`: a Question begun as its instance stops, ended as failed without the provider being asked, through the built `QuestionsService` alone.
 - `test/built-in-assistant.test.ts`: the built-in assistant on a server whose MCP endpoint is off: every read tool it is offered run in process, every other tool answered with an error and never run, and the limit of tool calls.
 - `test/support/decaid-notices.ts`: the simulated tablet's notification center, `host.notify` and `host.dismissNotification`, as Decaid v0.9.3's.
 - `test/latest-release/`: the tests against the latest release, the mixed-versions suite among them.

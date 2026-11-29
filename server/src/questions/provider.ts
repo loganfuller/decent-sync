@@ -100,11 +100,14 @@ export async function converse(client: Anthropic, config: QuestionsConfig, conve
       { signal },
     );
     stream.on("text", (text) => conversation.onText(text));
-    const message = await stream.finalMessage();
-    used.input += message.usage.input_tokens;
-    used.output += message.usage.output_tokens;
-    used.cacheRead += message.usage.cache_read_input_tokens ?? 0;
-    used.cacheWrite += message.usage.cache_creation_input_tokens ?? 0;
+    // Counted however the request ends: one that breaks off, or is ended, counts what the provider had said it used.
+    const message = await stream.finalMessage().then(
+      (whole) => (count(used, whole.usage), whole),
+      (error: unknown) => {
+        count(used, stream.currentMessage?.usage);
+        throw error;
+      },
+    );
 
     // A decline, before its content is read: what it wrote, if anything, is no answer.
     if (message.stop_reason === "refusal") return "failed";
@@ -132,6 +135,15 @@ export async function converse(client: Anthropic, config: QuestionsConfig, conve
     messages.push({ role: "user", content: results });
   }
   return "failed";
+}
+
+/** Adds a request's usage, as far as the provider reported it, to the Question's. */
+function count(used: TokensUsed, usage: Anthropic.Usage | undefined): void {
+  if (!usage) return;
+  used.input += usage.input_tokens;
+  used.output += usage.output_tokens;
+  used.cacheRead += usage.cache_read_input_tokens ?? 0;
+  used.cacheWrite += usage.cache_creation_input_tokens ?? 0;
 }
 
 /**
