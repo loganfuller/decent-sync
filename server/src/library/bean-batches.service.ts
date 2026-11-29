@@ -39,7 +39,7 @@ export interface BatchAtLocation {
    * What its bar on the batch's page is measured against, in grams, never
    * below zero (#763): the initial amount of its current stay there, the
    * first weight its count started from since it was last added there after
-   * a finish, whether a weight entered, the roasted weight a new batch
+   * a finish there or a move of all of it away, whether a weight entered, the roasted weight a new batch
    * starts with or the amount a Batch Move brought where it had none, plus
    * what Batch Moves have brought there since, less what they have taken
    * away since. A weight entered since leaves it as it was, so
