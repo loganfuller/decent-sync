@@ -25,7 +25,7 @@ Each release's notes on GitHub start with its section here. Notes for the next
 release wait under Unreleased until it is tagged (see docs/DEVELOPMENT.md,
 Releasing).
 
-## Unreleased
+## 1.15.2
 
 ### Publishing a new version and returning to one name no Recipes
 
