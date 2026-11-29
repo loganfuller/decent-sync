@@ -7,6 +7,8 @@ Each person with an account can connect their own AI assistant, Claude, ChatGPT 
 
 The words in capitals, such as Connected App, Settings Edit and Reference Shot, are defined in the [Glossary](../../reference/glossary/).
 
+The built-in assistant is something else. It is Decent Sync's own, answers a barista's Question on a tablet, acts as no account, and only reads. Nobody connects it: an Admin switches it on for a Location ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
+
 ## What you can ask
 
 Ask as you would ask a colleague who has the whole server in front of them:
@@ -95,7 +97,7 @@ A Connected App acts as the account that approved it, so your role limits it exa
 
 | Your role | What your assistant may do |
 |---|---|
-| Admin | Read everything, and make every change on this page, anywhere. Only an Admin's assistant can turn a Machine's sharing on or off, create and edit Locations, and make the Settings Edits marked for Admins. |
+| Admin | Read everything, and make every change on this page, anywhere. Only an Admin's assistant can turn a Machine's sharing on or off, create and edit Locations, switching on that Questions are answered at one and writing its House Guidance included, and make the Settings Edits marked for Admins. |
 | Staff | Read everything an Admin's can, except the name of the account behind each recorded change, and the values of plugins' settings, of which it reads only which are set. Change the Library's shared content anywhere, Archive or restore any Grinder, and start, edit and discard any Draft. At the Locations you work at: manage Recipes and Grinders, add Bean Batches, Baskets and Tools, change what the Location offers, publish a Draft as a separate Profile, move Machines between them, move a Bean Batch from or to one of them, have a Machine follow a Draft, make the Settings Edits open to Staff, edit Shots, and reload a Skin. Where you work at every Location showing a Profile: publish a new version of it, return it to an earlier version, and attach it to another. |
 | Viewer | Read what a Viewer sees, which leaves out Drafts. Change nothing, whatever the app asked for. |
 

@@ -59,4 +59,28 @@ describe("server startup", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("CLIENT_ADDRESS_HEADER must be an HTTP header name, such as X-Forwarded-For or X-Real-IP, not X Forwarded For");
   });
+
+  it("refuses the built-in assistant's settings it can't use, with or without a key, naming each variable and never the key (#771)", () => {
+    const keys: Record<string, string>[] = [{}, { ANTHROPIC_API_KEY: "a-key-no-log-may-hold" }];
+    for (const key of keys) {
+      const result = start({
+        DATABASE_URL: "postgresql://localhost:5432/decent_sync",
+        PUBLIC_URL: "https://sync.example.com",
+        ...key,
+        QUESTIONS_MODEL: "claude sonnet",
+        ANTHROPIC_BASE_URL: "api.anthropic.com",
+        QUESTION_TOOL_CALLS: "a dozen",
+      });
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("QUESTIONS_MODEL must be a model's id, such as claude-sonnet-5-5");
+      expect(result.stderr).toContain("ANTHROPIC_BASE_URL must be an http:// or https:// address with no query or credentials");
+      expect(result.stderr).toContain("QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not a dozen");
+      expect(`${result.stdout}${result.stderr}`).not.toContain("a-key-no-log-may-hold");
+    }
+    for (const calls of ["-1", "101", "1.5"]) {
+      const result = start({ DATABASE_URL: "postgresql://localhost:5432/decent_sync", PUBLIC_URL: "https://sync.example.com", QUESTION_TOOL_CALLS: calls });
+      expect(result.stderr, calls).toContain(`QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not ${calls}`);
+    }
+  });
 });

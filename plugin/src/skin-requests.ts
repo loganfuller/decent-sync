@@ -1,4 +1,4 @@
-import { BATCH_SCANS_WIRE_REVISION, type SkinAnswer, type SkinAsk, type SkinQuestion, type SkinRequest, peerHasWireRevision } from "@decent-sync/protocol";
+import { QUESTIONS_WIRE_REVISION, type SkinAnswer, type SkinAsk, type SkinQuestion, type SkinRequest, peerHasWireRevision } from "@decent-sync/protocol";
 import type { Outbox } from "./outbox.js";
 
 /**
@@ -17,9 +17,20 @@ import type { Outbox } from "./outbox.js";
  * of that Shot, and it goes at once, as a rating given while the tablet
  * catches up after an outage should. So does the bringing of a Bean Batch
  * a scan matched (#708): where a batch is, is the server's to say, and a
- * bucket that has just arrived is scanned while a tablet catches up too.
+ * bucket that has just arrived is scanned while a tablet catches up too. A
+ * Question (#771) follows the reports, as the built-in assistant is given
+ * the Machine's latest Shots with it, the one just pulled among them.
  */
-export const FOLLOWS_REPORTS: Readonly<Record<SkinAsk, boolean>> = { status: false, shots: true, shot: true, reference: true, chooseReference: true, editShot: false, bringBatch: false };
+export const FOLLOWS_REPORTS: Readonly<Record<SkinAsk, boolean>> = {
+  status: false,
+  shots: true,
+  shot: true,
+  reference: true,
+  chooseReference: true,
+  editShot: false,
+  bringBatch: false,
+  question: true,
+};
 
 /**
  * How long a request has to be answered, from when the Skin asked: its wait
@@ -73,14 +84,14 @@ export class SkinRequests {
   }
 
   /**
-   * Whether the server the plugin is connected to can be asked to bring a
-   * Bean Batch a scan matched (#708): it is at the wire revision that ask
-   * came in. The previous release's server closes the connection on an ask
-   * it does not know, so it is never sent one. False while the plugin is
-   * not connected.
+   * Whether the server the plugin is connected to can be asked a Question
+   * (#771): it is at the wire revision that ask came in. The previous
+   * release's server closes the connection on an ask it does not know, so
+   * it is never sent one, and says nothing of whether Questions are
+   * offered. False while the plugin is not connected.
    */
-  get bringsBatches(): boolean {
-    return this.connection !== undefined && peerHasWireRevision(this.connection.serverRevision, BATCH_SCANS_WIRE_REVISION);
+  get takesQuestions(): boolean {
+    return this.connection !== undefined && peerHasWireRevision(this.connection.serverRevision, QUESTIONS_WIRE_REVISION);
   }
 
   /** The connection closed: its requests have no answer to come. */
@@ -98,7 +109,7 @@ export class SkinRequests {
   ask(question: SkinQuestion, ms = SKIN_REQUEST_MS): Promise<Asked> {
     const connection = this.connection;
     if (!connection) return Promise.resolve({ unanswered: "unreachable" });
-    if (question.ask === "bringBatch" && !this.bringsBatches) return Promise.resolve({ unanswered: "serverTooOld" });
+    if (question.ask === "question" && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
     const id = this.outbox.nextId();
     return new Promise((resolve) => {
       let giveUp = () => {};

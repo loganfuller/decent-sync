@@ -10,7 +10,7 @@ import { TabletSoftwareService } from "../software-actions/tablet-software.servi
 import { BudgetedTool } from "./budget.js";
 import { type Zone, zoneOf } from "./machines.tools.js";
 import { PAGED, page, pageOf, pageOutput } from "./paging.js";
-import { callerOf } from "./token-verifier.js";
+import { accountOf, callerOf } from "./token-verifier.js";
 
 const machineId = z.string().describe("The Machine's id, as list_machines gives it.");
 const time = z.string().describe("ISO 8601, with the offset of the time zone of the Location the Machine was at then, or UTC's while it was at none.");
@@ -218,6 +218,7 @@ export class SoftwareTools {
 
   @BudgetedTool({
     name: "get_machine_software",
+    reads: "machines",
     title: "Get a Machine's Tablet Software",
     description:
       "One Machine's Tablet Software, as its tablet last reported it: Decaid, with its version, the update it offers and whether its automatic update checks are on; every plugin, with its version, whether it is enabled, how it updates, any update that waits for approval with the permissions it adds, and the settings it declares; and every Skin, with its version, how it updates, which is the default and which is served. updates.how says what the tablet's next update check does to an item: followsReleases, a newer release of its repository is installed; followsBranch, the head of its branch is; pinned, it stays at its commit, or at its tag where a Skin was installed from the URL of one release's download; followsUrl, a Skin is installed again once its URL serves something new; comesWithDecaid, a Skin Decaid restores from its own repository's latest release each time it starts, so how it updates can't be changed; notUpdated, nothing. While automaticUpdateCheck is false nothing updates by itself. A setting's value is given to Admins only, and a secret's never: only whether it is set. showing is what the tablet shows: the Skin served, the page it reported (its build and since when) where it reports one, whether a newer build is installed than the one showing, and the default Skin where a restart would show another. Of all this an assistant changes only the Skin on screen, with reload_skin: an Admin installs, enables, configures, updates and removes plugins and Skins, changes how each updates, and starts Decaid's update, on the Machine's Software tab in the management interface, as Software Actions, which list_software_actions lists.",
@@ -236,6 +237,7 @@ export class SoftwareTools {
 
   @BudgetedTool({
     name: "list_software_actions",
+    reads: "machines",
     title: "List a Machine's Software Actions",
     description: `One Machine's Software Actions, newest first: each thing an Admin, or Staff reloading the Skin, asked its tablet to do to its plugins, its Skins or Decaid, with who asked, when, what it named and what came of it. kind: installPlugin, from a repository's latest release, or a branch or commit (params.repo, params.branch); enablePlugin, disablePlugin and removePlugin (params.plugin); changePluginSource, which changes how an installed plugin updates by installing it again from a repository's latest release, a branch, or a commit, which pins it (params.plugin, params.repo, params.branch), keeping its settings and whether it is enabled; changePluginSettings (params.settings, the names of the settings changed, never their values); checkPluginUpdates; approvePluginUpdate, of an update that waited on new permissions (params.version, params.addedPermissions); installSkin, from a repository's latest release or a branch, or a URL (params.url); chooseDefaultSkin and removeSkin (params.skin); changeSkinSource, which changes how an installed Skin updates by installing it again from a repository's latest release or a branch, or a URL, which pins it where it is a commit's archive or one release's download (params.skin, params.repo, params.branch, params.url), leaving it the default where it was; checkSkinUpdates; reloadSkin and restartSkinView; checkDecaidUpdate; startDecaidUpdate, which someone at the tablet confirms in Android's installer, then taps Open. Each is made once, while the tablet is connected and, but for checkDecaidUpdate, its Machine idle, and never kept for later. A change of how an item updates installs what its new source serves then, which may be another version, and is made only over the version and source the Admin saw (params.expected). outcome: done, with result (the version installed, and for a change of how an item updates its version before (previousVersion) and any permissions a plugin's new build adds (addedPermissions), which it holds with no approval asked; a result for each plugin or Skin checked, the fresh page a reloaded Skin reported, or Decaid's update state); refused, as refusal says why (machineBusy, the Machine was busy; changedSince, the tablet's software changed since; expired, it waited too long; notAllowed, Decent Sync's plugin never disables or removes itself, changes its own server address or Token, installs itself again from anywhere but its own repository's latest release or one of its commits, changes how a Skin that comes with Decaid updates, or removes the default Skin or the one on screen; differentItem, the source a change of how an item updates named held another plugin or Skin, which the tablet removed again unless it held it before, the item being as it was; installNotPermitted, Android's permission for Decaid to install apps is not granted at the tablet; noSkinServed, the Skin view did not start again; decaid, Decaid refused it, with its words, as a plugin's build older than the one installed, which Decaid installs only once the plugin is removed, with its settings); notConfirmed, no answer came in time, so get_machine_software says what the tablet holds, or the tablet could not see what came of it, as note says; null while awaited. Only reload_skin makes one through an assistant. ${PAGED} Times are ISO 8601 with the offset of the time zone of the Location the Machine was at then, or UTC's while it was at none.`,
     inputSchema: actionsInput,
@@ -265,7 +267,7 @@ export class SoftwareTools {
   })
   async reloadSkin(input: z.infer<typeof reloadInput>, context: McpContext): Promise<{ softwareAction: z.infer<typeof softwareActionOutput> }> {
     const machine = await this.machines.get(readMachineId(input.machineId));
-    const { accountId, role, scope, connectedAppId } = callerOf(context);
+    const { accountId, role, scope, connectedAppId } = accountOf(context);
     const made = await this.actions.make(machine.id, { kind: input.how === "reload" ? "reloadSkin" : "restartSkinView" }, { accountId, role, scope, connectedAppId });
     return { softwareAction: softwareActionOf(made, zoneOf(machine)) };
   }

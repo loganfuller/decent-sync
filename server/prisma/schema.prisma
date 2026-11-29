@@ -296,6 +296,13 @@ model Location {
   /// Whether Drafts may be tried here (ADR-0032, ticket #581), which an
   /// Admin turns on: only its Machines can follow a Draft.
   triesDrafts Boolean @default(false) @map("tries_drafts")
+  /// Whether the built-in assistant answers Questions asked on the tablets of
+  /// its Machines (ADR-0039, ticket #771), which an Admin switches on. Off
+  /// until then, so an upgrade sends nothing to the model provider.
+  answersQuestions Boolean @default(false) @map("answers_questions")
+  /// Its House Guidance: the Location's own text added to every Question
+  /// asked there, at most MAX_HOUSE_GUIDANCE_LENGTH characters, empty for none.
+  houseGuidance String @default("") @map("house_guidance")
   createdAt DateTime @default(dbgenerated("transaction_timestamp()")) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -322,8 +329,61 @@ model Location {
   copiesFrom      ItemVersion[]        @relation("VersionCopiedFrom")
   lostEdits       LostEdit[]
   workflowClears  WorkflowClear[]
+  questions       Question[]
 
   @@map("locations")
+}
+
+/// A Question: what a barista asked on a tablet, kept with the built-in
+/// assistant's answer (ADR-0039, ticket #771). It is stored as it is asked,
+/// before the model is, and its answer, tokens and tool calls as it ends.
+/// What the tools returned is never stored. Nothing deletes one but its
+/// Machine's deletion.
+model Question {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  /// The Conversation it is in: a Question and its follow-ups share one. An
+  /// id alone, as a Conversation holds nothing of its own.
+  conversationId String    @map("conversation_id") @db.Uuid
+  machineId      String    @map("machine_id") @db.Uuid
+  machine        Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  /// The tablet it was asked on.
+  tabletId       String    @map("tablet_id") @db.Uuid
+  /// The Location the Machine was at as it was asked.
+  locationId     String    @map("location_id") @db.Uuid
+  location       Location  @relation(fields: [locationId], references: [id])
+  /// The barista the tablet's Workflow named then, as its Skin gave it; null where it named none.
+  barista        String?
+  /// The language asked for the answer, a BCP 47 tag.
+  language       String
+  /// The id of the Shot in the Skin's graph, as it gave it, whether or not the server holds that Shot; null where it showed none.
+  shotId         String?   @map("shot_id")
+  question       String
+  /// The answer as far as it was written: whole once `ended` is `finished`.
+  answer         String    @default("")
+  /// How it ended, one of QUESTION_ENDINGS in protocol/, as text, so a later
+  /// ending is added without a migration; null while it is being answered.
+  ended          String?
+  /// The model that was asked, as configured then.
+  model          String
+  /// Tokens the provider counted over every request the Question made: input
+  /// not read from its cache nor written to it, output, and the input read
+  /// from and written to the cache.
+  inputTokens      Int     @default(0) @map("input_tokens")
+  outputTokens     Int     @default(0) @map("output_tokens")
+  cacheReadTokens  Int     @default(0) @map("cache_read_tokens")
+  cacheWriteTokens Int     @default(0) @map("cache_write_tokens")
+  /// The Location's House Guidance as the model was given it.
+  houseGuidance  String    @map("house_guidance")
+  /// Each tool the model called, in order: `[{ "name", "input" }]`, the
+  /// input as the model gave it. Never a tool's result.
+  toolCalls      Json      @default("[]") @map("tool_calls") @db.JsonB
+  /// By PostgreSQL's clock.
+  askedAt        DateTime  @default(dbgenerated("transaction_timestamp()")) @map("asked_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  @@index([machineId, askedAt])
+  @@index([conversationId, askedAt])
+  @@map("questions")
 }
 
 /// How a Machine's identity stood at the last accepted `hello` from its
@@ -415,6 +475,7 @@ model Machine {
   shotEdits          ShotEdit[]
   draftFollowings    DraftFollowing[]
   draftTrials        DraftTrial[]
+  questions          Question[]
 
   /// One Machine per piece of hardware. Unbound Machines (nulls) never clash.
   @@unique([model, serial])

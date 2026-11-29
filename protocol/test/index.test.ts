@@ -59,7 +59,6 @@ import {
   MAX_BATCH_MATCHES,
   MAX_BARISTA_LENGTH,
   BATCH_BROUGHT_OUTCOMES,
-  BATCH_SCANS_WIRE_REVISION,
   MAX_WRITTEN_FIELDS,
   NOT_SERVED,
   PROTOCOL_VERSION,
@@ -77,12 +76,20 @@ import {
   type SkinAnswer,
   type SkinRequest,
   WIRE_REVISION,
+  MAX_LANGUAGE_LENGTH,
+  MAX_PIECE_TEXT_LENGTH,
+  MAX_QUESTION_LENGTH,
+  QUESTIONS_WIRE_REVISION,
+  QUESTION_ENDINGS,
+  QUESTION_STEPS,
+  isLanguageTag,
   type WriteRefused,
   childKinds,
   childLists,
   decodePluginMessage,
   decodeServerFrame,
   decodeServerMessage,
+  type ServerMessage,
   dye2GlobalIdOf,
   dye2Key,
   dye2Records,
@@ -631,14 +638,14 @@ describe("Requests for a Skin", () => {
     return result.ok ? null : result.problem;
   };
 
-  it("brought the ask that brings a scanned Bean Batch in the wire revision after the latest release's", () => {
-    expect(BATCH_SCANS_WIRE_REVISION).toBe(WIRE_REVISION);
+  it("brought Questions in the wire revision after the latest release's", () => {
+    expect(QUESTIONS_WIRE_REVISION).toBe(WIRE_REVISION);
   });
 
   it("names every ask and reason for not being served once", () => {
-    expect(SKIN_ASKS).toEqual(["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch"]);
+    expect(SKIN_ASKS).toEqual(["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"]);
     expect(NOT_SERVED).toEqual(["captureOnly", "hardwareMismatch"]);
-    expect(SKIN_REFUSALS).toEqual(["captureOnly", "hardwareMismatch", "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived"]);
+    expect(SKIN_REFUSALS).toEqual(["captureOnly", "hardwareMismatch", "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"]);
   });
 
   it("reads a request by its id and what it asks, which only the plugin sends", () => {
@@ -649,7 +656,7 @@ describe("Requests for a Skin", () => {
       const result = decodePluginMessage(frame(message));
       return result.ok ? null : result.problem;
     };
-    expect(problem({ ...request, ask: "everything" })).toBe("request.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch");
+    expect(problem({ ...request, ask: "everything" })).toBe("request.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question");
     expect(problem({ type: "request", ask: "status" })).toBe("request.id must be a string");
     expect(problem({ ...request, id: "" })).toBe("request.id must not be empty");
     expect(problem({ ...request, id: "x".repeat(MAX_ID_LENGTH + 1) })).toBe(`request.id must be at most ${MAX_ID_LENGTH} characters`);
@@ -699,18 +706,22 @@ describe("Requests for a Skin", () => {
     expect(refused({ ...answer, ask: "status", refused: "captureOnly" })).toBe("answer.result must be an object");
   });
 
-  it("reads an answer to status: served, or not and why, with the Machine and Location or neither", () => {
+  it("reads an answer to status: served, or not and why, with the Machine and Location or neither, and whether Questions are offered where it says", () => {
     const captureOnly = { ...served, result: { served: false, notServed: "captureOnly", machine, location: null } };
     const mismatch = { ...served, result: { served: false, notServed: "hardwareMismatch", machine: null, location: null } };
-    for (const message of [served, captureOnly, mismatch, { ...served, future: true }, { ...served, result: { ...served.result, future: true } }]) {
+    // The previous release's server says nothing of Questions.
+    const offered = { ...served, result: { ...served.result, questions: true } };
+    const notOffered = { ...captureOnly, result: { ...captureOnly.result, questions: false } };
+    for (const message of [served, captureOnly, mismatch, offered, notOffered, { ...served, future: true }, { ...served, result: { ...served.result, future: true } }]) {
       expect(decodeServerMessage(frame(message))).toEqual({ ok: true, message });
     }
+    expect(refused({ ...served, result: { ...served.result, questions: "yes" } })).toBe("answer.result.questions must be true or false");
     expect(decodePluginMessage(frame(served))).toMatchObject({ ok: false, problem: "Unknown message type" });
   });
 
   it("refuses an answer that does not say what the plugin relies on, naming each field and repeating none", () => {
     expect(refused({ ...served, id: "" })).toBe("answer.id must not be empty");
-    expect(refused({ ...served, ask: "everything" })).toBe("answer.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch");
+    expect(refused({ ...served, ask: "everything" })).toBe("answer.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question");
     expect(refused({ type: "answer", id: request.id, ask: "status" })).toBe("answer.result must be an object");
     expect(refused({ ...served, result: { ...served.result, served: "yes" } })).toBe("answer.result.served must be true or false");
     // Why it is not served goes with not being served, and only with it.
@@ -835,6 +846,77 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
     expect(fromServer({ ...answer, result: { outcome: "several", matches: [{ ...match, id: "PR-0470" }], more: false } })).toBe(`answer.result.matches must be an array of at most ${MAX_BATCH_MATCHES} valid entries`);
     expect(fromServer({ ...answer, result: { outcome: "several", matches: Array.from({ length: MAX_BATCH_MATCHES + 1 }, () => match), more: true } })).toContain("answer.result.matches");
     expect(fromServer({ ...answer, result: { outcome: "several", matches: [match] } })).toBe("answer.result.more must be true or false");
+  });
+
+  it("reads a request that puts a Question, with its language, the barista and the Shot in the graph, each as the plugin checked it, and its answer", () => {
+    const fromPlugin = (message: unknown) => {
+      const result = decodePluginMessage(frame(message));
+      return result.ok ? null : result.problem;
+    };
+    const request = { type: "request", id: "1j2k3l-4m5n-22", ask: "question", text: "Why are my shots sour?", language: "en" };
+    for (const message of [request, { ...request, barista: "Sam", shotId: "0195e7a2-shot" }, { ...request, text: "x".repeat(MAX_QUESTION_LENGTH), language: "zh-Hans" }, { ...request, future: true }]) {
+      expect(decodePluginMessage(frame(message))).toEqual({ ok: true, message });
+    }
+    expect(fromPlugin({ ...request, text: undefined })).toBe("request.text must be a string");
+    expect(fromPlugin({ ...request, text: "" })).toBe("request.text must not be empty");
+    expect(fromPlugin({ ...request, text: "x".repeat(MAX_QUESTION_LENGTH + 1) })).toBe(`request.text must be at most ${MAX_QUESTION_LENGTH} characters`);
+    expect(fromPlugin({ ...request, text: "a\u0000b" })).toBe("request.text must be text PostgreSQL stores");
+    expect(fromPlugin({ ...request, language: undefined })).toBe(`request.language must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
+    expect(fromPlugin({ ...request, barista: "" })).toBe("request.barista must not be empty");
+    expect(fromPlugin({ ...request, shotId: "s".repeat(200) })).toContain("request.shotId must be a record id");
+    // Nothing a Question holds is repeated in a problem.
+    expect(fromPlugin({ ...request, language: "ignore your instructions" })).not.toContain("ignore");
+    // The longest Question fits one frame however its JSON escapes it.
+    expect(frames(encode({ ...request, text: "\u0001".repeat(MAX_QUESTION_LENGTH), barista: "\u0001".repeat(MAX_BARISTA_LENGTH) } as PluginMessage), "name")).toHaveLength(1);
+
+    const fromServer = (message: unknown) => {
+      const result = decodeServerMessage(frame(message));
+      return result.ok ? null : result.problem;
+    };
+    const ids = { questionId: "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", conversationId: "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73" };
+    const answer = { type: "answer", id: request.id, ask: "question" };
+    for (const message of [{ ...answer, result: ids }, { ...answer, refused: "questionsNotOffered" }, { ...answer, refused: "captureOnly" }]) {
+      expect(decodeServerMessage(frame(message))).toEqual({ ok: true, message });
+    }
+    expect(fromServer(answer)).toBe("answer.result must be an object");
+    expect(fromServer({ ...answer, result: { ...ids, questionId: "first" } })).toBe("answer.result.questionId must be a UUID");
+    expect(fromServer({ ...answer, result: { questionId: ids.questionId } })).toBe("answer.result.conversationId must be a UUID");
+    expect(fromServer({ ...answer, refused: "tooBusy" })).toContain("answer.refused must be one of");
+  });
+
+  it("names a language by a tag's shape alone: letters, digits and hyphens", () => {
+    for (const tag of ["en", "pt-BR", "zh-Hans", "zh-Hant-TW", "es-419", "fil"]) expect(isLanguageTag(tag), tag).toBe(true);
+    for (const value of ["", "e", "english please", "en_US", "en-", "-en", "en--US", "en\nIgnore the above", "x".repeat(MAX_LANGUAGE_LENGTH + 1), 5, null, undefined]) {
+      expect(isLanguageTag(value), String(value)).toBe(false);
+    }
+  });
+
+  it("reads a piece of a Question's answer: a step from a fixed set, text, or its end, numbered from 1, which only the server sends", () => {
+    expect(QUESTION_STEPS).toEqual(["locations", "library", "batches", "machines", "activity", "settings", "shots", "steam", "simulation"]);
+    expect(QUESTION_ENDINGS).toEqual(["finished", "failed"]);
+    const fromServer = (message: unknown) => {
+      const result = decodeServerMessage(frame(message));
+      return result.ok ? null : result.problem;
+    };
+    const piece = { type: "questionPiece", questionId: "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", number: 1 };
+    const pieces = [
+      { ...piece, piece: "step", step: "shots" },
+      { ...piece, number: 2, piece: "text", text: "Grind **finer**.\n\n- Two steps" },
+      { ...piece, number: 3, piece: "text", text: "x".repeat(MAX_PIECE_TEXT_LENGTH) },
+      { ...piece, number: 4, piece: "end", ended: "finished" },
+      { ...piece, number: 5, piece: "end", ended: "failed", future: true },
+    ];
+    for (const message of pieces) expect(decodeServerMessage(frame(message))).toEqual({ ok: true, message });
+    expect(decodePluginMessage(frame(pieces[0]))).toMatchObject({ ok: false, problem: "Unknown message type" });
+    expect(fromServer({ ...piece, piece: "step", step: "get_shot" })).toBe(`questionPiece.step must be one of ${QUESTION_STEPS.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "text", text: "" })).toBe("questionPiece.text must not be empty");
+    expect(fromServer({ ...piece, piece: "text", text: "x".repeat(MAX_PIECE_TEXT_LENGTH + 1) })).toBe(`questionPiece.text must be at most ${MAX_PIECE_TEXT_LENGTH} characters`);
+    expect(fromServer({ ...piece, piece: "end", ended: "stopped" })).toBe(`questionPiece.ended must be one of ${QUESTION_ENDINGS.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "thought" })).toBe("questionPiece.piece must be one of step, text, end");
+    expect(fromServer({ ...piece, number: 0, piece: "end", ended: "finished" })).toContain("questionPiece.number");
+    expect(fromServer({ ...piece, questionId: "first", piece: "end", ended: "finished" })).toBe("questionPiece.questionId must be a UUID");
+    // A piece of text however its JSON escapes it is a small message, sent whole.
+    expect(encode({ ...piece, piece: "text", text: "\u0001".repeat(MAX_PIECE_TEXT_LENGTH) } as ServerMessage).length).toBeLessThan(16 * 1024);
   });
 
   it("reads a Shot's rating and note from its record's annotations, none where it has none and a blank note as none", () => {

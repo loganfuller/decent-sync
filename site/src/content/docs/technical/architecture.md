@@ -144,6 +144,10 @@ The messages and their runtime validators are defined once, in the
 7. **For a Skin.** A Skin asks the plugin on its own tablet, and the plugin
    asks the server over the same connection.
    [For a Skin's author](../../technical/skin-authors/) has what it answers.
+   A barista's Question is asked this way too: the server answers the
+   plugin at once with the Question's id, then pushes the built-in
+   assistant's answer on the same connection in numbered pieces, which the
+   plugin passes on to the Skin as they arrive.
 
 Two rules let a server of two or more instances upgrade without going offline:
 
@@ -234,3 +238,4 @@ with why it was made and what it rules out. In one line each:
 - [ADR-0026](https://github.com/loganfuller/decent-sync/blob/main/docs/adr/0026-assistants-reach-the-server-through-mcp.md): assistants reach the server through an MCP endpoint that every instance serves.
 - [ADR-0027](https://github.com/loganfuller/decent-sync/blob/main/docs/adr/0027-the-server-authorizes-connected-apps-itself.md): the server is its own OAuth authorization server for Connected Apps.
 - [ADR-0028](https://github.com/loganfuller/decent-sync/blob/main/docs/adr/0028-every-mcp-response-keeps-within-a-size-budget.md): every MCP response keeps within a size budget.
+- [ADR-0039](https://github.com/loganfuller/decent-sync/blob/main/docs/adr/0039-the-built-in-assistant-answers-questions-through-anthropics-api.md): the built-in assistant answers a barista's Question through Anthropic's Messages API, the first outside service the server depends on, reading through the same tools in the server's process as a Viewer with no account.

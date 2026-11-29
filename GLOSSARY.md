@@ -131,6 +131,24 @@ _Avoid_: Read-only user, guest, observer
 An assistant app, such as Claude or ChatGPT, that a person has allowed to read, or to read and change, the server's data as them, within what their own account may do. Each approval makes one, so Claude Code on two laptops is two Connected Apps. It lasts until the person or an Admin disconnects it.
 _Avoid_: Token (a Machine's), API key, integration, client, connection
 
+**Built-in assistant**:
+What answers a question: the server's own, which puts the question to a language model and reads the server's data to answer it. It only reads, sees what a Viewer sees and no account's personal information, and is no account and no connected app.
+_Avoid_: Assistant (alone, which is an assistant app a person connects as a connected app), bot, AI, chatbot
+
+## Questions
+
+**Question**:
+What a barista asks on a tablet, kept with the built-in assistant's answer. A location answers questions only once an Admin has switched that on there.
+_Avoid_: Prompt, query, chat message
+
+**Conversation**:
+A question and its follow-ups on one tablet, until the machine sleeps or the barista starts a new one.
+_Avoid_: Chat, thread, session
+
+**House Guidance**:
+A location's own text, written by an Admin, added to every question asked there, such as how the house extracts its coffee. It adds to the built-in assistant's own instructions and never replaces them.
+_Avoid_: System prompt, custom instructions, persona
+
 ## Coffee
 
 **Bean**:

@@ -560,10 +560,11 @@ describe("the latest release beside the change", () => {
   // release's plugin the tablet runs.
   it("answers a Skin whichever release's instance holds its tablet, and whichever release's plugin it runs", async () => {
     const location = await apis.change.createLocation("Skin status, both releases", "America/Chicago");
-    // Without whether it can match scanned text (#708), which the plugins from 1.15.0 say and `skin-status.test.ts` covers.
+    // Without whether it can match scanned text (#708), which the plugins from 1.15.0 say and `skin-status.test.ts` covers,
+    // and whether Questions are offered (#771), which the change's plugin says, below.
     const status = async (tablet: SimulatedTablet) => {
       const answer = await tablet.callEndpoint("status");
-      const { scan: _scan, ...body } = JSON.parse(answer.body) as Record<string, unknown>;
+      const { scan: _scan, questions: _questions, ...body } = JSON.parse(answer.body) as Record<string, unknown>;
       return { status: answer.status, body };
     };
     /** Once the plugin has been welcomed, as a Skin listening is told. */
@@ -583,12 +584,25 @@ describe("the latest release beside the change", () => {
     await welcomed(held.tablet);
     expect(await status(held.tablet)).toEqual(served(held.machine));
     expect(await shots(held.tablet)).toEqual(noShots);
+    // Questions (#771) came after the latest release, whose server knows none and would close the connection on one: the
+    // change's plugin offers none there, whatever the Location's switch says, and asks none, so its connection stays up.
+    await apis.change.send("PATCH", `/locations/${location.id}`, { answersQuestions: true });
+    const question = { method: "POST", body: { question: "Why are my shots sour?", language: "en" } };
+    const asked = async (tablet: SimulatedTablet) => {
+      const answer = await tablet.callEndpoint("ask", question);
+      return [answer.status, (JSON.parse(answer.body) as { code?: string }).code];
+    };
+    const offered = async (tablet: SimulatedTablet) => (JSON.parse((await tablet.callEndpoint("status")).body) as { questions?: boolean }).questions;
+    expect([await offered(held.tablet), await asked(held.tablet)]).toEqual([false, [503, "serverTooOld"]]);
+    expect(await status(held.tablet)).toEqual(served(held.machine));
     // Held by the change's instance, as once the deploy is done.
     const moved = await held.tablet.reload({ settings: { ...settingsFor({ token: held.machine.token, serverUrl: servers.change.url }), PollSeconds: 5 } });
     loaded.push(moved);
     await welcomed(moved);
     expect(await status(moved)).toEqual(served(held.machine));
     expect(await shots(moved)).toEqual(noShots);
+    // There the server is asked, and says why not: this one has no key for the model provider.
+    expect([await offered(moved), await asked(moved)]).toEqual([false, [409, "questionsNotOffered"]]);
 
     // The latest release's plugin on the change's server, and Streamline's endpoint as it was.
     const behind = await connected("Skin status, the latest release's plugin", "latest release", "change", { location });

@@ -169,7 +169,7 @@ describe("A Machine following a Draft", { timeout: 120_000 }, () => {
     // Only an Admin marks a Location.
     expect((await staff.call("PATCH", `/locations/${lab.id}`, { triesDrafts: true })).status).toBe(403);
     expect(await refusal(api, "PATCH", `/locations/${lab.id}`, { triesDrafts: "yes" }, 400)).toEqual(["triesDrafts must be true or false"]);
-    expect((await api.send<{ location: Fields }>("PATCH", `/locations/${lab.id}`, { triesDrafts: true })).location).toEqual({ ...lab, triesDrafts: true });
+    expect((await api.send<{ location: Fields }>("PATCH", `/locations/${lab.id}`, { triesDrafts: true })).location).toEqual({ ...lab, triesDrafts: true, answersQuestions: false, houseGuidance: "" });
     expect((await listed()).find((location) => location.id === lab.id)?.triesDrafts).toBe(true);
     const where = { id: lab.id, name: "Trial lab" };
     expect((await trying(draft)).machines).toEqual([

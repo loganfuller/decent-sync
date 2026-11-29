@@ -12,6 +12,8 @@ const locationsOutput = z.object({
       name: z.string(),
       timeZone: z.string().describe("Its IANA time zone, such as America/Chicago. A day at the Location is a day in this zone."),
       triesDrafts: z.boolean().describe("Whether Drafts may be tried at it: only a Machine at such a Location can follow a Draft."),
+      answersQuestions: z.boolean().describe("Whether the built-in assistant answers Questions baristas ask on the tablets of its Machines. Off until an Admin switches it on."),
+      houseGuidance: z.string().describe("Its House Guidance: the Location's own text, added to every Question asked there. Empty for none."),
       machines: z.array(z.object({ id: z.string(), name: z.string() })).describe("The Machines at it now, by name."),
     }),
   ),
@@ -32,8 +34,10 @@ export class LocationsTools {
 
   @BudgetedTool({
     name: "list_locations",
+    reads: "locations",
     title: "List Locations",
-    description: "Lists every Location, by name, with its IANA time zone, in which a day at the Location is counted, and the Machines at it now.",
+    description:
+      "Lists every Location, by name, with its IANA time zone, in which a day at the Location is counted, whether Drafts may be tried at it, whether it answers Questions, its House Guidance, and the Machines at it now.",
     outputSchema: locationsOutput,
     annotations: { readOnlyHint: true },
     scopes: [READ],
@@ -46,6 +50,8 @@ export class LocationsTools {
         name: location.name,
         timeZone: location.timeZone,
         triesDrafts: location.triesDrafts,
+        answersQuestions: location.answersQuestions,
+        houseGuidance: location.houseGuidance,
         machines: machines.filter((machine) => machine.location?.id === location.id).map((machine) => ({ id: machine.id, name: machine.name })),
       })),
     };

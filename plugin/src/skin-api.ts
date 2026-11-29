@@ -1,11 +1,14 @@
 import {
   DYE2_NAMESPACE,
   MAX_BARISTA_LENGTH,
+  MAX_QUESTION_LENGTH,
+  MAX_RECORD_ID_LENGTH,
   MAX_SCANNED_TEXT_LENGTH,
   MAX_SHOTS_PAGE,
   MAX_SHOT_RATING,
   MAX_SKIN_NOTE_LENGTH,
   type NotServed,
+  type QuestionPiece,
   type SkinQuestion,
   type SkinRecipe,
   type SkinRefusal,
@@ -13,6 +16,8 @@ import {
   dye2Records,
   globalIdOf,
   isGlobalId,
+  isLanguageTag,
+  isRecordId,
   isShotNote,
   isShotRating,
   shotRatingAndNote,
@@ -38,7 +43,10 @@ import { type Asked, SKIN_REQUEST_MS, type SkinRequests, type Unanswered } from 
 // server, and any other through the server, now or not at all. A PUT to
 // `scan` has the server match the text of a scanned QR code to a Bean Batch
 // and bring that batch to the Machine's Location (ticket #708), now or not at
-// all.
+// all. And a POST to `ask` puts a barista's Question to the server's built-in
+// assistant (ticket #771, ADR-0039): it is answered at once with the
+// Question's id, and the answer follows in pieces on the `answers` push, which
+// the plugin passes on as they arrive and keeps nothing of.
 //
 // They are apart from the `skin` endpoint and the `changed` push Streamline
 // reads (skins.ts), which stay as they were: Streamline reads any push on
@@ -60,8 +68,14 @@ const REFERENCE_ENDPOINT = "reference";
 /** The plugin's HTTP endpoint a Skin sends the text of a scanned QR code to, to have its Bean Batch brought to the Machine's Location (manifest.json). */
 const SCAN_ENDPOINT = "scan";
 
+/** The plugin's HTTP endpoint a Skin asks a Question of the built-in assistant through (manifest.json). */
+const ASK_ENDPOINT = "ask";
+
 /** The plugin's WebSocket endpoint a Skin listens on for what changed (manifest.json). */
 const CHANGES_ENDPOINT = "changes";
+
+/** The plugin's WebSocket endpoint a Skin listens on for the pieces of a Question's answer (manifest.json). */
+const ANSWERS_ENDPOINT = "answers";
 
 /**
  * The longest `cursor` or `id` the server is asked with: longer than any
@@ -71,7 +85,18 @@ const CHANGES_ENDPOINT = "changes";
 const MAX_ASKED_LENGTH = 2048;
 
 /** Why an endpoint refuses a request: one of these codes, each with its HTTP status and a sentence. */
-export type RefusalCode = Unanswered | NotServed | "noSuchShot" | "noSuchRecipe" | "notAtThisLocation" | "archived" | "recipesUnread" | "shotUnwritten" | "invalidRequest";
+export type RefusalCode =
+  | Unanswered
+  | NotServed
+  | "noSuchShot"
+  | "noSuchRecipe"
+  | "notAtThisLocation"
+  | "archived"
+  | "questionsNotOffered"
+  | "questionTooLong"
+  | "recipesUnread"
+  | "shotUnwritten"
+  | "invalidRequest";
 
 const REFUSALS: Readonly<Record<RefusalCode, { status: number; message: string }>> = {
   unreachable: { status: 503, message: "The Decent Sync server can't be reached from this tablet right now." },
@@ -91,6 +116,8 @@ const REFUSALS: Readonly<Record<RefusalCode, { status: number; message: string }
   noSuchRecipe: { status: 404, message: "No DYE2 recipe on this tablet with that id is a Recipe of this Machine's Location." },
   notAtThisLocation: { status: 403, message: "That Recipe belongs to another Location than this Machine's, so its Reference Shot can't be chosen on this tablet." },
   archived: { status: 409, message: "That Recipe is Archived. Its Reference Shot can be chosen once it is restored." },
+  questionsNotOffered: { status: 409, message: "Questions are not offered to this Machine: its Location does not answer them, or the server has no key for the model provider." },
+  questionTooLong: { status: 413, message: `A Question is at most ${MAX_QUESTION_LENGTH} characters.` },
   recipesUnread: { status: 500, message: "DYE2's recipes can't be read on this tablet right now." },
   // Each says what Decaid answered in a sentence of its own (`editShot`).
   shotUnwritten: { status: 500, message: "Decaid didn't take the edit of this tablet's own Shot." },
@@ -120,6 +147,8 @@ export function answerSkin(request: HttpRequest, requests: SkinRequests | undefi
       return answerReference(request, requests, references);
     case SCAN_ENDPOINT:
       return answerScan(request, requests);
+    case ASK_ENDPOINT:
+      return answerAsk(request, requests);
     default:
       return undefined;
   }
@@ -128,9 +157,11 @@ export function answerSkin(request: HttpRequest, requests: SkinRequests | undefi
 /**
  * Answers a request to `status`: whether the plugin is connected to the
  * server, whether its Machine is served, its Machine and Location by id
- * and name, and whether it can match scanned text now (`scan`, ticket
- * #708): it is connected to a server that can be asked to, which the
- * previous release's can't. A served Machine answers 200. Any other answers its refusal, the
+ * and name, whether it can match scanned text now (`scan`, ticket #708):
+ * it is connected to a server, and whether Questions are offered to the
+ * Machine now (`questions`, ticket #771): the server it is connected to
+ * says so, which the previous release's never does. A Skin shows Ask only
+ * while that is true. A served Machine answers 200. Any other answers its refusal, the
  * one every other endpoint would give then: that HTTP status, with the
  * refusal's `code` and `message` beside the same fields. While the plugin is
  * not connected it answers at once, asking nothing.
@@ -138,14 +169,16 @@ export function answerSkin(request: HttpRequest, requests: SkinRequests | undefi
 async function answerStatus(request: HttpRequest, requests: SkinRequests | undefined): Promise<HttpAnswer> {
   if (request.method !== "GET") return methodNotAllowed("GET");
   const asked = await ask(requests, { ask: "status" });
-  const scan = requests?.bringsBatches ?? false;
+  const scan = requests?.connected ?? false;
   // Still connected where the server did not answer in time.
-  const unanswered = { connected: requests?.connected ?? false, served: false, machine: null, location: null, scan };
+  const unanswered = { connected: requests?.connected ?? false, served: false, machine: null, location: null, scan, questions: false };
   if ("unanswered" in asked) return refusal(asked.unanswered, unanswered);
   // An answer to another ask, which the server never gives a request for the status.
   if (asked.answer.ask !== "status") return refusal("unreachable", unanswered);
   const { served, notServed, machine, location } = asked.answer.result;
-  const status = { connected: true, served, machine, location, scan };
+  // Read only from a server at the revision Questions came in: the field is one the previous release's never sends.
+  const questions = (requests?.takesQuestions ?? false) && asked.answer.result.questions === true;
+  const status = { connected: true, served, machine, location, scan, questions };
   return notServed === undefined ? json(200, status) : refusal(notServed, status);
 }
 
@@ -360,7 +393,7 @@ async function recipeIdOf(recordId: string): Promise<string | null | undefined> 
  * server's answer is passed on as it is.
  *
  * It is made as the server is asked or not at all: while the server can't
- * be asked it is refused at once, as unreachable or too old to ask, before
+ * be asked it is refused at once, as unreachable, before
  * Decaid is asked anything, and nothing is kept to send later. It goes at
  * once, behind nothing the tablet has still to report (FOLLOWS_REPORTS in
  * skin-requests.ts). One refused as unreachable after it was sent, as when
@@ -376,7 +409,6 @@ async function answerScan(request: HttpRequest, requests: SkinRequests | undefin
   const asking = readScan(request.body);
   if (typeof asking === "string") return invalid(asking);
   if (!requests?.connected) return refusal("unreachable");
-  if (!requests.bringsBatches) return refusal("serverTooOld");
   // The request's time, from when the Skin asked: the Workflow's read, the server's answer and the tablet's record all come within it.
   const deadline = Date.now() + SKIN_REQUEST_MS;
   const barista = await workflowBarista();
@@ -434,6 +466,65 @@ async function workflowBarista(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Answers a POST to `ask` (ticket #771, ADR-0039): puts a barista's
+ * Question to the server's built-in assistant. The body gives the
+ * `question`, of at most MAX_QUESTION_LENGTH characters once trimmed, the
+ * `language` to answer in, the tablet's, as a BCP 47 tag, and, where there
+ * is one, the `barista` the Workflow names and the `shot` in the Skin's
+ * graph, by Decaid's id.
+ *
+ * It is answered at once, with the Question's id (`questionId`) and its
+ * Conversation's (`conversationId`): the server stores the Question and
+ * answers before the model is asked anything, so the call returns well
+ * inside its time however long the answer takes. The answer itself follows
+ * in pieces on the `answers` push (`tellAnswer`), each naming the Question.
+ *
+ * A Question is put as the server is asked or not at all: one over the
+ * length is refused here, before anything is asked, and while the server
+ * can't be asked it is refused as unreachable, or as too old to ask where
+ * it is the previous release's, and nothing is kept to send later. A
+ * Machine offered no Questions is refused as `status` says it is not served,
+ * or as offered none. The request follows what the tablet has still to
+ * report (FOLLOWS_REPORTS in skin-requests.ts), so a Shot just pulled here
+ * is among those the built-in assistant is given.
+ */
+async function answerAsk(request: HttpRequest, requests: SkinRequests | undefined): Promise<HttpAnswer> {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  const asking = readAsk(request.body);
+  if (typeof asking === "string") return invalid(asking);
+  if (asking === null) return refusal("questionTooLong");
+  const asked = await ask(requests, { ask: "question", ...asking });
+  if ("unanswered" in asked) return refusal(asked.unanswered);
+  if ("refused" in asked.answer) return refused(asked.answer.refused);
+  // An answer to another ask, which the server never gives this request.
+  if (asked.answer.ask !== "question") return refusal("unreachable");
+  return json(200, asked.answer.result);
+}
+
+/**
+ * What a request to `ask` puts to the server, from its body; or, as text,
+ * what is wrong with it; or null for a Question over the length. Each part
+ * is checked as the server's validator checks it, so a request never ends
+ * the connection.
+ */
+function readAsk(body: unknown): { text: string; language: string; barista?: string; shotId?: string } | string | null {
+  const NOTHING_TO_ASK = "Give the Question as question and the language to answer in as language, such as en or pt-BR, in a JSON body.";
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return NOTHING_TO_ASK;
+  const { question, language, barista, shot } = body as { question?: unknown; language?: unknown; barista?: unknown; shot?: unknown };
+  if (typeof question !== "string" || question.trim() === "") return NOTHING_TO_ASK;
+  const text = question.trim();
+  if (text.length > MAX_QUESTION_LENGTH) return null;
+  if (!isShotNote(text)) return "Give question as text without a NUL or an unpaired surrogate.";
+  if (!isLanguageTag(language)) return "Give language as the language to answer in, a BCP 47 tag such as en or pt-BR.";
+  if (barista !== undefined && typeof barista !== "string") return "Give barista as the name the tablet's Workflow names, or leave it out.";
+  // As a scan's is: a name the server would not take is left out, rather than the Question refused.
+  const named = typeof barista === "string" ? barista.trim() : "";
+  const kept = named !== "" && named.length <= MAX_BARISTA_LENGTH && isShotNote(named) ? named : undefined;
+  if (shot !== undefined && !isRecordId(shot)) return `Give shot as the id of the Shot in the graph, of at most ${MAX_RECORD_ID_LENGTH} characters, or leave it out.`;
+  return { text, language, ...(kept !== undefined && { barista: kept }), ...(shot !== undefined && { shotId: shot }) };
 }
 
 /** How long the plugin waits before it reads Decaid's batches again, while one the server brought is still to reach the tablet. */
@@ -547,5 +638,22 @@ export function tellConnection(host: PluginHost, log: (message: string) => void,
     host.emit(CHANGES_ENDPOINT, { what: "connection", connected });
   } catch (error) {
     log(`Could not tell Skins that the connection to the server ${connected ? "came" : "went"}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Passes a piece of a Question's answer on to the Skins listening on
+ * `answers`, as the server sent it but for its message type: the Question's
+ * id (`questionId`), its `number` within the Question, from 1, and a `step`
+ * naming what the built-in assistant is reading, `text` of the answer, or
+ * the `end`, with how it `ended`. The plugin keeps nothing of it: Decaid
+ * sends a push only to the sockets open at the time, so a Skin that was not
+ * listening has missed it. It never throws: a push Decaid refuses is logged.
+ */
+export function tellAnswer(host: PluginHost, log: (message: string) => void, { type: _, ...piece }: QuestionPiece): void {
+  try {
+    host.emit(ANSWERS_ENDPOINT, piece);
+  } catch (error) {
+    log(`Could not pass a piece of a Question's answer on to Skins: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

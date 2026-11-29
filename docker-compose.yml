@@ -18,6 +18,10 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
       MCP_ENABLED: ${MCP_ENABLED:-true}
+      # Unset, no Question is answered and nothing is sent to the model
+      # provider.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      QUESTIONS_MODEL: ${QUESTIONS_MODEL:-claude-sonnet-5-5}
       # One instance, with no proxy to send requests elsewhere as it stops,
       # stops at once, within Docker's 10 s before it kills a container.
       DRAIN_GRACE_SECONDS: "0"

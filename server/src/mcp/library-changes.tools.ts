@@ -30,7 +30,7 @@ import { readRecipeId } from "../library/recipes.service.js";
 import { readLocationId } from "../locations/input.js";
 import { BudgetedTool } from "./budget.js";
 import { type ItemOutput, LibraryTools, PROFILE_WHOLE, TIMES, beanBatchItem, beanItem, itemOutput, kind } from "./library.tools.js";
-import { callerOf } from "./token-verifier.js";
+import { accountOf, callerOf } from "./token-verifier.js";
 
 // The Library changed through an assistant (#411, #412, ADR-0026): Beans,
 // Bean Batches, Grinders, Baskets and Tools created and edited, a Profile's
@@ -588,7 +588,7 @@ export class LibraryChangesTools {
 
 /** Who a tool call changes the Library as: its account, through its Connected App. */
 export function editorOf(context: McpContext): Editor {
-  const { accountId, connectedAppId } = callerOf(context);
+  const { accountId, connectedAppId } = accountOf(context);
   return { accountId, connectedAppId };
 }
 

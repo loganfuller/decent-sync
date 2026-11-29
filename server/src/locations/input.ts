@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { MAX_HOUSE_GUIDANCE_LENGTH, isShotNote } from "@decent-sync/protocol";
 import type { TimeZones } from "./time-zones.js";
 
 // Request bodies for the Location endpoints, checked by hand like the account
@@ -12,10 +13,19 @@ export interface LocationFields {
   timeZone: string;
 }
 
-/** What an edit of a Location may change: its name, its time zone, and whether Drafts may be tried there (ADR-0032). */
+/**
+ * What an edit of a Location may change: its name, its time zone, whether
+ * Drafts may be tried there (ADR-0032), whether the built-in assistant
+ * answers Questions asked there, and its House Guidance (ADR-0039).
+ */
 export interface LocationEdit extends Partial<LocationFields> {
   triesDrafts?: boolean;
+  answersQuestions?: boolean;
+  houseGuidance?: string;
 }
+
+/** The settings an edit names beside a name and a time zone, each true or false. */
+const SWITCHES = ["triesDrafts", "answersQuestions"] as const;
 
 export async function readNewLocation(body: unknown, timeZones: TimeZones): Promise<LocationFields> {
   const fields = asObject(body);
@@ -29,15 +39,31 @@ export async function readNewLocation(body: unknown, timeZones: TimeZones): Prom
 /** An edit: the fields present are changed, and at least one must be. */
 export async function readLocationEdit(body: unknown, timeZones: TimeZones): Promise<LocationEdit> {
   const fields = asObject(body);
-  if (fields.name === undefined && fields.timeZone === undefined && fields.triesDrafts === undefined) {
-    throw new BadRequestException("Send a new name or time zone, or whether Drafts may be tried here");
+  if (fields.name === undefined && fields.timeZone === undefined && fields.houseGuidance === undefined && SWITCHES.every((key) => fields[key] === undefined)) {
+    throw new BadRequestException("Send a new name or time zone, whether Drafts may be tried here, whether Questions are answered here, or its House Guidance");
   }
   const problems: string[] = [];
-  if (fields.triesDrafts !== undefined && typeof fields.triesDrafts !== "boolean") problems.push("triesDrafts must be true or false");
+  const switches: Pick<LocationEdit, (typeof SWITCHES)[number]> = {};
+  for (const key of SWITCHES) {
+    const value = fields[key];
+    if (typeof value === "boolean") switches[key] = value;
+    else if (value !== undefined) problems.push(`${key} must be true or false`);
+  }
   const name = fields.name === undefined ? undefined : readName(fields.name, problems);
   const timeZone = fields.timeZone === undefined ? undefined : await readTimeZone(fields.timeZone, timeZones, problems);
+  const houseGuidance = fields.houseGuidance === undefined ? undefined : readHouseGuidance(fields.houseGuidance, problems);
   if (problems.length > 0) throw new BadRequestException(problems);
-  return { name, timeZone, ...(typeof fields.triesDrafts === "boolean" ? { triesDrafts: fields.triesDrafts } : {}) };
+  return { name, timeZone, ...switches, ...(houseGuidance !== undefined && { houseGuidance }) };
+}
+
+/** House Guidance as stored: trimmed, empty for none, at most MAX_HOUSE_GUIDANCE_LENGTH characters, and text PostgreSQL stores. */
+function readHouseGuidance(value: unknown, problems: string[]): string | undefined {
+  const guidance = typeof value === "string" ? value.trim() : undefined;
+  if (guidance === undefined) problems.push("houseGuidance must be text, empty for none");
+  else if (guidance.length > MAX_HOUSE_GUIDANCE_LENGTH) problems.push(`Use House Guidance of at most ${MAX_HOUSE_GUIDANCE_LENGTH} characters`);
+  else if (!isShotNote(guidance)) problems.push("Use House Guidance without a NUL or an unpaired surrogate");
+  else return guidance;
+  return undefined;
 }
 
 /** A Location id from a path; anything that is not a UUID names no Location. */

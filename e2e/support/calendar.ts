@@ -26,6 +26,9 @@ export async function chooseDate(page: Page, card: Locator, name: string, chosen
   const calendar = page.getByRole("dialog");
   await calendar.getByRole("combobox", { name: "Choose the Year" }).selectOption(String(chosen.getUTCFullYear()));
   await calendar.getByRole("combobox", { name: "Choose the Month" }).selectOption({ label: new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short" }).format(chosen) });
-  await calendar.getByRole("button", { name: new RegExp(`, \\w+ ${chosen.getUTCDate()}(st|nd|rd|th), ${chosen.getUTCFullYear()}`) }).click();
+  // By its month too: the calendar also shows the last days of the month before and the first of the month after, so
+  // the day's number alone names two of them where the month shown begins or ends mid-week (#775).
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long" }).format(chosen);
+  await calendar.getByRole("button", { name: new RegExp(`, ${month} ${chosen.getUTCDate()}(st|nd|rd|th), ${chosen.getUTCFullYear()}`) }).click();
   await expect(calendar).toHaveCount(0);
 }

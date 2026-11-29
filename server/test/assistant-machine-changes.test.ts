@@ -315,14 +315,28 @@ describe("Changing Machines and Locations through an assistant", { timeout: 120_
     expect(await restMachine()).toMatchObject({ sharing: true, captureOnly: [] });
 
     const { location } = await assistant.call<{ location: LocationView }>("create_location", { name: "Lab 413", timeZone: " europe/london " });
-    // With its setting for trying Drafts, off until an Admin turns it on (#581).
-    expect(location).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "Lab 413", timeZone: "Europe/London", triesDrafts: false });
+    // With its settings: for trying Drafts, off until an Admin turns it on (#581), and for Questions, off with no House Guidance (#771).
+    const settings = { triesDrafts: false, answersQuestions: false, houseGuidance: "" };
+    expect(location).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), name: "Lab 413", timeZone: "Europe/London", ...settings });
     const restLocations = async () => (await api.get<{ locations: LocationView[] }>("/locations")).locations;
     expect(await restLocations()).toContainEqual(location);
     const { location: edited } = await assistant.call<{ location: LocationView }>("edit_location", { locationId: location.id.toUpperCase(), name: "Lab", timeZone: "America/Denver" });
-    expect(edited).toEqual({ id: location.id, name: "Lab", timeZone: "America/Denver", triesDrafts: false });
+    expect(edited).toEqual({ id: location.id, name: "Lab", timeZone: "America/Denver", ...settings });
     expect((await assistant.call<{ location: LocationView }>("edit_location", { locationId: location.id, name: "Lab" })).location).toEqual(edited);
     expect(await restLocations()).toContainEqual(edited);
+    // An Admin switches on that Questions are answered there and writes its House Guidance, each alone, as through the REST API (#771).
+    const { location: answering } = await assistant.call<{ location: LocationView }>("edit_location", { locationId: location.id, answersQuestions: true });
+    expect(answering).toEqual({ ...edited, answersQuestions: true });
+    const { location: guided } = await assistant.call<{ location: LocationView }>("edit_location", { locationId: location.id, houseGuidance: " Light roasts only. " });
+    expect(guided).toEqual({ ...answering, houseGuidance: "Light roasts only." });
+    expect(await restLocations()).toContainEqual(guided);
+    // The tool that lists Locations carries both.
+    const { locations: listed } = await assistant.call<{ locations: Record_[] }>("list_locations");
+    expect(listed.find((each) => each.id === location.id)).toMatchObject({ answersQuestions: true, houseGuidance: "Light roasts only." });
+    expect(await toolError(assistant, "edit_location", { locationId: location.id, houseGuidance: "x".repeat(4001) })).toBe(
+      await restRefusal(api, "PATCH", `/locations/${location.id}`, { houseGuidance: "x".repeat(4001) }, 400),
+    );
+    expect((await assistant.call<{ location: LocationView }>("edit_location", { locationId: location.id, answersQuestions: false, houseGuidance: "" })).location).toEqual(edited);
 
     // Refused as the REST API refuses it.
     for (const [tool, args, method, path, status] of [
@@ -369,6 +383,8 @@ describe("Changing Machines and Locations through an assistant", { timeout: 120_
         ["set_machine_sharing", { machineId, sharing: false }, "PUT", `/machines/${machineId}/sharing`, { sharing: false }, 403],
         ["create_location", { name: "Sam's", timeZone: "UTC" }, "POST", "/locations", { name: "Sam's", timeZone: "UTC" }, 403],
         ["edit_location", { locationId: harbor.id, name: "Sam's" }, "PATCH", `/locations/${harbor.id}`, { name: "Sam's" }, 403],
+        ["edit_location", { locationId: harbor.id, answersQuestions: true }, "PATCH", `/locations/${harbor.id}`, { answersQuestions: true }, 403],
+        ["edit_location", { locationId: harbor.id, houseGuidance: "Sam's rules" }, "PATCH", `/locations/${harbor.id}`, { houseGuidance: "Sam's rules" }, 403],
       ] as const) {
         expect(await toolError(sam.assistant, tool, args), tool).toBe(await restRefusal(sam.api, method, path, body, status));
       }

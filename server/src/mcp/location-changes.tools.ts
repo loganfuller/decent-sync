@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { McpContext } from "@nestjs/mcp";
 import * as z from "zod";
+import { MAX_HOUSE_GUIDANCE_LENGTH } from "@decent-sync/protocol";
 import { CHANGE, READ } from "../connected-apps/oauth.js";
 import { readLocationEdit, readLocationId, readNewLocation } from "../locations/input.js";
 import { LocationsService, viewLocationSettings } from "../locations/locations.service.js";
@@ -17,7 +18,9 @@ import { requireAdmin } from "./token-verifier.js";
 const name = z.string().describe("Its name, which no other Location has, at most 100 characters.");
 const timeZone = z.string().describe("Its IANA time zone, such as America/Chicago, in which its days are counted.");
 
-const locationOutput = z.object({ location: z.object({ id: z.string(), name: z.string(), timeZone: z.string(), triesDrafts: z.boolean() }) });
+const locationOutput = z.object({
+  location: z.object({ id: z.string(), name: z.string(), timeZone: z.string(), triesDrafts: z.boolean(), answersQuestions: z.boolean(), houseGuidance: z.string() }),
+});
 
 const newLocationInput = z.strictObject({ name, timeZone });
 
@@ -29,6 +32,16 @@ const locationEditInput = z.strictObject({
     .boolean()
     .optional()
     .describe("Whether Drafts may be tried at it: only a Machine at such a Location can follow a Draft (follow_draft). Turning it off ends the following of each of its Machines."),
+  answersQuestions: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether the built-in assistant answers Questions baristas ask on the tablets of its Machines. On, each Question asked there is sent to the model provider with what the built-in assistant reads to answer it, barista names and Shot notes among it; it has an effect only on a server set up with a key for that provider.",
+    ),
+  houseGuidance: z
+    .string()
+    .optional()
+    .describe(`Its House Guidance: the Location's own text, added to every Question asked there, such as how the house extracts its coffee. At most ${MAX_HOUSE_GUIDANCE_LENGTH} characters; empty for none.`),
 });
 
 const CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
@@ -58,7 +71,8 @@ export class LocationChangesTools {
   @BudgetedTool({
     name: "edit_location",
     title: "Edit a Location",
-    description: "Renames a Location, changes its time zone, or turns on or off that Drafts may be tried at it, given only what changes. Admins only.",
+    description:
+      "Renames a Location, changes its time zone, turns on or off that Drafts may be tried at it or that it answers Questions, or sets its House Guidance, given only what changes. Admins only.",
     inputSchema: locationEditInput,
     outputSchema: locationOutput,
     annotations: { ...CHANGES, idempotentHint: true },

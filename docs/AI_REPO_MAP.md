@@ -94,16 +94,23 @@ Where things live, and what to read for each kind of task. Each file says what i
 - `src/settings-edits/`: Settings Edits.
 - `src/software-actions/`: Software Actions, a Machine's Tablet Software with how each item updates, and what the server asks GitHub to pin an item where it is (`github.ts`).
 - `src/set-aside-deliveries/`: deliveries set aside.
-- `src/skin-requests/`: answers to what a plugin asks for a Skin.
+- `src/skin-requests/`: answers to what a plugin asks for a Skin, a Question stored as it is asked among them.
+- `src/questions/`: Questions and the built-in assistant (ADR-0039): storing a Question and answering it in pieces (`questions.service.ts`), the model provider's API and the tool loop (`provider.ts`), the built-in instructions and how House Guidance is given (`instructions.ts`), and the snapshot a Question is put with (`snapshot.ts`).
 - `src/live-view/`: the Live View's stream, leases and relay.
 - `src/connected-apps/`: the OAuth authorization server and Connected Apps.
-- `src/mcp/`: the MCP endpoint and its tools; `tools.ts` lists the classes that hold them and reads every tool's definition, which the documentation site's Assistant tools page is written from.
+- `src/mcp/`: the MCP endpoint and its tools; `tools.ts` lists the classes that hold them and reads every tool's declaration, which the documentation site's Assistant tools page is written from and what the built-in assistant is offered is worked out from.
+- `src/mcp/tools.module.ts`, `src/mcp/in-process-tools.ts`: the tools as a module every server loads, whether or not the MCP endpoint is on, and the read tools called in process, as a caller that only reads, such as the built-in assistant (ADR-0039).
+- `prisma/migrations/20261130000000_questions/`: the `questions` table, and a Location's switch for answering Questions and its House Guidance.
 - `test/`: Seam 1 tests, one file per area.
 - `test/recipe-steam-switch.test.ts`: a load switching steam, and a Recipe holding "Off" (#616).
 - `test/support/`: the test server, simulated tablet, simulated DYE2 and Streamline, Decaid stand-ins, proxies and fixtures.
 - `test/support/decaid-plugins.ts`: the simulated tablet's plugin management, `host.localApi` and update state, as Decaid v0.9.3's.
 - `test/support/decaid-skins.ts`: the simulated tablet's Skin management and Skin server, as Decaid v0.9.3's.
 - `test/support/fake-github.ts`: the stand-in for GitHub a test server asks in place of it (`TEST_GITHUB_URL`).
+- `test/support/fake-provider.mjs`, `fake-provider.d.mts`: the scripted stand-in for the model provider a test server asks in place of Anthropic's API (`ANTHROPIC_BASE_URL`), which keeps every request it receives and can be started on its own.
+- `test/questions.test.ts`: a Question from a Skin to a stored answer, with and without tool calls, what the provider is sent, and each refusal (#771).
+- `test/questions-stopping.test.ts`: a Question begun as its instance stops, ended as failed without the provider being asked, through the built `QuestionsService` alone.
+- `test/built-in-assistant.test.ts`: the built-in assistant on a server whose MCP endpoint is off: every read tool it is offered run in process, every other tool answered with an error and never run, and the limit of tool calls.
 - `test/support/decaid-notices.ts`: the simulated tablet's notification center, `host.notify` and `host.dismissNotification`, as Decaid v0.9.3's.
 - `test/latest-release/`: the tests against the latest release, the mixed-versions suite among them.
 - `test/fixtures/decaid/`: records Decaid, DYE2 and Streamline produced, by version.
@@ -182,8 +189,9 @@ Read the ADRs a row names before changing that area; ADR-0010 and ADR-0014 are s
 | Tablet Software, Software Actions, changing how a plugin or Skin updates, reloading the Skin, notices on the tablet | ADR-0034, ADR-0035, ADR-0023, ADR-0017, ADR-0026; `COLLECTIONS.md`, Plugins and Skins and Software Actions; `site/src/content/docs/reference/tablet-plugin.md`; `AI_RUNTIME_NOTES.md`, Local API and events; its spec (#657, and #676 for changing how one updates); `server/test/support/decaid-plugins.ts`, `decaid-skins.ts`, `decaid-notices.ts`, `fake-github.ts` |
 | The Live View | ADR-0009, ADR-0016, ADR-0024; `AI_PROTOCOL_NOTES.md`, Live frames; `AI_RUNTIME_NOTES.md`; its spec (#258) |
 | Rolling upgrades, keeping a change working beside the latest release | ADR-0025; `AI_STORAGE_NOTES.md`, Writing a migration; `AI_PROTOCOL_NOTES.md`, Wire revision and Between releases; `DEVELOPMENT.md`, Releasing; `server/test/latest-release/` |
-| MCP tools, Connected Apps, the authorization server | ADR-0026, ADR-0027, ADR-0028, ADR-0016, ADR-0025; `site/src/content/docs/self-hosting/internet.md`, Assistants; `server/test/support/assistants.ts`; milestone 6's spec |
-| What the plugin serves a Skin on its tablet | ADR-0030, ADR-0031; `AI_PROTOCOL_NOTES.md`, Requests for a Skin; `site/src/content/docs/technical/skin-authors.md`; `AI_RUNTIME_NOTES.md`, Skins; milestone 8's spec |
+| Questions, the built-in assistant, the model provider, House Guidance | ADR-0039, ADR-0026, ADR-0028, ADR-0030, ADR-0016, ADR-0025; `AI_PROTOCOL_NOTES.md`, Requests for a Skin; `AI_SERVER_NOTES.md`, Access and Several instances; `site/src/content/docs/self-hosting/configuration.md`; `site/src/content/docs/technical/skin-authors.md`, Asking a Question; `server/test/support/fake-provider.mjs`; the spec (#770) |
+| MCP tools, Connected Apps, the authorization server | ADR-0026, ADR-0027, ADR-0028, ADR-0039 (the tools called in process, and what a tool declares for the built-in assistant), ADR-0016, ADR-0025; `site/src/content/docs/self-hosting/internet.md`, Assistants; `server/test/support/assistants.ts`; milestone 6's spec |
+| What the plugin serves a Skin on its tablet | ADR-0030, ADR-0031, ADR-0039 (asking a Question); `AI_PROTOCOL_NOTES.md`, Requests for a Skin; `site/src/content/docs/technical/skin-authors.md`; `AI_RUNTIME_NOTES.md`, Skins; milestone 8's spec |
 | The management interface's pages and components | ADR-0011; `AI_WEB_NOTES.md`; the topic doc of the data a page shows; `docs/agents/pull-requests.md`, Screenshots |
 | Docs people read to run and use Decent Sync | `AGENTS.md`, Documentation, for what a change documents and where; the documentation site's pages in `site/src/content/docs/`: `get-started/` (the quick start, Locations and Machines, installing the plugin, inviting people), `guide/` (a page per area, `assistants.md` and `accounts-and-roles.md` among them), `self-hosting/` (deploying, upgrading, and every setting in `configuration.md`), `reference/tablet-plugin.md` (the tablet plugin), `technical/` (`architecture.md`, with each ADR in a line, `internals.md`, the index of the topic docs and these notes, `skin-authors.md`, what the plugin answers a Skin, and `development.md`) and `project/` (`roadmap.md`, what is planned, and `releases.md`, what each release added); the Assistant tools reference, written from the server's tool definitions (`site/src/assistant-tools.mjs`), so a tool's description is its documentation; `GLOSSARY.md` and `UPGRADING.md`, which the site renders from the root (`site/src/root-pages.mjs`); `README.md`, the pitch, touched only when the pitch changes; `DEVELOPMENT.md`, with The documentation site; for the README's and the site's images, `scripts/images/README.md`; `scripts/check-docs.mjs` checks the repository's relative Markdown links and the README's word budget; its spec (#680) |
 

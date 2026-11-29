@@ -13,9 +13,11 @@ Location](#the-locations-shots), [any one of them whole](#a-shot-whole) and
 [a Recipe's Reference Shot](#a-recipes-reference-shot),
 [chooses a Recipe's Reference Shot](#choosing-a-recipes-reference-shot),
 [edits the rating and note of any Shot at the
-Location](#editing-a-shots-rating-and-note), and
+Location](#editing-a-shots-rating-and-note),
 [has the Bean Batch of a QR code it scanned brought to its Machine's
-Location](#scanning-a-bean-batchs-qr-code). It may [report its page and be
+Location](#scanning-a-bean-batchs-qr-code), and
+[asks the built-in assistant a Question](#asking-a-question)
+([ADR-0039](https://github.com/loganfuller/decent-sync/blob/main/docs/adr/0039-the-built-in-assistant-answers-questions-through-anthropics-api.md)). It may [report its page and be
 asked to reload](#reporting-the-page-and-reloading). It may also edit a Recipe by
 writing its DYE2 record itself ([Writing DYE2's
 recipes](#writing-dye2s-recipes)). What a Skin reads from Decaid's own
@@ -50,8 +52,9 @@ Decaid serves a plugin's endpoints beside its own API, each by its name alone:
 - **Nothing is queued.** A request refused as `unreachable` was not kept, and
   is not sent later. Ask again. That holds for
   [a choice](#choosing-a-recipes-reference-shot) and for
-  [an edit of another tablet's Shot](#editing-a-shots-rating-and-note) and
-  for [a scan](#scanning-a-bean-batchs-qr-code) too: one refused while the
+  [an edit of another tablet's Shot](#editing-a-shots-rating-and-note), for
+  [a scan](#scanning-a-bean-batchs-qr-code) and for
+  [a Question](#asking-a-question) too: one refused while the
   plugin isn't connected changes nothing, then or later.
 - **Decaid answers some requests itself.** It answers 404 while the plugin
   isn't loaded, and for an endpoint the installed plugin doesn't have, such
@@ -60,9 +63,10 @@ Decaid serves a plugin's endpoints beside its own API, each by its name alone:
   still to send the server, so it answers while a tablet catches up after an
   outage.
 - **Shots are asked once the tablet has caught up.** A request to `shots`,
-  `shot` or `reference`, a choice included, goes to the server behind what
-  the tablet had still to send as the Skin asked, so a Shot pulled a moment
-  ago on this tablet is in the answer, and can be chosen.
+  `shot` or `reference`, a choice included, and a Question to `ask`, goes to
+  the server behind what the tablet had still to send as the Skin asked, so
+  a Shot pulled a moment ago on this tablet is in the answer, can be chosen,
+  and is among those the built-in assistant is given.
   While a tablet catches up after an outage that can take longer than the 10
   seconds, and the request is refused as `unreachable`, whatever else would
   have refused it. For a moment after the plugin loads, while it reads back
@@ -87,8 +91,8 @@ own Machine's Location, whatever a caller asks for.
 
 `GET /api/v1/plugins/decent-sync.reaplugin/status` says whether the plugin is
 connected to the server, whether its Machine is served, which Machine and
-Location it is, and whether it can match scanned text. Call it to decide
-which screens to show.
+Location it is, whether it can match scanned text, and whether Questions are
+offered to the Machine. Call it to decide which screens to show.
 
 A Machine is served while it takes part in the Library: at a Location, with
 its sharing on, connected as itself. Served, it answers 200:
@@ -99,7 +103,8 @@ its sharing on, connected as itself. Served, it answers 200:
   "served": true,
   "machine": { "id": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a70", "name": "Bar Left" },
   "location": { "id": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a71", "name": "Downtown" },
-  "scan": true
+  "scan": true,
+  "questions": true
 }
 ```
 
@@ -114,6 +119,7 @@ moment: that HTTP status, with the same fields and the refusal's `code` and
   "machine": { "id": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a70", "name": "Bar Left" },
   "location": null,
   "scan": true,
+  "questions": false,
   "code": "captureOnly",
   "message": "This Machine is a Capture-only Machine: it is at no Location, or its sharing is off, so it takes no part in the Library."
 }
@@ -125,7 +131,8 @@ moment: that HTTP status, with the same fields and the refusal's `code` and
 | `served` | Whether the other endpoints answer for this Machine now. |
 | `machine` | The Machine's id and name on the server. Null while the server wasn't asked or didn't answer, and for `hardwareMismatch`. |
 | `location` | The Location the Machine is at, by id and name, whether or not it shares there. Null where it is at none, and wherever `machine` is null. |
-| `scan` | Whether the plugin can [match scanned text](#scanning-a-bean-batchs-qr-code) now: it is connected to a server that can be asked to. False while it isn't connected, and while it is connected to a server of the release before the request, as during an upgrade. Absent on a plugin from before the request, which has no `scan` endpoint: read absent as false. Show a scan control only where `served` and `scan` are both true. |
+| `scan` | Whether the plugin can [match scanned text](#scanning-a-bean-batchs-qr-code) now: it is connected to the server. False while it isn't connected. Absent on a plugin from before the request, which has no `scan` endpoint: read absent as false. Show a scan control only where `served` and `scan` are both true. |
+| `questions` | Whether [Questions](#asking-a-question) are offered to the Machine now: the server has a key for the model provider, the Machine is served, and its Location answers Questions. False while the plugin isn't connected, while the server didn't answer, and while it is connected to a server of the release before Questions, as during an upgrade. Absent on a plugin from before them, which has no `ask` endpoint: read absent as false. Show Ask only where `questions` is true, and nothing in its place where it is not. |
 | `code`, `message` | Why it isn't served. Absent while it is. |
 
 Each call asks the server afresh. Nothing is remembered from the last answer.
@@ -504,9 +511,7 @@ place of the text. That brings the batch as a match of one does:
 - **It is made now or not at all.** While the plugin isn't connected the
   request is refused as `unreachable` at once, without being sent, and
   nothing is kept to send later. A Capture-only Machine is refused as
-  `captureOnly`. While the plugin is connected to a server of the release
-  before this request, as during an upgrade, it is refused as
-  `serverTooOld`, without being sent.
+  `captureOnly`.
 - **A scan refused for time may still have brought the batch.** The plugin
   gives the request 10 seconds from when the Skin asked: for the server to
   answer, and for the tablet to hold the batch. One refused as
@@ -524,6 +529,136 @@ place of the text. That brings the batch as a match of one does:
   puts nothing in the Workflow: the Skin does that when the barista chooses
   to use the batch, as for any other batch.
 
+## Asking a Question
+
+`POST /api/v1/plugins/decent-sync.reaplugin/ask` puts a barista's Question
+to the server's built-in assistant, which answers from what the server holds
+about the Machine, its Location and its Shots. Send the Question as the
+barista typed it, in a JSON body:
+
+```json
+{
+  "question": "Why are my shots sour this morning?",
+  "language": "en",
+  "barista": "Sam",
+  "shot": "0c8a6f0e-52a7-4f3b-9a55-0b9f7a4f7c11"
+}
+```
+
+| Field | What it is |
+|---|---|
+| `question` | The Question. The plugin trims it. At most 1,000 characters once trimmed. |
+| `language` | The language to answer in, the tablet's, as a BCP 47 tag such as `en`, `pt-BR` or `zh-Hans`: letters, digits and hyphens, at most 35 characters. The answer is in it whatever language the Question is in. |
+| `barista` | Optional: the barista the Workflow names (`context.baristaName`). The built-in assistant is given it, and the Question is kept with it. Leave it out where the Workflow names none. |
+| `shot` | Optional: the id of the Shot in the Skin's graph, Decaid's, so that "this shot" means it. It may be one the server does not hold yet. Leave it out where the graph shows none. |
+
+It answers 200 at once, before the model has been asked anything, with the
+Question's id and its Conversation's:
+
+```json
+{
+  "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90",
+  "conversationId": "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a91"
+}
+```
+
+The answer itself follows, in pieces, on the WebSocket endpoint `answers`.
+
+- **Ask the status first.** Show Ask only while [the status](#status)
+  answers `questions` as true. A plugin from before Questions has no `ask`
+  endpoint, and Decaid answers 404 for it.
+- **Open `answers` before you ask.** Decaid sends a push only to the sockets
+  open at that moment, and the plugin keeps nothing, so a piece sent while
+  no socket was open is gone.
+- **It is asked now or not at all.** While the plugin isn't connected the
+  request is refused as `unreachable` at once, and nothing is kept to send
+  later. While it is connected to a server of the release before Questions,
+  as during an upgrade, it is refused as `serverTooOld`, without being
+  sent. A Machine that isn't served is refused as the status says, and a
+  served one whose Location answers no Questions, or whose server has no
+  key for the model provider, as `questionsNotOffered`.
+- **A Question over the length is refused by the plugin,** as
+  `questionTooLong`, before anything is asked. Limit the field to 1,000
+  characters.
+- **It waits for the tablet to catch up,** as a request for Shots does, so
+  the Shot just pulled is among those the built-in assistant is given.
+  While a tablet catches up after an outage it can be refused as
+  `unreachable`.
+- **One refused as `unreachable` after it was sent may still be answered.**
+  The server may have stored the Question, and its pieces then arrive on
+  `answers` under an id the Skin was never given. Drop the pieces of a
+  Question you didn't get the id of.
+- **Each Question is in a Conversation of its own** in this release.
+- **Every Question is kept on the server,** with its answer, the barista's
+  name and the Shot named, and is sent to the model provider with what the
+  built-in assistant reads to answer it
+  ([What is sent to the model provider](../../self-hosting/configuration/#what-is-sent-to-the-model-provider)).
+  Anyone at the tablet may ask.
+- **The built-in assistant only reads.** It changes nothing on the server,
+  the Machine or the tablet, and puts nothing in the Workflow, whatever a
+  Question asks for.
+
+### The answer, in pieces
+
+Listen on the WebSocket endpoint `answers`. Each push is one piece of one
+Question's answer: a JSON object with the Question's id (`questionId`), its
+`number` within that Question, counted from 1, and what `piece` it is.
+
+```json
+{ "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90", "number": 1, "piece": "step", "step": "shots" }
+```
+
+A `step` says what the built-in assistant is reading, one for each thing it
+looks up, so a Skin can show that it is working. `step` is a code from a
+fixed set, never the model's words, for the Skin to put its own phrase to:
+
+| `step` | What is being read |
+|---|---|
+| `locations` | The Locations. |
+| `library` | The Library: Beans, Profiles and their versions, Grinders, Baskets, Tools and Recipes. |
+| `batches` | A Location's Bean Batches, with their Remaining Weight. |
+| `machines` | Machines: what one is doing, what its tablet reports and runs. |
+| `activity` | How a Machine was used: its Workflow changes, Machine States and counts. |
+| `settings` | A Machine's Settings Edits and Settings History. |
+| `shots` | Shots: lists, Shot Summaries, one Shot and its curves. |
+| `steam` | Steam Records. |
+| `simulation` | A Profile simulated on a puck. |
+
+```json
+{ "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90", "number": 2, "piece": "text", "text": "Both of today's Shots ran **fast**" }
+```
+
+A `text` piece is the next part of the answer, of at most 2,000 characters:
+join each to the last as it arrives. The answer is short text in paragraphs,
+bullet lists and bold, marked as Markdown writes them. Render those three
+and show anything else as it is written. Never render it as HTML.
+
+```json
+{ "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90", "number": 3, "piece": "end", "ended": "finished" }
+```
+
+The `end` comes once for each Question, last, and says how it `ended`:
+`finished`, with the whole answer written, or `failed`, for any reason, with
+whatever was written before it did. Offer to ask again after a `failed` one:
+nothing is asked again by itself.
+
+- **Pieces are numbered, and one can be missed.** They arrive in order,
+  `number` rising by one. A gap means a piece was pushed while the socket
+  was closed. It is not sent again.
+- **A piece may arrive before the answer to `ask` does.** The two come by
+  different connections. Keep the pieces of a Question you don't know yet
+  until `ask` has answered.
+- **Every socket hears every Question asked on the tablet.** Take the pieces
+  whose `questionId` is yours.
+- **The answer can take a while.** The first piece comes once the model
+  starts writing or reading, some seconds after `ask` answers, and steps and
+  text can alternate: text, then a step, then more text.
+- **The Question runs to its end whether or not anyone listens,** and is
+  kept on the server with its answer.
+- A Skin can send nothing on this socket.
+- Ignore a `piece` or a `step` you don't know, and read an `ended` you don't
+  know as not `finished`. Later releases add more.
+
 ## Refusals
 
 Every refusal is an HTTP status with a `code` to act on and a `message` to
@@ -533,31 +668,33 @@ show. A Skin refused as `unreachable`, `captureOnly` or
 | Code | Status | When |
 |---|---|---|
 | `unreachable` | 503 | The plugin isn't connected to the server, its connection closed before the answer came, or the server didn't answer within 10 seconds. |
-| `serverTooOld` | 503 | The plugin is connected to a server of the release before what was asked, as during an upgrade, so the request was not sent. Answered for [a scan](#scanning-a-bean-batchs-qr-code) while the server is from before it, when [the status](#status) says `scan` is false; and by the plugins of 1.10.0 to 1.11.1 for every endpoint, while connected to a 1.9.0 server. Treat it as `unreachable`. |
+| `serverTooOld` | 503 | The plugin is connected to a server of the release before what was asked, as during an upgrade, so the request was not sent. Answered for [a Question](#asking-a-question) while the server is from before Questions, when [the status](#status) says `questions` is false; by the plugins of 1.15.0 to 1.15.2 for a scan, while connected to a 1.14.0 server; and by the plugins of 1.10.0 to 1.11.1 for every endpoint, while connected to a 1.9.0 server. Treat it as `unreachable`. |
 | `captureOnly` | 409 | The Machine is a [Capture-only Machine](../../reference/tablet-plugin/#capture-only-machines): at no Location, or with its sharing off. |
 | `hardwareMismatch` | 409 | The machine connected to the tablet is not the one the tablet's token was issued for. Its records wait as a Pending Machine's, or go to the Machine that hardware belongs to, until an Admin settles it on the Machines page. |
 | `noSuchShot` | 404 | No Shot at the Machine's Location has the id asked for, or to be edited. For a choice: the Shot is none this tablet can open. |
 | `noSuchRecipe` | 404 | No DYE2 recipe on the tablet has the record id asked for, or the one that has it is no Recipe of the Machine's Location. For a choice: its record carries no Recipe's id, or the server has no such Recipe. |
 | `notAtThisLocation` | 403 | A choice only: the Recipe belongs to another Location than the Machine's. |
 | `archived` | 409 | A choice only: the Recipe is Archived. |
+| `questionsNotOffered` | 409 | A Question only: the Machine is served, but Questions are not offered to it. Its Location does not answer them, or the server has no key for the model provider. [The status](#status) says `questions` is false. |
+| `questionTooLong` | 413 | A Question only: it is longer than 1,000 characters once trimmed. |
 | `recipesUnread` | 500 | Decaid didn't give the plugin DYE2's recipes, or gave them in a shape it doesn't recognise, so it couldn't tell which Recipe was asked about. Ask again. |
 | `shotUnwritten` | 500 | An edit of the tablet's own Shot only: Decaid refused the update, or didn't answer it. The `message` gives Decaid's status. Ask again. |
-| `invalidRequest` | 400 | The request is not one the endpoint can read: a `limit` that is no whole number from 1 to 50, a `cursor` no page gave, or no `id`, `recipe` or, for a choice, `shotId`, or one longer than 2,048 characters, or, for an edit, a body that sets neither a rating nor a note, or sets one to a value it can't take, or sets anything else, or, for a scan, a body with no `text` or `match`, with both, with text longer than 2,048 characters or holding a NUL or an unpaired surrogate, or with a `match` that is no id. The `message` says which. |
+| `invalidRequest` | 400 | The request is not one the endpoint can read: a `limit` that is no whole number from 1 to 50, a `cursor` no page gave, or no `id`, `recipe` or, for a choice, `shotId`, or one longer than 2,048 characters, or, for an edit, a body that sets neither a rating nor a note, or sets one to a value it can't take, or sets anything else, or, for a scan, a body with no `text` or `match`, with both, with text longer than 2,048 characters or holding a NUL or an unpaired surrogate, or with a `match` that is no id, or, for a Question, a body with no `question` or one of spaces alone, with no `language` or one that is no BCP 47 tag, with a `barista` that is not text, with a `shot` that is no id of at most 128 characters, or with a `question` holding a NUL or an unpaired surrogate. The `message` says which. |
 
 The plugin answers some of these itself, at once, without asking the server:
 `unreachable` while it isn't connected, `serverTooOld`, `recipesUnread`,
 `shotUnwritten`, `noSuchRecipe` for a record that carries no Recipe's id, and
 `invalidRequest` for a `limit`, a missing `id`, `recipe` or `shotId`, an
-`id`, `recipe`, `shotId` or `cursor` too long to be one, an edit's body, or
-a scan's.
+`id`, `recipe`, `shotId` or `cursor` too long to be one, an edit's body, a
+scan's or a Question's, and `questionTooLong`.
 The server answers the rest, and tells a Machine that isn't served so
 whatever it asked for, but for an edit of the tablet's own Shot, which the
 server is never asked.
 
 A request with a method an endpoint doesn't take answers 405, with an `error`
 in place of a `code`. `status`, `shots`, `shot` and `reference` take
-GET, `shot` and `reference` take PUT too, and `scan` and `page` take PUT
-alone.
+GET, `shot` and `reference` take PUT too, `scan` and `page` take PUT
+alone, and `ask` takes POST alone.
 
 ## Changes
 
@@ -619,6 +756,10 @@ you would when the page comes back into view.
   for a socket opened later. Read the status once the socket opens.
 - A Skin can send nothing on this socket.
 - Ignore a `what` you don't know. Later releases add more.
+
+The pieces of a Question's answer are not pushed here. They go out on a
+socket of their own, [`answers`](#the-answer-in-pieces), so a Skin that
+doesn't offer Ask hears none of them.
 
 ## Reporting the page, and reloading
 

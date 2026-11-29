@@ -25,6 +25,38 @@ Each release's notes on GitHub start with its section here. Notes for the next
 release wait under Unreleased until it is tagged (see docs/DEVELOPMENT.md,
 Releasing).
 
+## Unreleased
+
+### Questions are off until you set a key and switch a Location on
+
+The server can now answer a barista's Question, asked on a tablet, through
+its built-in assistant, which puts the Question to a language model at
+Anthropic with what it reads of the Machine, its Location and its Shots
+([ADR-0039](docs/adr/0039-the-built-in-assistant-answers-questions-through-anthropics-api.md)).
+Upgrading switches nothing on, and there is nothing to do while deploying:
+
+- **Nothing is sent anywhere, and nothing is spent,** until you set
+  `ANTHROPIC_API_KEY` on the server and an Admin turns on **Questions are
+  answered here via AI** for a Location. Until then no tablet offers asking. Read
+  [what is sent to the model provider](site/src/content/docs/self-hosting/configuration.md#what-is-sent-to-the-model-provider)
+  first: it includes barista names and Shot notes.
+- **Four new settings, all optional:** `ANTHROPIC_API_KEY`,
+  `QUESTIONS_MODEL`, `ANTHROPIC_BASE_URL` and `QUESTION_TOOL_CALLS`
+  ([Configuration](site/src/content/docs/self-hosting/configuration.md#the-built-in-assistant)).
+  The Compose file passes the first two through from `.env`. A server that
+  answers Questions must be able to make HTTPS requests to
+  `api.anthropic.com`.
+- **The plugin gains two endpoints for a Skin,** `ask` and `answers`, which
+  need no new permission, so Decaid installs the update by itself
+  ([For a Skin's author](site/src/content/docs/technical/skin-authors.md#asking-a-question)).
+- **Upgrade in either order, as before.** This release's plugin and server
+  each work with 1.15.2's. A tablet whose plugin or server is still on
+  1.15.2 offers no Questions until both are upgraded.
+- **Each Location has two new settings,** in the management interface, the
+  REST API (`answersQuestions`, `houseGuidance`) and the `list_locations`
+  and `edit_location` assistant tools. Only an Admin changes them, and every
+  account reads them, a Location's House Guidance included.
+
 ## 1.15.2
 
 ### Publishing a new version and returning to one name no Recipes

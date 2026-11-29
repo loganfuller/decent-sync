@@ -9,16 +9,26 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { api, type Location } from "@/lib/api";
 
 const TIME_ZONE_LIST = "time-zones";
 
-/** Locations: creating them, and renaming them, changing their time zone or marking them for trying Drafts (#581), each opening its page. Staff see which they work at. */
+/** The longest House Guidance the server takes (MAX_HOUSE_GUIDANCE_LENGTH in protocol/). */
+const MAX_HOUSE_GUIDANCE_LENGTH = 4000;
+
+/**
+ * Locations: creating them, and renaming them, changing their time zone, marking them for trying Drafts (#581), switching
+ * on that Questions are answered there and writing their House Guidance (#771), each opening its page. Only Admins change
+ * them; every account reads each one's settings, and Staff see which they work at.
+ */
 export function LocationsPage() {
   const isAdmin = useIsAdmin();
   const worksAt = useStaffLocationIds();
   const [locations, setLocations] = useState<Location[]>();
   const [timeZones, setTimeZones] = useState<string[]>([]);
+  // Whether the server has a key for the model provider; undefined from the previous release's server, which answers no Question.
+  const [questionsAvailable, setQuestionsAvailable] = useState<boolean>();
   const [loadError, setLoadError] = useState<string>();
   const [editing, setEditing] = useState<string>();
   // Remounts the new-Location form, clearing it, after each creation.
@@ -26,7 +36,9 @@ export function LocationsPage() {
 
   const reload = useCallback(async () => {
     try {
-      setLocations((await api<{ locations: Location[] }>("GET", "/locations")).locations);
+      const listed = await api<{ locations: Location[]; questionsAvailable?: boolean }>("GET", "/locations");
+      setLocations(listed.locations);
+      setQuestionsAvailable(listed.questionsAvailable);
       setLoadError(undefined);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "The Locations could not be loaded");
@@ -51,7 +63,13 @@ export function LocationsPage() {
   }
 
   async function update(id: string, values: LocationValues) {
-    await api("PATCH", `/locations/${id}`, values);
+    const { location } = await api<{ location: Location }>("PATCH", `/locations/${id}`, values);
+    // The previous release's instance, which may answer during a deploy (ADR-0025), saves the rest and knows neither of
+    // these settings: said, rather than shown as saved.
+    if ((values.answersQuestions !== undefined || values.houseGuidance !== undefined) && location.answersQuestions === undefined) {
+      await reload();
+      throw new Error("The server is being upgraded, and the instance that answered could not save whether Questions are answered here or the House Guidance. Save again in a moment.");
+    }
     setEditing(undefined);
     await reload();
   }
@@ -106,12 +124,13 @@ export function LocationsPage() {
                 <LocationForm
                   label={`Edit ${location.name}`}
                   initial={location}
+                  questionsAvailable={questionsAvailable}
                   submitLabel="Save"
                   onSubmit={(values) => update(location.id, values)}
                   onCancel={() => setEditing(undefined)}
                 />
               ) : (
-                <div className="flex items-center gap-4">
+                <div className="flex items-start gap-4">
                   <div className="grid flex-1 gap-0.5">
                     <span className="flex items-center gap-2 font-medium">
                       <Link to={`/locations/${location.id}`} className="underline-offset-4 hover:underline">
@@ -122,7 +141,14 @@ export function LocationsPage() {
                     <span className="text-sm text-muted-foreground">
                       {location.timeZone}
                       {location.triesDrafts && " · Drafts may be tried here"}
+                      {location.answersQuestions && questionsAvailable !== false && " · Questions are answered here via AI"}
                     </span>
+                    {location.houseGuidance && (
+                      <div className="mt-2 grid gap-1 text-sm" role="group" aria-label={`House Guidance of ${location.name}`}>
+                        <span className="font-medium">House Guidance</span>
+                        <p className="whitespace-pre-wrap break-words text-muted-foreground">{location.houseGuidance}</p>
+                      </div>
+                    )}
                   </div>
                   {isAdmin && (
                     <Button
@@ -149,18 +175,24 @@ interface LocationValues {
   timeZone: string;
   /** Whether Drafts may be tried there (#581); left as it is where not given, as by the new-Location form. */
   triesDrafts?: boolean;
+  /** Whether Questions are answered there, and its House Guidance (#771); each left as it is where not given. */
+  answersQuestions?: boolean;
+  houseGuidance?: string;
 }
 
-/** A Location's name and time zone, suggesting time zones the server accepts. */
+/** A Location's name and time zone, suggesting time zones the server accepts, and, for one that exists, its settings. */
 function LocationForm({
   label,
   initial,
+  questionsAvailable,
   submitLabel,
   onSubmit,
   onCancel,
 }: {
   label: string;
   initial: LocationValues;
+  /** Whether the server has a key for the model provider, where it says. */
+  questionsAvailable?: boolean;
   submitLabel: string;
   onSubmit(values: LocationValues): Promise<void>;
   onCancel?(): void;
@@ -170,6 +202,8 @@ function LocationForm({
   const [timeZone, setTimeZone] = useState(initial.timeZone);
   // Offered only for a Location that exists, whose setting the list gave.
   const [triesDrafts, setTriesDrafts] = useState(initial.triesDrafts);
+  const [answersQuestions, setAnswersQuestions] = useState(initial.answersQuestions);
+  const [houseGuidance, setHouseGuidance] = useState(initial.houseGuidance);
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
 
@@ -178,7 +212,13 @@ function LocationForm({
     setSubmitting(true);
     setError(undefined);
     try {
-      await onSubmit({ name, timeZone, ...(triesDrafts !== undefined && { triesDrafts }) });
+      await onSubmit({
+        name,
+        timeZone,
+        ...(triesDrafts !== undefined && { triesDrafts }),
+        ...(answersQuestions !== undefined && { answersQuestions }),
+        ...(houseGuidance !== undefined && { houseGuidance }),
+      });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Something went wrong");
     } finally {
@@ -219,6 +259,51 @@ function LocationForm({
               pulled on them before the Draft is published. Meant for a lab or a training bar, not a cafe in service. Turning it off ends the following of every Machine here.
             </p>
           </InfoTip>
+        </div>
+      )}
+      {answersQuestions !== undefined && (
+        <div className="flex items-center gap-2">
+          {/* Disabled on a server with no key for the model provider, where it would switch nothing on: its info tip says why. */}
+          <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} disabled={questionsAvailable === false} />
+          <Label htmlFor={`${id}-answers-questions`}>Questions are answered here via AI</Label>
+          <InfoTip label="About answering Questions">
+            <p>
+              A barista can ask the built-in assistant a Question on the tablet of a Machine here. Switched on, each Question asked here is sent to Anthropic, the model
+              provider, with what the built-in assistant reads to answer it: the Machine&apos;s state and Workflow, its Shots with their notes and barista names, this
+              Location&apos;s Recipes and Bean Batches, and whatever else it looks up in the Library and the records, other Locations&apos; included. It only reads, and is
+              given no account&apos;s name or email address.
+            </p>
+            {questionsAvailable === false && (
+              <p>
+                This server has no key for the model provider (ANTHROPIC_API_KEY), so this can&apos;t be changed: no Question is answered and no tablet offers Ask until
+                whoever runs it sets one.
+              </p>
+            )}
+          </InfoTip>
+        </div>
+      )}
+      {houseGuidance !== undefined && (
+        <div className="grid gap-2">
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`${id}-house-guidance`}>House Guidance</Label>
+            <InfoTip label="About House Guidance">
+              <p>
+                This Location&apos;s own text, added to every Question asked here after the built-in assistant&apos;s own instructions, such as &quot;We serve only light-roast
+                specialty coffee; advice should favour higher extraction.&quot; The next Question asked here uses it as saved. Every account can read it.
+              </p>
+            </InfoTip>
+          </div>
+          <Textarea
+            id={`${id}-house-guidance`}
+            value={houseGuidance}
+            onChange={(event) => setHouseGuidance(event.target.value)}
+            maxLength={MAX_HOUSE_GUIDANCE_LENGTH}
+            rows={5}
+            aria-describedby={`${id}-house-guidance-length`}
+          />
+          <p id={`${id}-house-guidance-length`} className="text-sm text-muted-foreground">
+            {houseGuidance.length} of {MAX_HOUSE_GUIDANCE_LENGTH} characters
+          </p>
         </div>
       )}
       <div className="flex gap-2">

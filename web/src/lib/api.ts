@@ -147,6 +147,13 @@ export interface Location {
    * Absent where a Location is named beside something else, and from the previous release's answer during a deploy (ADR-0025).
    */
   triesDrafts?: boolean;
+  /**
+   * Whether the built-in assistant answers Questions asked on the tablets of its Machines (#771), and its House Guidance,
+   * the Location's own text added to every Question asked there, empty for none: as the Locations list gives them.
+   * Absent where `triesDrafts` is.
+   */
+  answersQuestions?: boolean;
+  houseGuidance?: string;
 }
 
 /** How a Machine's identity stands: decided at each connection, or by an Admin entering its hardware. */

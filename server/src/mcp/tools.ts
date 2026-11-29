@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import type { ToolOptions } from "@nestjs/mcp";
+import { TOOL_EXTRAS, type ToolExtras } from "./budget.js";
 import { DraftsTools } from "./drafts.tools.js";
 import { LibraryChangesTools } from "./library-changes.tools.js";
 import { LibraryTools } from "./library.tools.js";
@@ -45,13 +46,25 @@ export interface ToolDefinition {
   readOnly: boolean;
 }
 
+/** A tool as its class declares it: the class and method that carry it out, what the MCP module is told of it, and what it is not. */
+export interface DeclaredTool {
+  provider: (typeof TOOL_PROVIDERS)[number];
+  /** The method's name on the class. */
+  method: string;
+  name: string;
+  options: ToolOptions;
+  /** Whether it only reads (`readOnlyHint`). */
+  readOnly: boolean;
+  extras: ToolExtras;
+}
+
 /**
- * Every tool the MCP endpoint offers, as its own declaration (`BudgetedTool`)
- * gives it, in the order declared: read off the classes, with no server
- * started. The documentation site builds its Assistant tools page from
- * these, through the compiled server.
+ * Every tool, as its own declaration (`BudgetedTool`) gives it, in the order
+ * declared: read off the classes, with no server started. The MCP endpoint's
+ * tools, the site's reference and what the built-in assistant is offered
+ * (`InProcessTools`) all come from these, so none is listed anywhere else.
  */
-export function toolDefinitions(): ToolDefinition[] {
+export function declaredTools(): DeclaredTool[] {
   return TOOL_PROVIDERS.flatMap((provider) => {
     const prototype: object = provider.prototype;
     return Object.getOwnPropertyNames(prototype).flatMap((key) => {
@@ -59,8 +72,18 @@ export function toolDefinitions(): ToolDefinition[] {
       if (typeof method !== "function") return [];
       const primitive = Reflect.getOwnMetadata(PRIMITIVE, method) as { kind: string; options: ToolOptions } | undefined;
       if (primitive?.kind !== "tool") return [];
-      const { name, title, description, annotations } = primitive.options;
-      return [{ name: name ?? key, title: title ?? "", description: description ?? "", readOnly: annotations?.readOnlyHint === true }];
+      const extras = (Reflect.getOwnMetadata(TOOL_EXTRAS, method) as ToolExtras | undefined) ?? { viewers: true };
+      const { options } = primitive;
+      return [{ provider, method: key, name: options.name ?? key, options, readOnly: options.annotations?.readOnlyHint === true, extras }];
     });
   });
+}
+
+/**
+ * Every tool the MCP endpoint offers, as the documentation site lists it,
+ * which builds its Assistant tools page from these, through the compiled
+ * server.
+ */
+export function toolDefinitions(): ToolDefinition[] {
+  return declaredTools().map(({ name, options, readOnly }) => ({ name, title: options.title ?? "", description: options.description ?? "", readOnly }));
 }

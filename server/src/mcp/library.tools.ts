@@ -598,6 +598,7 @@ export class LibraryTools {
 
   @BudgetedTool({
     name: "find_library_items",
+    reads: "library",
     title: "Find Library items",
     description: `Finds the Library's items of one kind, a page at a time, as the management interface lists them, by Location and name, and a Bean Batch by its Batch Code: Beans, Bean Batches, Profiles, Grinders, Baskets, Tools or Recipes. It gives the items that are not Archived, and with archived true the Archived ones alone, never both at once, each saying when it was Archived and what Archived it (archivedAt, archivedBy), from its history, both null where it doesn't say. Recipes come by Location, in Recipe Slot order, then those in no slot, each with its Reference Shot, and its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none. list_location_batches lists one Location's Bean Batches with the Recipes there that name each. ${ITEMS} ${PAGED} ${TIMES}`,
     inputSchema: findInput,
@@ -659,6 +660,7 @@ export class LibraryTools {
 
   @BudgetedTool({
     name: "get_library_item",
+    reads: "library",
     title: "Get a Library item",
     description: `Reads one Library item as the management interface shows it, by its kind and id, and when asked for, its history, such as what changed on a Recipe today and who changed it. An Archived item says when it was Archived and what Archived it (archivedAt, archivedBy), both null while it is not Archived. A Bean Batch comes with the Recipes that name it (recipes), at any Location, each with its Location and Recipe Slot: what a Batch Move or a finish affects. A Bean, with those naming it or any of its Bean Batches, a Grinder, a Basket and a Tool come with theirs too, as a Profile's come from get_profile_versions: the Recipes set_archived would leave naming an item offered nowhere. A Recipe names its Bean Batch (uses.beanBatch) by its roast date and batchCode, its Batch Code, null where it has none, beside its Bean (uses.bean). ${ITEMS} Each version of its history gives the fields an edit set, its first the item joining the Library; a Lost Edit among them (lost) gives the value of a field that did not apply and the edit it lost to (lostTo). historyField gives only the edits that set one field, such as a Recipe's grindSetting, its first among them. limit and offset page its history. ${PAGED} ${TIMES}`,
     inputSchema: getInput,
@@ -684,6 +686,7 @@ export class LibraryTools {
 
   @BudgetedTool({
     name: "get_profile_versions",
+    reads: "library",
     title: "Get a Profile's versions",
     description: `Reads a Profile's Profile Versions, as its page in the management interface lists them: each set of steps the Profile has had, numbered in the order they joined it, with which is current, when and by whom each was saved, where each is shown and how many Shots are on each; its history, each change of its current version, the newest first, with the version, when, the account that made it or the Machine it was saved or reset on, and for an attach the Profile it came from; the Recipes that name the Profile, with the Machines that have each loaded now; and the Machines whose Workflow still holds an earlier version with no Recipe loaded. The Profile is named by its own id or by Decaid's id of any of its versions. get_library_item reads each version's steps by its Decaid id, and simulate_profile runs each on the same puck to compare them. Times are in UTC.`,
     inputSchema: profileVersionsInput,
@@ -702,6 +705,7 @@ export class LibraryTools {
 
   @BudgetedTool({
     name: "list_location_batches",
+    reads: "batches",
     title: "List a Location's Bean Batches",
     description: `Lists the Bean Batches at one Location, a page at a time, as the Location's page in the management interface lists them: those there now, none finished there or moved away from it entirely, Archived or of an Archived Bean, the latest roasted first. Each has its Bean, roast date and Batch Code; its Remaining Weight there (remainingWeight), null where it is untracked there, which is not 0; the weight its count there starts from (entered); the Shots pulled there since and the coffee they used (used); what Batch Moves have brought there and taken away since (moved); what the bar on the batch's page is measured against there (measuredAgainst); and the Recipes at the Location that name it, with each one's Recipe Slot. Every number is that Location's own: a batch at two Locations is in each one's list with that Location's weight, Shots and moves. find_shots with beanBatchId and locationId lists a batch's Shots there, get_library_item reads a batch at every Location it is at, with every Recipe that names it, and find_library_items lists batches across Locations. ${PAGED} Times are ISO 8601 with the Location's offset.`,
     inputSchema: locationBatchesInput,

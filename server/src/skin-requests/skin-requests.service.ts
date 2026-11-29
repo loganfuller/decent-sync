@@ -5,6 +5,7 @@ import { BatchScansService, type Scanned, TRY_AGAIN } from "../library/batch-sca
 import { INTAKE_TRANSACTION, lockHeldMachine } from "../library/intake.js";
 import { RecipeEditsService } from "../library/recipe-edits.service.js";
 import { PrismaService } from "../prisma.service.js";
+import { type AskedQuestion, QuestionsService } from "../questions/questions.service.js";
 import { type DueCopy, recipeReference, referenceCopiesDue } from "../shots/location-references.js";
 import { type AskingTablet, locationShot, locationShots } from "../shots/location-shots.js";
 import { ShotEditsService } from "../shots/shot-edits.service.js";
@@ -58,6 +59,12 @@ import type { Identity } from "../sync/identity.js";
 // make later. Its answer may still be lost on the way, as when the
 // connection closes meanwhile, so a plugin that sent the request and has no
 // answer can't tell its Skin whether it was made.
+//
+// `question` puts a barista's Question to the built-in assistant (ticket
+// #771, ADR-0039): it is stored here, in the transaction that finds
+// Questions offered to the Machine, and answered at once with its id and its
+// Conversation's. Its answer is not this request's: the gateway has it
+// answered afterwards, in pieces (`Answered.question`).
 
 /** How many times a scanned batch is brought anew where its Locations changed under it, before the request is left unanswered. */
 const BRING_ATTEMPTS = 5;
@@ -70,6 +77,12 @@ export interface AskingConnection {
   identity: Identity;
 }
 
+/** A request's answer, and, for a Question it stored, that Question, which is still to be answered. */
+export interface Answered {
+  answer: SkinAnswer;
+  question?: AskedQuestion;
+}
+
 @Injectable()
 export class SkinRequestsService {
   constructor(
@@ -77,6 +90,7 @@ export class SkinRequestsService {
     private readonly recipeEdits: RecipeEditsService,
     private readonly shotEdits: ShotEditsService,
     private readonly batchScans: BatchScansService,
+    private readonly questions: QuestionsService,
   ) {}
 
   /**
@@ -85,7 +99,42 @@ export class SkinRequestsService {
    * this instance is told: the request has no answer, and the connection is
    * to be ended.
    */
-  async answer(connection: AskingConnection, request: SkinRequest): Promise<SkinAnswer | null> {
+  async answer(connection: AskingConnection, request: SkinRequest): Promise<Answered | null> {
+    if (request.ask !== "question") {
+      const answer = await this.answerNow(connection, request);
+      return answer && { answer };
+    }
+    const { text, language, barista = null, shotId = null } = request;
+    const outcome = await this.ask(connection, { text, language, barista, shotId });
+    if (outcome === null) return null;
+    const answer = { type: "answer", id: request.id, ask: "question" } as const;
+    if ("refused" in outcome) return { answer: { ...answer, refused: outcome.refused } };
+    return { answer: { ...answer, result: { questionId: outcome.question.id, conversationId: outcome.question.conversationId } }, question: outcome.question };
+  }
+
+  /**
+   * Stores a Question asked on the connection's tablet (ticket #771), where
+   * Questions are offered to its Machine: it is served, its Location answers
+   * them, and the server has a key for the model provider; or says why it
+   * is refused; or null as `answer` gives it. Whether they are offered and
+   * the Question's row are of one transaction, which holds the Machine's row
+   * as a choice of a Reference Shot does (`chooseReference`), so a Question
+   * is stored only for the connection holding a Machine at that Location as
+   * it commits, with the Location it was at.
+   */
+  private ask(connection: AskingConnection, asked: { text: string; language: string; barista: string | null; shotId: string | null }): Promise<{ question: AskedQuestion } | { refused: SkinRefusal } | null> {
+    return this.prisma.$transaction(async (tx) => {
+      if (!(await lockHeldMachine(tx, connection))) return null;
+      const status = await this.status(tx, connection);
+      if (status === null) return null;
+      if (status.notServed !== undefined || status.location === null) return { refused: status.notServed ?? "captureOnly" };
+      if (status.questions !== true) return { refused: "questionsNotOffered" };
+      return { question: await this.questions.store(tx, { machineId: connection.machineId, tabletId: connection.tabletId, locationId: status.location.id, ...asked }) };
+    }, INTAKE_TRANSACTION);
+  }
+
+  /** Answers a request whose answer is all there is to it: every ask but a Question. */
+  private async answerNow(connection: AskingConnection, request: Exclude<SkinRequest, { ask: "question" }>): Promise<SkinAnswer | null> {
     const answer = { type: "answer", id: request.id } as const;
     switch (request.ask) {
       case "status": {
@@ -256,13 +305,15 @@ export class SkinRequestsService {
 
   /**
    * Whether the connection's Machine is served, with its Machine and the
-   * Location it is at now. A mismatched connection reports hardware that is
+   * Location it is at now, and whether Questions are offered to it: it is
+   * served, its Location answers them, and the server has a key for the
+   * model provider (ticket #771). A mismatched connection reports hardware that is
    * a Pending Machine's or another Machine's, so it is not its token's
    * Machine's own: it is told so, and named neither.
    */
   private async status(db: Prisma.TransactionClient, { sessionId, machineId, identity }: AskingConnection): Promise<SkinStatus | null> {
-    const [machine] = await db.$queryRaw<{ name: string; sharing: boolean; locationId: string | null; locationName: string | null }[]>`
-      SELECT machines.name, machines.sharing, locations.id AS "locationId", locations.name AS "locationName"
+    const [machine] = await db.$queryRaw<{ name: string; sharing: boolean; locationId: string | null; locationName: string | null; answersQuestions: boolean | null }[]>`
+      SELECT machines.name, machines.sharing, locations.id AS "locationId", locations.name AS "locationName", locations.answers_questions AS "answersQuestions"
       FROM machines
       LEFT JOIN LATERAL (
         SELECT location_id FROM location_assignments WHERE machine_id = machines.id ORDER BY effective_from DESC LIMIT 1
@@ -270,9 +321,10 @@ export class SkinRequestsService {
       LEFT JOIN locations ON locations.id = latest.location_id
       WHERE machines.id = ${machineId}::uuid AND machines.connected_session_id = ${sessionId}::uuid`;
     if (!machine) return null;
-    if (identity.kind === "mismatch") return { served: false, notServed: "hardwareMismatch", machine: null, location: null };
+    if (identity.kind === "mismatch") return { served: false, notServed: "hardwareMismatch", machine: null, location: null, questions: false };
     const location = machine.locationId === null || machine.locationName === null ? null : { id: machine.locationId, name: machine.locationName };
     const served = machine.sharing && location !== null;
-    return { served, ...(served ? {} : { notServed: "captureOnly" as const }), machine: { id: machineId, name: machine.name }, location };
+    const questions = served && this.questions.enabled && machine.answersQuestions === true;
+    return { served, ...(served ? {} : { notServed: "captureOnly" as const }), machine: { id: machineId, name: machine.name }, location, questions };
   }
 }

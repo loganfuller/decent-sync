@@ -6,8 +6,9 @@ description: "What the plugin is and does on a tablet: what it sends, what it wr
 The Decent Sync plugin runs inside Decaid on each machine's tablet. It sends
 the server everything the tablet records, writes the shared Library and
 Recipes back to the tablet, with a rating or note given to one of the
-tablet's Shots through the server, and answers a Skin on the tablet about
-what the server holds.
+tablet's Shots through the server, answers a Skin on the tablet about
+what the server holds, and passes a barista's Question from a Skin to the
+server and the built-in assistant's answer back.
 
 [Install the plugin](../../get-started/install-the-plugin/) has what the
 tablet needs, installing the plugin and connecting it to the server.
@@ -155,7 +156,7 @@ is changed in Decaid on the tablet too
   Each tablet needs its own approval.
 
 Only a new permission needs approval. A release that adds endpoints for a
-Skin, as 1.10.0 adds `status`, `changes`, `shots`, `shot` and `reference`, installs by itself: Decaid compares the permissions of the installed plugin and the
+Skin, as 1.10.0 adds `status`, `changes`, `shots`, `shot` and `reference`, and the release with Questions adds `ask` and `answers`, installs by itself: Decaid compares the permissions of the installed plugin and the
 update, and nothing else of their manifests (`_addedPermissions` in Decaid's
 `plugin_source_service.dart`, read at v0.9.1 and v0.9.2). A tablet on Decaid
 v0.9.1 updated from 1.9.0 to 1.10.0 on its update check, with nothing to
@@ -280,6 +281,19 @@ flushing or pouring water.
   Edit changed is sent naming the edit, and a plugin list or plugin settings
   a Software Action changed naming the action, for the Machine's Settings
   History.
+- **A barista's Question**, when a Skin asks one on the plugin's `ask`
+  endpoint: the Question, the language to answer in, and, where the Skin
+  gave them, the barista's name and the id of the Shot on screen. The server
+  stores it and answers through the built-in assistant, sending the answer
+  back in pieces, which the plugin passes on to the Skin on its `answers`
+  endpoint as they arrive. The plugin keeps nothing of a Question or its
+  answer, and writes nothing to the tablet for one. It sends none while it
+  isn't connected, none longer than 1,000 characters, and none to a server
+  of the release before Questions
+  ([Asking a Question](../../technical/skin-authors/#asking-a-question)).
+  Whether a Question is answered is the server's to say: only where it has
+  a key for the model provider and the Machine's Location answers Questions
+  ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
 
 ## What it writes to the tablet
 

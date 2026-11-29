@@ -113,6 +113,7 @@ export class SimulationTools {
 
   @BudgetedTool({
     name: "simulate_profile",
+    reads: "simulation",
     title: "Simulate a Profile",
     description: SIMULATION,
     inputSchema: simulateInput,
