@@ -80,12 +80,14 @@ test("an Admin switches on that Questions are answered at a Location, told what 
   // Off until an Admin switches it on, with no House Guidance.
   await expect(questions).not.toBeChecked();
   await expect(form.getByLabel("House Guidance", { exact: true })).toHaveValue("");
-  // What switching it on sends, said on the page and tied to the switch.
-  await expect(questions).toHaveAccessibleDescription(/each Question asked here is sent to Anthropic, the model provider, with what the built-in assistant reads to answer it/);
-  await expect(questions).toHaveAccessibleDescription(/its Shots with their notes and barista names/);
-  await expect(questions).toHaveAccessibleDescription(/no account's name or email address/);
-  // This server has no key for the provider, which the page says where the switch is.
-  await expect(form.getByRole("note")).toContainText("no key for the model provider (ANTHROPIC_API_KEY)");
+  // What switching it on sends, and that this server has no key for the provider, behind the info icon beside the switch.
+  await expectTip(
+    form,
+    "answering Questions",
+    /each Question asked here is sent to Anthropic, the model provider, with what the built-in assistant reads to answer it.*its Shots with their notes and barista names.*no account's name or email address.*no key for the model provider \(ANTHROPIC_API_KEY\)/s,
+  );
+  // Nothing of it is on the form itself.
+  await expect(form).not.toContainText("Anthropic");
   await expectTip(form, "House Guidance", /^This Location's own text, added to every Question asked here/);
 
   await questions.click();

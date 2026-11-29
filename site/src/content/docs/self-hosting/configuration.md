@@ -70,7 +70,8 @@ It is off until two things are done:
 
 Without a key, the feature is absent: no Question is answered, no tablet
 offers asking whatever a Location's switch says, the provider is asked
-nothing, and a Location's form says the server has no key.
+nothing, and the info icon beside a Location's switch says the server has no
+key.
 
 - **The server must reach the provider.** It makes HTTPS requests to
   `api.anthropic.com`, or requests to `ANTHROPIC_BASE_URL` where you set

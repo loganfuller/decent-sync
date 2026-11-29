@@ -262,22 +262,20 @@ function LocationForm({
         </div>
       )}
       {answersQuestions !== undefined && (
-        <div className="grid gap-2">
-          <div className="flex items-center gap-2">
-            <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} aria-describedby={`${id}-questions-sent`} />
-            <Label htmlFor={`${id}-answers-questions`}>Questions are answered here</Label>
-          </div>
-          <p id={`${id}-questions-sent`} className="text-sm text-muted-foreground">
-            A barista can ask the built-in assistant a Question on the tablet of a Machine here. Switched on, each Question asked here is sent to Anthropic, the model provider,
-            with what the built-in assistant reads to answer it: the Machine&apos;s state and Workflow, its Shots with their notes and barista names, this Location&apos;s
-            Recipes and Bean Batches, and whatever else it looks up in the Library and the records, other Locations&apos; included. It only reads, and is given no
-            account&apos;s name or email address.
-          </p>
-          {questionsAvailable === false && (
-            <p className="text-sm text-muted-foreground" role="note">
-              This server has no key for the model provider (ANTHROPIC_API_KEY), so no Question is answered and no tablet offers Ask until whoever runs it sets one.
+        <div className="flex items-center gap-2">
+          <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} />
+          <Label htmlFor={`${id}-answers-questions`}>Questions are answered here</Label>
+          <InfoTip label="About answering Questions">
+            <p>
+              A barista can ask the built-in assistant a Question on the tablet of a Machine here. Switched on, each Question asked here is sent to Anthropic, the model
+              provider, with what the built-in assistant reads to answer it: the Machine&apos;s state and Workflow, its Shots with their notes and barista names, this
+              Location&apos;s Recipes and Bean Batches, and whatever else it looks up in the Library and the records, other Locations&apos; included. It only reads, and is
+              given no account&apos;s name or email address.
             </p>
-          )}
+            {questionsAvailable === false && (
+              <p>This server has no key for the model provider (ANTHROPIC_API_KEY), so no Question is answered and no tablet offers Ask until whoever runs it sets one.</p>
+            )}
+          </InfoTip>
         </div>
       )}
       {houseGuidance !== undefined && (
