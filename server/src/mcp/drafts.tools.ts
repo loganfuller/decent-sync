@@ -246,6 +246,7 @@ export class DraftsTools {
 
   @BudgetedTool({
     name: "list_drafts",
+    viewers: false,
     title: "List Drafts",
     description: `Lists every Draft, the one saved last first, each with what it will publish as and who saved it last. ${DRAFTS}`,
     outputSchema: listOutput,
@@ -258,6 +259,7 @@ export class DraftsTools {
 
   @BudgetedTool({
     name: "get_draft",
+    viewers: false,
     title: "Read a Draft",
     description: `Reads a Draft: its whole profile, as Decaid reads one, what it will publish as, who saved it last, how many times it has been saved, its checks, whether a Machine follows it and has its steps, the Machines that can, and its Trial Shots. ${DRAFTS} ${TRYING}`,
     inputSchema: z.object({ id: id.describe("The Draft."), trialId: id.optional().describe("One of its Trial Shots' trialId, to read the steps that Shot ran as trial.") }),
@@ -339,6 +341,7 @@ export class DraftsTools {
 
   @BudgetedTool({
     name: "simulate_draft",
+    viewers: false,
     title: "Simulate a Draft",
     description: `Simulates a Draft as simulate_profile simulates a Library Profile, on the same simulated machine of each model, taking the same puck, dose, stop-at weight, model and curves, and answering the same, with the Draft named in place of the Profile: on the model of the Profile it was started from, where none is asked for, else a DE1, or a Bengle where every Machine of the account is one. Its checks are get_draft's with those of the run. ${DRAFTS}`,
     inputSchema: simulateDraftInput,

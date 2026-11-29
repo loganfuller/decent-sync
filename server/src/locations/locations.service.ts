@@ -16,6 +16,10 @@ export interface LocationView {
 export interface LocationSettingsView extends LocationView {
   /** Whether Drafts may be tried here (ADR-0032): only its Machines can follow a Draft. Off unless an Admin turned it on. */
   triesDrafts: boolean;
+  /** Whether the built-in assistant answers Questions asked on its Machines' tablets (ADR-0039). Off unless an Admin switched it on. */
+  answersQuestions: boolean;
+  /** Its House Guidance: its own text added to every Question asked there, empty for none. */
+  houseGuidance: string;
 }
 
 export function viewLocation(location: Location): LocationView {
@@ -23,7 +27,8 @@ export function viewLocation(location: Location): LocationView {
 }
 
 export function viewLocationSettings(location: Location): LocationSettingsView {
-  return { ...viewLocation(location), triesDrafts: location.triesDrafts };
+  const { triesDrafts, answersQuestions, houseGuidance } = location;
+  return { ...viewLocation(location), triesDrafts, answersQuestions, houseGuidance };
 }
 
 @Injectable()

@@ -479,6 +479,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "list_machines",
+    reads: "machines",
     title: "List Machines",
     description: `Lists every Machine, by name, with its model, such as DE1PRO or Bengle: ${listedNote(LAST_SHOT)} ${MACHINE_TIMES}`,
     outputSchema: machinesOutput,
@@ -492,6 +493,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "get_machine",
+    reads: "machines",
     title: "Get a Machine",
     description: `One Machine: its Workflow, Machine Settings, its tablet's Tablet Settings, its Location History, its sharing status, and the versions on its tablet, besides what list_machines gives: ${listedNote(LAST_SHOT_BRIEFLY)} Its Workflow, what it is set up to do next, with who made its latest change, is summarised; raw adds it whole, to hundredths. ${WORKFLOW_SUMMARY} ${WORKFLOW_CAUSE} Its Machine Settings (machineSettings, advancedSettings, machineCalibration, its flow calibration, and sensorCalibration) and its tablet's Tablet Settings (appSettings, and presenceSettings, when it sleeps and wakes) are each as Decaid sent it, by Decaid's field names and in its units, as edit_machine_settings lists them, sleepTimeoutMinutes and a wake schedule's keepAwakeFor in minutes, kept while later reports are unavailable (available false), with utcOffsetMinutes, the tablet's offset, for a value whose times have none; null for one never reported. ${AS_OF} Its sharing status gives how many Library changes its tablet is due (waiting, null while it is written nothing), the last it applied, and those it refused, with Decaid's answer. ${MACHINE_TIMES}`,
     inputSchema: machineInput,
@@ -538,6 +540,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "get_machine_reports",
+    reads: "machines",
     title: "Get what a Machine's tablet reports",
     description: `What one Machine's tablet last reported besides its settings and its Library: its scale, sensors, paired devices, plugins and Skins, each collection asked for, all five if none. ${REPORTS_NOTE} Times are ISO 8601 with the offset of the time zone of the Location the Machine was at then, or UTC's while it was at none.`,
     inputSchema: reportsInput,
@@ -561,6 +564,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "get_machine_activity",
+    reads: "activity",
     title: "Get a Machine's activity",
     description: `What happened on one Machine over a time range, by its tablet's clock: its Workflow changes as a dial-in trail, its Loaded Recipes and its Machine States, each list latest first. Times are given with the offset of the Location it was at then. Each list counts what was in effect at any time in the range, so its last (oldest) entry, on its last page, may date from the range's start or before: what was in effect as it began. limit and offset page each list, and kinds asks for some of them alone. ${PAGED} ${DIAL_IN_TRAIL} ${WORKFLOW_SUMMARY} ${WORKFLOW_CAUSE} ${PLUGIN_CHANGE} A Machine State lasts until the next one reported.`,
     inputSchema: activityInput,
@@ -585,6 +589,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "get_machine_use",
+    reads: "activity",
     title: "Get a Machine's use",
     description: `How much one Machine was used over a time range, by day or by hour: how many Shots, Steam Records, flushes and hot water pours it made, and how long it spent in each Machine State. ${USE_NOTE}`,
     inputSchema: useInput,
@@ -602,6 +607,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "list_settings_edits",
+    reads: "settings",
     title: "List a Machine's Settings Edits",
     description: `One Machine's Settings Edits, newest first: who made each and when, its fields' values before and after, and what came of it. ${SETTINGS_EDIT_NOTE} ${PAGED} ${MACHINE_TIMES}`,
     inputSchema: settingsEditsInput,
@@ -620,6 +626,7 @@ export class MachinesTools {
 
   @BudgetedTool({
     name: "list_settings_history",
+    reads: "settings",
     title: "List a Machine's Settings History",
     description: `One Machine's Settings History, newest first: each change of what its tablet reported for its Machine Settings, Tablet Settings, plugins, Skins, paired devices, scale and sensors, whatever made it. ${HISTORY_COLLECTIONS} Each change gives each field changed, before and after, as compared: by Decaid's field names and in its units, as get_machine gives them; a wake schedule as schedules/ and its id, added, changed or removed, with its time, daysOfWeek, enabled and keepAwakeFor in minutes; the sensor calibration by target (flow, pressure, temperature), its measured value; a plugin, paired device or sensor by its id, a paired device without how it is connected now. ${LEFT_OUT} settingsEdit is the Settings Edit that made the change, by its id in list_settings_edits, with who made it, named to Admins only; null for a change made outside Decent Sync, on the tablet, by another app or by the machine itself, which is tied to no person. A read-back of an edit that also holds changes made outside it gives two changes of one id. receivedAt is when the server received the change: about 30 to 60 s after it was made, later while the Machine was busy, and within a day for the sensor calibration. The first value of each collection, where its history begins, is no change: get_machine with at gives it for the Machine Settings and Tablet Settings. Brief changes, a field changed from outside Decent Sync and changed back within about 2 minutes, such as the refill kit Decaid shows on automatic after the machine reconnects, or a scale left out of the paired devices while it connects, are left out unless includeBrief, and then are one change with backAt, when it changed back. ${PAGED} Times are ISO 8601 with the offset of the time zone of the Location the Machine was at then, or UTC's while it was at none.`,
     inputSchema: historyInput,

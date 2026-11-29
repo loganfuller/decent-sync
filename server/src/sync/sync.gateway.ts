@@ -4,7 +4,6 @@ import type { Duplex } from "node:stream";
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import {
-  BATCH_SCANS_WIRE_REVISION,
   ANOTHER_ITEMS_RECORD,
   LIBRARY_ITEM_KINDS,
   RECORD_CHANGED,
@@ -31,6 +30,8 @@ import {
   MISSED_HEARTBEATS,
   PROTOCOL_VERSION,
   type PluginMessage,
+  QUESTIONS_WIRE_REVISION,
+  type QuestionPiece,
   Reassembly,
   type ReferenceCopy,
   type ReferencesHeld,
@@ -85,6 +86,7 @@ import { SettingsEditsService } from "../settings-edits/settings-edits.service.j
 import { SoftwareActionsService } from "../software-actions/software-actions.service.js";
 import { ShotEditsService } from "../shots/shot-edits.service.js";
 import { ShotsService } from "../shots/shots.service.js";
+import { type AskedQuestion, QuestionsService } from "../questions/questions.service.js";
 import { SkinRequestsService } from "../skin-requests/skin-requests.service.js";
 import { SteamRecordsService } from "../steam-records/steam-records.service.js";
 import { hashSecret } from "../secrets.js";
@@ -302,6 +304,7 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly liveViews: LiveViews,
     private readonly skinRequests: SkinRequestsService,
     private readonly shotEdits: ShotEditsService,
+    private readonly questions: QuestionsService,
     notifications: Notifications,
   ) {
     notifications.subscribe("machine_access", (machineId) => void this.check(this.live.of(machineId)));
@@ -378,6 +381,8 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
     const grace = setTimeout(() => {
       for (const session of sessions) session.socket.terminate();
     }, 1_000);
+    // A Question being answered is ended, and stored as failed with what was written, rather than waited for.
+    this.questions.stop();
     // A hello still being accepted may yet give its session a Machine, so the
     // Machines held are known only once every hello has finished.
     while (this.inFlight.size > 0) await Promise.all(this.inFlight);
@@ -635,8 +640,8 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
 
   /**
    * Answers a request the plugin makes for a Skin (ADR-0030), once. The ask
-   * that brings a scanned Bean Batch came with a wire revision
-   * (BATCH_SCANS_WIRE_REVISION, ticket #708), so one from a plugin behind
+   * that puts a Question came with a wire revision
+   * (QUESTIONS_WIRE_REVISION, ticket #771), so one from a plugin behind
    * it, which no plugin sends, is a protocol error. One from a connection that no longer holds its
    * Machine, as once another hello took it and before this instance was
    * told, has no answer: the connection is ended as that notification ends
@@ -648,10 +653,15 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
    * whose answer is longer than a plugin puts back together
    * (MAX_MESSAGE_LENGTH), as a page of Shots whose names someone made
    * enormous, which would have its plugin drop the connection each time.
+   *
+   * A Question is answered at once too, with its id, once it is stored. The
+   * built-in assistant's answer to it follows, after this request's turn
+   * among the connection's frames, so a long answer holds up nothing the
+   * tablet sends (`answerQuestion`).
    */
   private async request(session: Session, request: SkinRequest): Promise<void> {
-    if (request.ask === "bringBatch" && !peerHasWireRevision(session.wireRevision!, BATCH_SCANS_WIRE_REVISION)) {
-      return this.refuse(session, "protocol_error", "A plugin at this wire revision asks for no Bean Batch to be brought");
+    if (request.ask === "question" && !peerHasWireRevision(session.wireRevision!, QUESTIONS_WIRE_REVISION)) {
+      return this.refuse(session, "protocol_error", "A plugin at this wire revision asks no Question");
     }
     const waiting = session.sender?.waitingBytes ?? 0;
     if (waiting > MAX_WAITING_BYTES) {
@@ -660,17 +670,36 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
       return;
     }
     session.unanswering = false;
-    const answer = await this.skinRequests.answer(
+    const answered = await this.skinRequests.answer(
       { sessionId: session.id, machineId: session.machine!.id, tabletId: session.live!.tabletId, identity: session.identity! },
       request,
     );
-    if (answer === null) return this.check([session.live!]);
+    if (answered === null) return this.check([session.live!]);
+    const { answer, question } = answered;
     const text = encode(answer);
     if (text.length > MAX_MESSAGE_LENGTH) {
       this.logger.warn(`Left a request of ${this.describe(session)} unanswered: its answer, of ${text.length} characters, is longer than its plugin takes`);
       return;
     }
     this.sendCounted(session, answer, text);
+    if (question) this.answerQuestion(session, question);
+  }
+
+  /**
+   * Has the built-in assistant answer a Question the connection's tablet
+   * asked (ticket #771, ADR-0039), sending each piece of the answer on that
+   * connection as it comes, after the request's own answer, which gave the
+   * Question's id. It runs apart from the connection's frames, which go on
+   * being handled meanwhile, and to its end whether or not the connection
+   * lasts: a piece for a connection that has closed is dropped, and the
+   * answer is stored all the same. Pieces go through the connection's
+   * `Sender`, as an answer does, each a small message.
+   */
+  private answerQuestion(session: Session, question: AskedQuestion): void {
+    const push = (piece: QuestionPiece) => {
+      if (!session.closing) session.sender?.send(encode(piece));
+    };
+    void this.track(this.questions.answer(question, push));
   }
 
   /**

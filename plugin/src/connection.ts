@@ -32,7 +32,7 @@ import { SoftwareActions } from "./software-actions.js";
 import { ShotEdits } from "./shot-edits.js";
 import { ShotCapture } from "./shots.js";
 import { ReferenceCopies } from "./reference-copies.js";
-import { tellBatch, tellConnection, tellReference } from "./skin-api.js";
+import { tellAnswer, tellBatch, tellConnection, tellReference } from "./skin-api.js";
 import { SkinRequests } from "./skin-requests.js";
 import { tellSkins } from "./skins.js";
 import type { SyncSettings } from "./settings.js";
@@ -644,6 +644,10 @@ export class SyncConnection {
         break;
       case "answer":
         this.skinRequests.answered(message);
+        break;
+      case "questionPiece":
+        // Passed on as it arrives, and never kept: a Skin that was not listening has missed it.
+        tellAnswer(this.host, this.log, message);
         break;
       case "referenceCopy":
         // Kept in place of what its slot held, and never answered.

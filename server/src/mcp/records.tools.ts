@@ -587,6 +587,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "find_shots",
+    reads: "shots",
     title: "Find Shots",
     description: `Finds Shots, newest first, a page at a time, by Location, Machine, Library item, the Bean, profile and Barista each recorded, rating and time, each with how it went. ${SHOT_ROW} ${STOP_REASONS} ${SHOT_SPEC} Each filter's id is one these Shots give, or one get_shot, list_shot_values or find_library_items gives, such as a Bean's. ${SHOT_FILTERS} ${PAGED} ${timeZoneNote}`,
     inputSchema: findShotsInput,
@@ -611,6 +612,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "summarise_shots",
+    reads: "shots",
     title: "Summarise Shots",
     description: `Summarises the Shots find_shots finds for the same filters: how many and how they went, as one group or, with groupBy, by group. counts.shots is how many Shots a group's numbers cover. Left out of every number and counted apart are counts.unfinished, its Unfinished Shots, in which nothing poured, and counts.cleaningAndCalibration, by the profile's type recorded. The three add up to find_shots' total for the same filters and the group's. counts.awaitingValues is how many of counts.shots await their timeToFirstDrip and lastStep; they count as poured. numbers gives those it names: yieldAgainstTarget, yield weighed less target, in grams, negative under, none where the target is 0 or missing; duration in seconds, peakPressure in bar and peakFlow in ml/s, each leaving out the Preheat; ratio, yield over dose weighed, none where the dose is 0 or missing; rating (enjoyment), 0 to 10, two points a star of five, where above 0, as 0 is unrated, with rated, the share of counts.shots rated; grindSetting, where the setting recorded is wholly a decimal number, with its lowest and highest; tds and extractionYield, in %, as recorded; and timeToFirstDrip, seconds from the profile's start to ${FIRST_DRIP}, none where it never read 1 g. Each is a median with p25 and p75, between which the middle half fall, and shots, how many Shots had a value. They are null where none had. stoppedAtTarget is the share, 0 to 1, of the Shots that recorded a stop reason that were ${STOPPED_AT_TARGET}, with shots, how many recorded one, atTarget, and how many of the rest stopped byHand, in Decaid's app or through its API, machineEnded, error and other. lastStep gives shots, how many ended in a step of their Profile, and mostCommon, the ${LAST_STEPS} steps most of them ended in, each with its frame, from 0, name and shots. ${SHOT_GROUPS} By recipe, a group whose Recipe has a Reference Shot gives reference: that Shot's id and, as numbers, its own value of each number, a share as true or false and lastStep as one step. ${GROUP_SPEC} ${SHOT_BUCKETS} Pages and match are as find_shots'.`,
     inputSchema: summariseShotsInput,
@@ -636,6 +638,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "get_shot",
+    reads: "shots",
     title: "Get a Shot",
     description: `Reads a Shot: what it used, how it went, and its curves when asked for. ${SHOT_UNITS} ${EDIT_STANDING} grinderModel, basketName and grinderSetting are as recorded, as bean is. tds (total dissolved solids) and extractionYield are in %. ${STOPPED_BRIEFLY} ${SHOT_SPEC} ${SHOT_STEPS} Its steps, lastRecordedWeight, timeToFirstDrip and curves are timed in seconds from the start of its profile, after its Preheat, which shaded marks before 0 s, with the heater test's targets, left out of its duration and peaks. Its curves give pressure in bar, the pump's flow in ml/s, the scale's weight in grams and weightFlow in g/s, the rate coffee lands in the cup, and temperature in °C, at the group head, the closest to the coffee. ${CURVES_NOTE} window, from and until in seconds on the curves' axis, each included and defaulting to the first or last sample, gives only the readings in it, none for a window outside the Shot: every one if the response fits, otherwise each series thinned to as many as fit, as thinnedTo says, and of every curve where curves isn't given. Ask for a few seconds, as around the stop, to see every reading. ${timeZoneNote}`,
     inputSchema: getShotInput,
@@ -686,6 +689,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "get_shot_samples",
+    reads: "shots",
     title: "Get a Shot's samples",
     description: `Reads every sample of one Shot at full resolution, as columns, a page at a time, for analysis a thinned curve can't support, such as fitting a simulation to a Shot, comparing pucks across Shots, or studying the moments around a step change or the stop. It is not the way to read a Shot: get_shot, with its curves, or a window of a few seconds for every reading there, answers nearly every question at a fraction of the size. Use this only when every reading of a whole Shot is needed. ${SAMPLE_COLUMNS} The first page, at offset 0, also gives profile, the profile it ran, as its Workflow held it, whole but for its free text, such as its notes, which may be cut: its steps and targets as run, which may differ from the Library's Profile; stopReason; machineModel, as Decaid named the Machine's model, such as DE1Pro or Bengle; and its doses and yields in grams, targets as set and actuals as weighed. ${STOP_REASONS} Each page gives total, how many samples it has, offset and more before its columns, and holds as many samples as fit the response, or limit if fewer: the next page's offset is this one's plus its columns' length. A page holds about 290 samples, a little under a minute of a Shot, its Preheat included.`,
     inputSchema: getShotSamplesInput,
@@ -724,6 +728,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "list_shot_values",
+    reads: "shots",
     title: "List what Shots recorded",
     description: `Lists what find_shots finds Shots by, as the management interface's Shots page offers them: the Beans, by roaster and name, Baristas and profile titles Shots recorded, which find_shots' beanRoaster, beanName, barista and profileTitle filters match, each one alone with its match exact, a Barista given once, by the most recent spelling of the name, whatever its case and the spaces around it, as barista finds every such spelling, and the Library's Bean Batches, each with batchCode, its Batch Code, null where it has none, Grinders, Recipes and Baskets Shots are linked to, whose ids its beanBatchId, grinderId, recipeId and basketId filters take. A linked item's names are the Library's, and its archived says whether it is Archived, a Bean Batch's also where its Bean is: an Archived one is still listed and still found by, as Shots are history. Each list is sorted ignoring case, with null last for Shots that recorded none, or are linked to none. limit and offset page each list, and kinds asks for some of them alone. ${PAGED}`,
     inputSchema: shotValuesInput,
@@ -755,6 +760,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "find_steam_records",
+    reads: "steam",
     title: "Find Steam Records",
     description: `Finds Steam Records, newest first, a page at a time, by Location, Machine and time, each with its milk temperatures and steam settings. ${STEAM_UNITS} ${PAGED} ${timeZoneNote}`,
     inputSchema: findSteamRecordsInput,
@@ -775,6 +781,7 @@ export class RecordsTools {
 
   @BudgetedTool({
     name: "get_steam_record",
+    reads: "steam",
     title: "Get a Steam Record",
     description: `Reads a Steam Record: its milk temperatures, steam settings, and its curves when asked for, with the steam starting up, its pauses, puffs and purge marked. ${STEAM_UNITS} Its curves are timed in seconds from when it started steaming; shaded marks the time that isn't steaming, left out of its duration: Preparing, before 0 s, the steam starting up; Paused, the flow falling after a stop; Puffing, small puffs that keep the wand clear; Purge, clearing the wand after the last stop. milkTemperature is its probe's, in °C, its target the temperature its Workflow stops at; steamTemperature is the steam heater's, in °C; pressure is the steam's, in bar, and flow in ml/s. ${CURVES_NOTE} ${timeZoneNote}`,
     inputSchema: z.object({ id: id.describe("The Steam Record's id."), curves: steamCurves }),

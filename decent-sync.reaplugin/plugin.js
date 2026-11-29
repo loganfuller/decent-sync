@@ -1068,7 +1068,7 @@ var __decentSync = (() => {
 
   // ../protocol/src/index.ts
   var PROTOCOL_VERSION = 1;
-  var WIRE_REVISION = 7;
+  var WIRE_REVISION = 8;
   var FIRST_WIRE_REVISION = 1;
   function wireRevisionOf(message) {
     return message.wireRevision ?? FIRST_WIRE_REVISION;
@@ -1408,15 +1408,23 @@ var __decentSync = (() => {
     const uuid = "00000000-0000-0000-0000-000000000000";
     return utf8Length(relayedLiveFrame(uuid, uuid, live)) <= MAX_NOTIFICATION_BYTES;
   }
-  var SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch"];
+  var SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"];
   var MAX_SHOTS_PAGE = 50;
-  var BATCH_SCANS_WIRE_REVISION = 7;
+  var QUESTIONS_WIRE_REVISION = 8;
+  var MAX_QUESTION_LENGTH = 1e3;
+  var MAX_LANGUAGE_LENGTH = 35;
+  function isLanguageTag(value) {
+    return typeof value === "string" && value.length <= MAX_LANGUAGE_LENGTH && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(value);
+  }
   var MAX_SCANNED_TEXT_LENGTH = 2048;
   var MAX_BATCH_MATCHES = 20;
   var MAX_BARISTA_LENGTH = 200;
   var NOT_SERVED = ["captureOnly", "hardwareMismatch"];
   var BATCH_BROUGHT_OUTCOMES = ["moved", "added", "alreadyThere", "several", "noMatch"];
-  var SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived"];
+  var SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"];
+  var QUESTION_STEPS = ["locations", "library", "batches", "machines", "activity", "settings", "shots", "steam", "simulation"];
+  var QUESTION_ENDINGS = ["finished", "failed"];
+  var MAX_PIECE_TEXT_LENGTH = 2e3;
   var MAX_REFERENCE_COPY_BYTES = 1024 * 1024;
   var MAX_REFERENCE_VERSION_LENGTH = 128;
   var MAX_SHOT_RATING = 10;
@@ -1678,11 +1686,18 @@ var __decentSync = (() => {
               }
             });
           }
+          if (object3.ask === "question") {
+            fields.optionalObject("result", (asked) => {
+              asked.uuid("questionId");
+              asked.uuid("conversationId");
+            });
+          }
           if (object3.ask === "status") {
             fields.optionalObject("result", (status) => {
               status.boolean("served");
               if (isObject2(object3.result) && object3.result.served === false) status.oneOf("notServed", NOT_SERVED);
               else status.absent("notServed");
+              status.optionalBoolean("questions");
               for (const named of ["machine", "location"]) {
                 status.nullableObject(named, (entry) => {
                   entry.string("id", { nonEmpty: true });
@@ -1691,6 +1706,15 @@ var __decentSync = (() => {
               }
             });
           }
+        });
+      case "questionPiece":
+        return check(object3, "questionPiece", (fields) => {
+          fields.uuid("questionId");
+          fields.integer("number", { positive: true });
+          fields.oneOf("piece", ["step", "text", "end"]);
+          if (object3.piece === "step") fields.oneOf("step", QUESTION_STEPS);
+          if (object3.piece === "text") fields.string("text", { nonEmpty: true, maxLength: MAX_PIECE_TEXT_LENGTH });
+          if (object3.piece === "end") fields.oneOf("ended", QUESTION_ENDINGS);
         });
       case "referenceCopy":
         return check(object3, "referenceCopy", (fields) => {
@@ -1783,6 +1807,10 @@ var __decentSync = (() => {
       if (!isRecordId(this.object[key2])) this.problem(key2, `must be a record id of at most ${MAX_RECORD_ID_LENGTH} characters`);
     }
     /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
+    /** The language a Question is answered in (`isLanguageTag`). */
+    languageTag(key2) {
+      if (!isLanguageTag(this.object[key2])) this.problem(key2, `must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
+    }
     recordTime(key2) {
       if (!isRecordTime(this.object[key2])) this.problem(key2, "must be a UTC time such as 2026-11-10T09:00:00.123456Z");
     }
@@ -6848,7 +6876,16 @@ ${JSON.stringify(copy?.reference ?? null)}`;
   }
 
   // src/skin-requests.ts
-  var FOLLOWS_REPORTS = { status: false, shots: true, shot: true, reference: true, chooseReference: true, editShot: false, bringBatch: false };
+  var FOLLOWS_REPORTS = {
+    status: false,
+    shots: true,
+    shot: true,
+    reference: true,
+    chooseReference: true,
+    editShot: false,
+    bringBatch: false,
+    question: true
+  };
   var SKIN_REQUEST_MS = 1e4;
   var SkinRequests = class {
     constructor(outbox) {
@@ -6867,14 +6904,14 @@ ${JSON.stringify(copy?.reference ?? null)}`;
       this.connection = { send, serverRevision };
     }
     /**
-     * Whether the server the plugin is connected to can be asked to bring a
-     * Bean Batch a scan matched (#708): it is at the wire revision that ask
-     * came in. The previous release's server closes the connection on an ask
-     * it does not know, so it is never sent one. False while the plugin is
-     * not connected.
+     * Whether the server the plugin is connected to can be asked a Question
+     * (#771): it is at the wire revision that ask came in. The previous
+     * release's server closes the connection on an ask it does not know, so
+     * it is never sent one, and says nothing of whether Questions are
+     * offered. False while the plugin is not connected.
      */
-    get bringsBatches() {
-      return this.connection !== void 0 && peerHasWireRevision(this.connection.serverRevision, BATCH_SCANS_WIRE_REVISION);
+    get takesQuestions() {
+      return this.connection !== void 0 && peerHasWireRevision(this.connection.serverRevision, QUESTIONS_WIRE_REVISION);
     }
     /** The connection closed: its requests have no answer to come. */
     disconnected() {
@@ -6889,7 +6926,7 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     ask(question, ms = SKIN_REQUEST_MS) {
       const connection = this.connection;
       if (!connection) return Promise.resolve({ unanswered: "unreachable" });
-      if (question.ask === "bringBatch" && !this.bringsBatches) return Promise.resolve({ unanswered: "serverTooOld" });
+      if (question.ask === "question" && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
       const id = this.outbox.nextId();
       return new Promise((resolve) => {
         let giveUp = () => {
@@ -6918,7 +6955,9 @@ ${JSON.stringify(copy?.reference ?? null)}`;
   var SHOT_ENDPOINT = "shot";
   var REFERENCE_ENDPOINT = "reference";
   var SCAN_ENDPOINT = "scan";
+  var ASK_ENDPOINT = "ask";
   var CHANGES_ENDPOINT = "changes";
+  var ANSWERS_ENDPOINT = "answers";
   var MAX_ASKED_LENGTH = 2048;
   var REFUSALS = {
     unreachable: { status: 503, message: "The Decent Sync server can't be reached from this tablet right now." },
@@ -6938,6 +6977,8 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     noSuchRecipe: { status: 404, message: "No DYE2 recipe on this tablet with that id is a Recipe of this Machine's Location." },
     notAtThisLocation: { status: 403, message: "That Recipe belongs to another Location than this Machine's, so its Reference Shot can't be chosen on this tablet." },
     archived: { status: 409, message: "That Recipe is Archived. Its Reference Shot can be chosen once it is restored." },
+    questionsNotOffered: { status: 409, message: "Questions are not offered to this Machine: its Location does not answer them, or the server has no key for the model provider." },
+    questionTooLong: { status: 413, message: `A Question is at most ${MAX_QUESTION_LENGTH} characters.` },
     recipesUnread: { status: 500, message: "DYE2's recipes can't be read on this tablet right now." },
     // Each says what Decaid answered in a sentence of its own (`editShot`).
     shotUnwritten: { status: 500, message: "Decaid didn't take the edit of this tablet's own Shot." },
@@ -6956,6 +6997,8 @@ ${JSON.stringify(copy?.reference ?? null)}`;
         return answerReference(request2, requests, references);
       case SCAN_ENDPOINT:
         return answerScan(request2, requests);
+      case ASK_ENDPOINT:
+        return answerAsk(request2, requests);
       default:
         return void 0;
     }
@@ -6963,12 +7006,13 @@ ${JSON.stringify(copy?.reference ?? null)}`;
   async function answerStatus(request2, requests) {
     if (request2.method !== "GET") return methodNotAllowed("GET");
     const asked = await ask2(requests, { ask: "status" });
-    const scan = requests?.bringsBatches ?? false;
-    const unanswered = { connected: requests?.connected ?? false, served: false, machine: null, location: null, scan };
+    const scan = requests?.connected ?? false;
+    const unanswered = { connected: requests?.connected ?? false, served: false, machine: null, location: null, scan, questions: false };
     if ("unanswered" in asked) return refusal(asked.unanswered, unanswered);
     if (asked.answer.ask !== "status") return refusal("unreachable", unanswered);
     const { served, notServed, machine, location } = asked.answer.result;
-    const status = { connected: true, served, machine, location, scan };
+    const questions = (requests?.takesQuestions ?? false) && asked.answer.result.questions === true;
+    const status = { connected: true, served, machine, location, scan, questions };
     return notServed === void 0 ? json(200, status) : refusal(notServed, status);
   }
   async function answerShots(request2, requests) {
@@ -7058,7 +7102,6 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     const asking = readScan(request2.body);
     if (typeof asking === "string") return invalid2(asking);
     if (!requests?.connected) return refusal("unreachable");
-    if (!requests.bringsBatches) return refusal("serverTooOld");
     const deadline = Date.now() + SKIN_REQUEST_MS;
     const barista = await workflowBarista();
     const left = deadline - Date.now();
@@ -7096,6 +7139,32 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     } catch {
       return null;
     }
+  }
+  async function answerAsk(request2, requests) {
+    if (request2.method !== "POST") return methodNotAllowed("POST");
+    const asking = readAsk(request2.body);
+    if (typeof asking === "string") return invalid2(asking);
+    if (asking === null) return refusal("questionTooLong");
+    const asked = await ask2(requests, { ask: "question", ...asking });
+    if ("unanswered" in asked) return refusal(asked.unanswered);
+    if ("refused" in asked.answer) return refused2(asked.answer.refused);
+    if (asked.answer.ask !== "question") return refusal("unreachable");
+    return json(200, asked.answer.result);
+  }
+  function readAsk(body) {
+    const NOTHING_TO_ASK = "Give the Question as question and the language to answer in as language, such as en or pt-BR, in a JSON body.";
+    if (typeof body !== "object" || body === null || Array.isArray(body)) return NOTHING_TO_ASK;
+    const { question, language, barista, shot } = body;
+    if (typeof question !== "string" || question.trim() === "") return NOTHING_TO_ASK;
+    const text = question.trim();
+    if (text.length > MAX_QUESTION_LENGTH) return null;
+    if (!isShotNote(text)) return "Give question as text without a NUL or an unpaired surrogate.";
+    if (!isLanguageTag(language)) return "Give language as the language to answer in, a BCP 47 tag such as en or pt-BR.";
+    if (barista !== void 0 && typeof barista !== "string") return "Give barista as the name the tablet's Workflow names, or leave it out.";
+    const named = typeof barista === "string" ? barista.trim() : "";
+    const kept = named !== "" && named.length <= MAX_BARISTA_LENGTH && isShotNote(named) ? named : void 0;
+    if (shot !== void 0 && !isRecordId(shot)) return `Give shot as the id of the Shot in the graph, of at most ${MAX_RECORD_ID_LENGTH} characters, or leave it out.`;
+    return { text, language, ...kept !== void 0 && { barista: kept }, ...shot !== void 0 && { shotId: shot } };
   }
   var HELD_POLL_MS = 250;
   async function heldOnTablet(batchId, timeUp) {
@@ -7156,6 +7225,13 @@ ${JSON.stringify(copy?.reference ?? null)}`;
       host.emit(CHANGES_ENDPOINT, { what: "connection", connected });
     } catch (error) {
       log(`Could not tell Skins that the connection to the server ${connected ? "came" : "went"}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  function tellAnswer(host, log, { type: _, ...piece }) {
+    try {
+      host.emit(ANSWERS_ENDPOINT, piece);
+    } catch (error) {
+      log(`Could not pass a piece of a Question's answer on to Skins: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -8012,6 +8088,9 @@ ${JSON.stringify(copy?.reference ?? null)}`;
           break;
         case "answer":
           this.skinRequests.answered(message);
+          break;
+        case "questionPiece":
+          tellAnswer(this.host, this.log, message);
           break;
         case "referenceCopy":
           this.references.apply(message);

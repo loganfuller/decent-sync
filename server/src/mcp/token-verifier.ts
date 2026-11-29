@@ -2,12 +2,35 @@ import { ForbiddenException, Injectable } from "@nestjs/common";
 import type { McpContext, McpTokenVerifier } from "@nestjs/mcp";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { ADMINS_ONLY } from "../accounts/guards.js";
+import { NOTHING, type Scope } from "../accounts/scope.js";
 import { type ConnectedAppAccess, ConnectedAppTokens } from "../connected-apps/access.js";
+import { READ } from "../connected-apps/oauth.js";
 import { AccountRole } from "../generated/prisma/client.js";
 
-/** What a verified MCP request's `authInfo.extra` holds: who it acts as. */
+/**
+ * A caller of the tools that is neither an account nor a Connected App: the
+ * built-in assistant, which answers a barista's Question by calling the read
+ * tools in process (ADR-0039). It has a Viewer's role and Scope and the
+ * `read` scope alone, so every rule that binds a Viewer binds it: it changes
+ * nothing, is given no other account's personal information, and reads no
+ * Draft.
+ */
+export interface BuiltInCaller {
+  builtIn: true;
+  role: typeof AccountRole.VIEWER;
+  scope: Scope;
+  scopes: string[];
+}
+
+/** The built-in assistant, as the tools see it. */
+export const BUILT_IN_ASSISTANT: BuiltInCaller = { builtIn: true, role: AccountRole.VIEWER, scope: NOTHING, scopes: [READ] };
+
+/** Who a tool call acts as: an account through its Connected App, or the built-in assistant. */
+export type ToolCaller = ConnectedAppAccess | BuiltInCaller;
+
+/** What a tool call's `authInfo.extra` holds: who it acts as. */
 export interface McpCaller {
-  access: ConnectedAppAccess;
+  access: ToolCaller;
 }
 
 /**
@@ -36,12 +59,27 @@ export class AccessTokenVerifier implements McpTokenVerifier {
   }
 }
 
-/** Who a tool call acts as, as its access token was verified for this request. */
-export function callerOf(context: McpContext): ConnectedAppAccess {
+/** Who a tool call acts as: as its access token was verified for this request, or the built-in assistant, called in process. */
+export function callerOf(context: McpContext): ToolCaller {
   const caller = context.authInfo?.extra as McpCaller | undefined;
-  // The module verifies every request's token before any tool is called.
-  if (!caller) throw new Error("A tool was called without a verified access token");
+  // The module verifies every request's token before any tool is called, and an in-process call names its caller.
+  if (!caller) throw new Error("A tool was called without a caller");
   return caller.access;
+}
+
+/** What only an account does through a tool is refused the built-in assistant, which has none. */
+export const ACCOUNTS_ONLY = "The built-in assistant only reads: it changes nothing";
+
+/**
+ * The account a tool call that changes something acts as, through its
+ * Connected App. The built-in assistant has neither, so it is refused, as a
+ * Viewer is refused every change: a tool that changes something is never
+ * offered to it, and this holds if one is called for it all the same.
+ */
+export function accountOf(context: McpContext): ConnectedAppAccess {
+  const caller = callerOf(context);
+  if ("builtIn" in caller) throw new ForbiddenException(ACCOUNTS_ONLY);
+  return caller;
 }
 
 /**

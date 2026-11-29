@@ -8,7 +8,7 @@ import { readShotEdit } from "../shots/shot-edits.js";
 import { BudgetedTool } from "./budget.js";
 import { MAX_LISTED_EDITS } from "../shots/shot-edits.js";
 import { RecordsTools, shotDetails } from "./records.tools.js";
-import { callerOf } from "./token-verifier.js";
+import { accountOf, callerOf } from "./token-verifier.js";
 
 // A Shot's rating and note edited through an assistant (#514, ADR-0031,
 // ADR-0026), by the service its REST route calls (`ShotEditsService`), so
@@ -46,7 +46,7 @@ export class RecordChangesTools {
     scopes: [READ, CHANGE],
   })
   async editShot({ id, ...fields }: z.infer<typeof editShotInput>, context: McpContext): Promise<z.infer<typeof shotDetails>> {
-    const { accountId, connectedAppId, scope } = callerOf(context);
+    const { accountId, connectedAppId, scope } = accountOf(context);
     // As the REST route reads its body: a field left out is one it doesn't carry.
     const given = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
     await this.edits.make(id, readShotEdit(given), { accountId, scope, connectedAppId });

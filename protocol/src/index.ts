@@ -64,7 +64,7 @@ export const OLDEST_SUPPORTED_PROTOCOL_VERSION = 1;
  * raises. A test reads a release's from the source at its tag, so it stays
  * declared as it is here.
  */
-export const WIRE_REVISION = 7;
+export const WIRE_REVISION = 8;
 
 /**
  * The wire revision of a peer that sends none: the wire of every release
@@ -2101,11 +2101,15 @@ export function liveFrameFits(live: LiveFrame): boolean {
  * makes a Shot the tablet may read whole the Reference Shot of one of those
  * Recipes (ticket #511); and `editShot`, which sets the rating, the note or
  * both of one of that Location's Shots that the asking tablet doesn't hold
- * (ticket #515, ADR-0031); and `bringBatch`, which matches the text of a
+ * (ticket #515, ADR-0031); `bringBatch`, which matches the text of a
  * scanned QR code to a Bean Batch and brings that batch to its Machine's
- * Location (ticket #708). The last three are the asks that change anything.
+ * Location (ticket #708); and `question`, which puts a barista's Question to
+ * the built-in assistant (ticket #771, ADR-0039), answered at once with the
+ * Question's and its Conversation's ids, the answer itself following in
+ * pieces (`QuestionPiece`). The three before it are the asks that change
+ * the Library or a Shot; a Question changes neither, and is stored.
  */
-export const SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch"] as const;
+export const SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"] as const;
 
 export type SkinAsk = (typeof SKIN_ASKS)[number];
 
@@ -2113,14 +2117,36 @@ export type SkinAsk = (typeof SKIN_ASKS)[number];
 export const MAX_SHOTS_PAGE = 50;
 
 /**
- * The wire revision the `bringBatch` ask arrived in (ticket #708), the
- * first change after 1.14.0: the plugin sends one only to a server at it,
- * as the previous release's server closes the connection on an ask it does
- * not know, and answers a Skin that the server is too old to ask otherwise;
+ * The wire revision Questions arrived in (ticket #771, ADR-0039), the first
+ * change after 1.15.2: the `question` ask, the server's `questionPiece` and
+ * the `questions` flag of a `status` result. The plugin sends the ask only
+ * to a server at it, as the previous release's server closes the connection
+ * on an ask it does not know, and otherwise answers a Skin that the server
+ * is too old to ask and says in its status that Questions are not offered;
  * and the server refuses one from a plugin behind it, which no plugin
- * sends, as a protocol error.
+ * sends, as a protocol error. A piece goes only on the connection that
+ * asked, so never to a plugin behind it.
  */
-export const BATCH_SCANS_WIRE_REVISION = 7;
+export const QUESTIONS_WIRE_REVISION = 8;
+
+/** The longest Question, in UTF-16 units, as a Skin's text field counts them. The plugin refuses a longer one itself, so a request never carries one. */
+export const MAX_QUESTION_LENGTH = 1000;
+
+/** The longest House Guidance a Location holds, in UTF-16 units. */
+export const MAX_HOUSE_GUIDANCE_LENGTH = 4000;
+
+/** The longest language a `question` names, in characters: longer than any BCP 47 tag in use. */
+export const MAX_LANGUAGE_LENGTH = 35;
+
+/**
+ * Whether a value is a language as a `question` names the one to answer in:
+ * a BCP 47 tag, such as `en`, `pt-BR` or `zh-Hans`, by its shape alone. It
+ * is put to the model as it is, so it holds letters, digits and hyphens
+ * only.
+ */
+export function isLanguageTag(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_LANGUAGE_LENGTH && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(value);
+}
 
 /**
  * The longest text of a scanned QR code the server is asked to match
@@ -2211,6 +2237,17 @@ export type SkinQuestion =
        * the Machine and tablet; absent where it named none.
        */
       barista?: string;
+    }
+  | {
+      ask: "question";
+      /** The Question as the barista typed it, trimmed, of 1 to MAX_QUESTION_LENGTH and such that PostgreSQL stores it (`isShotNote`). */
+      text: string;
+      /** The language to answer in, the tablet's, as its Skin gave it (`isLanguageTag`). */
+      language: string;
+      /** The barista the tablet's Workflow named, as its Skin gave it; absent where it named none. */
+      barista?: string;
+      /** The id of the Shot in the Skin's graph, which is Decaid's (`isRecordId`), whether or not the server holds it; absent where it showed none. */
+      shotId?: string;
     };
 
 /**
@@ -2244,6 +2281,14 @@ export interface SkinStatus {
   machine: Named | null;
   /** The Location the Machine is at now, whether or not it shares there; null where it is at none, and for a `hardwareMismatch`. */
   location: Named | null;
+  /**
+   * Whether Questions are offered to the Machine (ticket #771): the server
+   * has a key for the model provider, the Machine is served, and its
+   * Location answers Questions. Absent from the previous release's server,
+   * which offers none; a plugin reads it only from a server at
+   * QUESTIONS_WIRE_REVISION.
+   */
+  questions?: boolean;
 }
 
 /**
@@ -2408,9 +2453,12 @@ export type SkinBatchBrought =
  *   `chooseReference`, none the Library holds;
  * - `notAtThisLocation`: the Recipe a `chooseReference` names belongs to
  *   another Location than its Machine's;
- * - `archived`: the Recipe a `chooseReference` names is Archived.
+ * - `archived`: the Recipe a `chooseReference` names is Archived;
+ * - `questionsNotOffered`: a `question` came from a Machine that is served
+ *   but offered no Questions, as the server has no key for the model
+ *   provider or its Location does not answer them.
  */
-export const SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived"] as const;
+export const SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"] as const;
 
 export type SkinRefusal = (typeof SKIN_REFUSALS)[number];
 
@@ -2426,8 +2474,48 @@ export type SkinAnswer = { type: "answer"; id: string } & (
   | { ask: "reference" | "chooseReference"; result: SkinReference }
   | { ask: "editShot"; result: SkinShotEdited }
   | { ask: "bringBatch"; result: SkinBatchBrought }
-  | { ask: "shots" | "shot" | "reference" | "chooseReference" | "editShot" | "bringBatch"; refused: SkinRefusal }
+  | { ask: "question"; result: SkinQuestionAsked }
+  | { ask: "shots" | "shot" | "reference" | "chooseReference" | "editShot" | "bringBatch" | "question"; refused: SkinRefusal }
 );
+
+/** What `question` is answered with, at once: the Question as the server stored it, and the Conversation it is in. Its answer follows in pieces naming the Question (`QuestionPiece`). */
+export interface SkinQuestionAsked {
+  questionId: string;
+  conversationId: string;
+}
+
+/**
+ * What a step piece says the built-in assistant is reading, from the tool it
+ * called: a small fixed set a Skin has a phrase for, never the model's own
+ * words. Each read tool declares its own (`BudgetedTool`'s `reads`).
+ */
+export const QUESTION_STEPS = ["locations", "library", "batches", "machines", "activity", "settings", "shots", "steam", "simulation"] as const;
+
+export type QuestionStep = (typeof QUESTION_STEPS)[number];
+
+/** How a Question ended: `finished`, with its whole answer, or `failed`, for any reason, with whatever was written before it did. */
+export const QUESTION_ENDINGS = ["finished", "failed"] as const;
+
+export type QuestionEnding = (typeof QUESTION_ENDINGS)[number];
+
+/**
+ * A piece of a Question's answer, which the server pushes on the connection
+ * that asked while the built-in assistant answers (ticket #771, ADR-0039):
+ * a `step` for each tool it calls, `text` as the answer is written, each
+ * piece's text following the last's, and one `end`, after which no more
+ * come. Pieces are numbered from 1 within their Question, in the order sent,
+ * so a Skin can tell one missed. No delivery: nothing confirms or answers
+ * one, none is sent again, and one sent to a connection that has closed is
+ * lost, the Question still running to its end and stored.
+ */
+export type QuestionPiece = { type: "questionPiece"; questionId: string; number: number } & (
+  | { piece: "step"; step: QuestionStep }
+  | { piece: "text"; text: string }
+  | { piece: "end"; ended: QuestionEnding }
+);
+
+/** The longest text one `text` piece carries, in UTF-16 units: the server sends longer text as several, so a piece is always a small message. */
+export const MAX_PIECE_TEXT_LENGTH = 2000;
 
 /**
  * The largest copy of a Reference Shot a tablet keeps: 1 MiB of its JSON
@@ -2708,6 +2796,7 @@ export type ServerMessage =
   | LiveStop
   | LiveReceived
   | SkinAnswer
+  | QuestionPiece
   | ReferenceCopy
   | ShotEdit;
 
@@ -3053,6 +3142,17 @@ function decodeMessage(object: Fields & { type: string }): Decoded<PluginMessage
             fields.storedText("barista");
           }
         }
+        // The Question, its language, the barista and the Shot in the graph, each as the plugin checked it before it asked.
+        if (object.ask === "question") {
+          fields.string("text", { nonEmpty: true, maxLength: MAX_QUESTION_LENGTH });
+          fields.storedText("text");
+          fields.languageTag("language");
+          if (object.barista !== undefined) {
+            fields.string("barista", { nonEmpty: true, maxLength: MAX_BARISTA_LENGTH });
+            fields.storedText("barista");
+          }
+          if (object.shotId !== undefined) fields.recordId("shotId");
+        }
       });
     case "referencesHeld":
       return check<ReferencesHeld>(object, "referencesHeld", (fields) => fields.versionsBySlot("held"));
@@ -3279,11 +3379,18 @@ function decodeServerObject(object: Fields & { type: string }): Decoded<ServerMe
             }
           });
         }
+        if (object.ask === "question") {
+          fields.optionalObject("result", (asked) => {
+            asked.uuid("questionId");
+            asked.uuid("conversationId");
+          });
+        }
         if (object.ask === "status") {
           fields.optionalObject("result", (status) => {
             status.boolean("served");
             if (isObject(object.result) && object.result.served === false) status.oneOf("notServed", NOT_SERVED);
             else status.absent("notServed");
+            status.optionalBoolean("questions");
             for (const named of ["machine", "location"]) {
               status.nullableObject(named, (entry) => {
                 entry.string("id", { nonEmpty: true });
@@ -3292,6 +3399,15 @@ function decodeServerObject(object: Fields & { type: string }): Decoded<ServerMe
             }
           });
         }
+      });
+    case "questionPiece":
+      return check<QuestionPiece>(object, "questionPiece", (fields) => {
+        fields.uuid("questionId");
+        fields.integer("number", { positive: true });
+        fields.oneOf("piece", ["step", "text", "end"]);
+        if (object.piece === "step") fields.oneOf("step", QUESTION_STEPS);
+        if (object.piece === "text") fields.string("text", { nonEmpty: true, maxLength: MAX_PIECE_TEXT_LENGTH });
+        if (object.piece === "end") fields.oneOf("ended", QUESTION_ENDINGS);
       });
     case "referenceCopy":
       return check<ReferenceCopy>(object, "referenceCopy", (fields) => {
@@ -3426,6 +3542,11 @@ class FieldChecker {
   }
 
   /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
+  /** The language a Question is answered in (`isLanguageTag`). */
+  languageTag(key: string): void {
+    if (!isLanguageTag(this.object[key])) this.problem(key, `must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
+  }
+
   recordTime(key: string): void {
     if (!isRecordTime(this.object[key])) this.problem(key, "must be a UTC time such as 2026-11-10T09:00:00.123456Z");
   }

@@ -11,6 +11,7 @@
     "dev": "prisma generate && DRAIN_GRACE_SECONDS=0 nest start --watch --exec \"node --env-file-if-exists=../.env\""
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@decent-sync/protocol": "*",
     "@modelcontextprotocol/server": "~2.4.0",
     "@nestjs/common": "^12.0.0",

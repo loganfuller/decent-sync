@@ -78,6 +78,16 @@
       "data": {}
     },
     {
+      "id": "ask",
+      "type": "http",
+      "data": {}
+    },
+    {
+      "id": "answers",
+      "type": "websocket",
+      "data": {}
+    },
+    {
       "id": "page",
       "type": "http",
       "data": {}

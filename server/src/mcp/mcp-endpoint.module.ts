@@ -3,27 +3,18 @@ import { type DynamicModule, type MiddlewareConsumer, Module, type NestModule, R
 import { McpModule } from "@nestjs/mcp";
 import { Public } from "../accounts/guards.js";
 import type { Config } from "../config.js";
-import { CollectionsModule } from "../collections/collections.module.js";
 import { AuthorizationServerModule } from "../connected-apps/authorization-server.module.js";
-import { LibraryModule } from "../library/library.module.js";
 import { CHANGE, MCP_PATH, READ, issuerOf, resourceOf } from "../connected-apps/oauth.js";
-import { LocationsModule } from "../locations/locations.module.js";
-import { MachineEventsModule } from "../machine-events/machine-events.module.js";
-import { MachinesModule } from "../machines/machines.module.js";
-import { SettingsEditsModule } from "../settings-edits/settings-edits.module.js";
-import { SoftwareActionsModule } from "../software-actions/software-actions.module.js";
-import { ShotsModule } from "../shots/shots.module.js";
-import { SteamRecordsModule } from "../steam-records/steam-records.module.js";
 import { INSTRUCTIONS } from "./instructions.js";
 import { McpListenStreams } from "./listen-streams.js";
 import { AccessTokenVerifier } from "./token-verifier.js";
-import { TOOL_PROVIDERS } from "./tools.js";
+import { ToolsModule } from "./tools.module.js";
 
 /**
  * The MCP endpoint assistants reach the server through, at `/api/mcp`
  * (ADR-0026): `@nestjs/mcp`, serving the 2026-07-28 revision and the 2025
  * revisions, statelessly, so any instance answers any request. Its tools are
- * this module's providers alone (`TOOL_PROVIDERS`), thin and grouped by
+ * `ToolsModule`'s providers alone (`TOOL_PROVIDERS`), thin and grouped by
  * area, each calling the server's services. Every request, `tools/list`
  * included, carries a Connected App's access token (`AccessTokenVerifier`),
  * so the route is public to `SessionGuard`; global guards and filters run
@@ -38,15 +29,7 @@ export class McpEndpointModule implements NestModule {
     return {
       module: McpEndpointModule,
       imports: [
-        LocationsModule,
-        LibraryModule,
-        MachinesModule,
-        MachineEventsModule,
-        CollectionsModule,
-        SettingsEditsModule,
-        SoftwareActionsModule,
-        ShotsModule,
-        SteamRecordsModule,
+        ToolsModule,
         McpModule.forRoot({
           path: MCP_PATH.slice(1),
           decorators: [Public()],
@@ -55,7 +38,7 @@ export class McpEndpointModule implements NestModule {
           title: "Decent Sync",
           version: serverVersion(),
           instructions: INSTRUCTIONS,
-          include: [McpEndpointModule],
+          include: [ToolsModule],
           auth: {
             verifier: AccessTokenVerifier,
             resource: resourceOf(config),
@@ -68,7 +51,7 @@ export class McpEndpointModule implements NestModule {
           },
         }),
       ],
-      providers: [McpListenStreams, ...TOOL_PROVIDERS],
+      providers: [McpListenStreams],
       exports: [McpListenStreams],
     };
   }

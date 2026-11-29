@@ -18,7 +18,7 @@ import { readSettingsEdit } from "../settings-edits/input.js";
 import { SettingsEditsService } from "../settings-edits/settings-edits.service.js";
 import { BudgetedTool } from "./budget.js";
 import { SETTINGS_EDIT_WHOLE, detailed, machineDetail, machineId, settingsEditOf, settingsEditOutput, zoneOf } from "./machines.tools.js";
-import { callerOf, requireAdmin } from "./token-verifier.js";
+import { accountOf, callerOf, requireAdmin } from "./token-verifier.js";
 
 // Machines changed through an assistant (#413, ADR-0026): moved to another
 // Location, their sharing turned on or off, and their Machine Settings or
@@ -175,7 +175,7 @@ export class MachineChangesTools {
   async editMachineSettings(input: z.infer<typeof settingsEditInput>, context: McpContext): Promise<{ settingsEdit: z.infer<typeof settingsEditOutput> }> {
     const { machineId: given, ...body } = input;
     const id = readMachineId(given).toLowerCase();
-    const { accountId, role, scope, connectedAppId } = callerOf(context);
+    const { accountId, role, scope, connectedAppId } = accountOf(context);
     const made = await this.settingsEdits.make(id, readSettingsEdit(body), { accountId, role, scope, connectedAppId });
     return { settingsEdit: settingsEditOf(made, zoneOf(await this.machines.get(id))) };
   }

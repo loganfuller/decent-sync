@@ -1,3 +1,5 @@
+import "reflect-metadata";
+import type { QuestionStep } from "@decent-sync/protocol";
 import { BadRequestException, Logger } from "@nestjs/common";
 import { Tool, type ToolOptions } from "@nestjs/mcp";
 import * as z from "zod";
@@ -38,11 +40,33 @@ export interface Budget {
   rest?: string;
 }
 
-/** A tool's options, as `@Tool` takes them, with its response's budget. */
+/** A tool's options, as `@Tool` takes them, with its response's budget and what the built-in assistant is told of it. */
 export interface BudgetedToolOptions extends ToolOptions {
   name: string;
   outputSchema: z.ZodObject;
   budget?: Budget;
+  /**
+   * For a tool that only reads: what a Skin's step line says the built-in
+   * assistant is reading while it calls this (ADR-0039), one of a small
+   * fixed set (QUESTION_STEPS in protocol/). A read tool without one is not
+   * offered to the built-in assistant.
+   */
+  reads?: QuestionStep;
+  /**
+   * False for a tool that only reads what a Viewer may not, as the Draft
+   * reads do, whose services refuse a Viewer's Scope: it is offered to no
+   * caller with that Scope, the built-in assistant among them.
+   */
+  viewers?: false;
+}
+
+/** Where `BudgetedTool` records, on a tool's method, what the MCP module is not told of it (`ToolExtras`). */
+export const TOOL_EXTRAS = "decent-sync:tool-extras";
+
+/** What a tool declares beside what the MCP module takes: what a step says it reads, and whether a Viewer may call it. */
+export interface ToolExtras {
+  reads?: QuestionStep;
+  viewers: boolean;
 }
 
 const cutNote = z
@@ -58,7 +82,7 @@ const cutNote = z
  * (`refuseCutText`). It wraps the method, so any other method decorator,
  * such as `@UseGuards`, goes above it, to apply to the method it leaves.
  */
-export function BudgetedTool({ budget = {}, ...options }: BudgetedToolOptions): MethodDecorator {
+export function BudgetedTool({ budget = {}, reads, viewers, ...options }: BudgetedToolOptions): MethodDecorator {
   const changes = options.annotations?.readOnlyHint !== true;
   return (target, key, descriptor) => {
     const method = descriptor.value as (...args: unknown[]) => unknown;
@@ -67,6 +91,7 @@ export function BudgetedTool({ budget = {}, ...options }: BudgetedToolOptions): 
       return withinBudget(rounded(await method.apply(this, args), budget), budget, options.name);
     };
     (descriptor as PropertyDescriptor).value = guarded;
+    Reflect.defineMetadata(TOOL_EXTRAS, { ...(reads !== undefined && { reads }), viewers: viewers !== false } satisfies ToolExtras, guarded);
     return Tool({
       ...options,
       outputSchema: options.outputSchema.extend({ cut: cutNote }),

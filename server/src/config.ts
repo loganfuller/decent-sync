@@ -51,7 +51,29 @@ export interface Config {
    * place of GitHub's API and its archives; null to ask GitHub.
    */
   testGithubUrl: string | null;
+  /**
+   * The model provider the built-in assistant answers Questions through
+   * (ADR-0039), or null with no key (ANTHROPIC_API_KEY): then no Question is
+   * answered and no tablet is offered Ask, whatever a Location's switch
+   * says, and the server asks the provider nothing.
+   */
+  questions: QuestionsConfig | null;
 }
+
+/** What the server needs to put a Question to the model provider. */
+export interface QuestionsConfig {
+  /** The provider's API key. A secret: never logged, and sent only to the provider. */
+  apiKey: string;
+  /** The model asked (QUESTIONS_MODEL). */
+  model: string;
+  /** The provider's API, where it is not Anthropic's own (ANTHROPIC_BASE_URL), as a test's stand-in is; null for Anthropic's. */
+  baseUrl: string | null;
+  /** How many tool calls one Question may make (QUESTION_TOOL_CALLS), after which the model is told to answer from what it has. */
+  maxToolCalls: number;
+}
+
+/** The model Questions are put to unless QUESTIONS_MODEL names another. */
+export const DEFAULT_QUESTIONS_MODEL = "claude-sonnet-5-5";
 
 /** A reason the server cannot start that its message fully explains. */
 export class StartupError extends Error {
@@ -102,6 +124,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     problems.push("TEST_GITHUB_URL is for tests only: a stand-in for GitHub on a loopback address, such as http://127.0.0.1:4010");
   }
 
+  const questions = parseQuestions(env, problems);
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -118,7 +142,34 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     mcpEnabled,
     loopbackClientMetadata,
     testGithubUrl,
+    questions,
   };
+}
+
+/**
+ * The built-in assistant's settings. The model, the provider's address and
+ * the tool calls are checked whether or not a key is set, so a mistake in
+ * one shows as the server starts rather than once a key is added.
+ */
+function parseQuestions(env: NodeJS.ProcessEnv, problems: string[]): QuestionsConfig | null {
+  const apiKey = env.ANTHROPIC_API_KEY?.trim() ?? "";
+  const model = env.QUESTIONS_MODEL?.trim() || DEFAULT_QUESTIONS_MODEL;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/.test(model)) problems.push("QUESTIONS_MODEL must be a model's id, such as claude-sonnet-5-5");
+
+  const rawUrl = env.ANTHROPIC_BASE_URL?.trim() ?? "";
+  let baseUrl: string | null = null;
+  if (rawUrl) {
+    const url = URL.canParse(rawUrl) ? new URL(rawUrl) : undefined;
+    if (!url || (url.protocol !== "http:" && url.protocol !== "https:") || url.search || url.hash || url.username || url.password) {
+      problems.push("ANTHROPIC_BASE_URL must be an http:// or https:// address with no query or credentials, such as https://api.anthropic.com");
+    } else baseUrl = rawUrl;
+  }
+
+  const rawCalls = env.QUESTION_TOOL_CALLS?.trim();
+  const maxToolCalls = rawCalls ? Number(rawCalls) : 12;
+  if (!Number.isInteger(maxToolCalls) || maxToolCalls < 0 || maxToolCalls > 100) problems.push(`QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not ${rawCalls}`);
+
+  return apiKey ? { apiKey, model, baseUrl, maxToolCalls } : null;
 }
 
 function parsePublicUrl(value: string | undefined, problems: string[]): URL | undefined {
