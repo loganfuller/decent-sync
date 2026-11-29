@@ -81,7 +81,7 @@ describe("The plugin's status endpoint, against a server", () => {
 
     expect(await status(tablet)).toEqual({
       status: 200,
-      body: { connected: true, served: true, machine: { id: machine.machine.id, name: "Skin status, served" }, location: { id: location.id, name: "Skin status" }, scan: true },
+      body: { connected: true, served: true, machine: { id: machine.machine.id, name: "Skin status, served" }, location: { id: location.id, name: "Skin status" }, scan: true, questions: false },
     });
     // One request for each call, which the server answered and never acknowledged.
     const [request] = requestsSent(tablet);
@@ -105,7 +105,7 @@ describe("The plugin's status endpoint, against a server", () => {
         served: false,
         machine: { id: nowhere.machine.id, name: "Skin status, at no Location" },
         location: null,
-        scan: true,
+        scan: true, questions: false,
         code: "captureOnly",
         message: expect.stringContaining("Capture-only Machine"),
       },
@@ -138,7 +138,7 @@ describe("The plugin's status endpoint, against a server", () => {
     await expect.poll(async () => (await api.pendingMachines()).map((pending) => pending.serial)).toContain(String(other));
     expect(await status(tablet)).toEqual({
       status: 409,
-      body: { connected: true, served: false, machine: null, location: null, scan: true, code: "hardwareMismatch", message: expect.stringContaining("token") },
+      body: { connected: true, served: false, machine: null, location: null, scan: true, questions: false, code: "hardwareMismatch", message: expect.stringContaining("token") },
     });
   });
 
@@ -159,7 +159,7 @@ describe("The plugin's status endpoint, against a server", () => {
     expect(first).toMatchObject({ status: 503 });
     expect(await status(tablet)).toEqual({
       status: 503,
-      body: { connected: false, served: false, machine: null, location: null, scan: false, code: "unreachable", message: expect.stringContaining("can't be reached") },
+      body: { connected: false, served: false, machine: null, location: null, scan: false, questions: false, code: "unreachable", message: expect.stringContaining("can't be reached") },
     });
     expect(requestsSent(tablet)).toHaveLength(asked);
 
@@ -231,7 +231,8 @@ describe("The plugin's status endpoint, against a server", () => {
     it("answers a request once, and a repeated id as a request of its own, acknowledging neither", async () => {
       const machine = await api.createMachine("Skin status, raw frames", location.id);
       const raw = await RawConnection.welcomed(server.url, helloWith(machine.token));
-      const served = { served: true, machine: { id: machine.machine.id, name: "Skin status, raw frames" }, location: { id: location.id, name: "Skin status" } };
+      // With whether Questions are offered (#771): to none on a server with no key for the model provider.
+      const served = { served: true, machine: { id: machine.machine.id, name: "Skin status, raw frames" }, location: { id: location.id, name: "Skin status" }, questions: false };
 
       expect(await ask(raw, "status-1")).toEqual({ type: "answer", id: "status-1", ask: "status", result: served });
       // Nothing of a request is remembered: its id asked again is answered again, as things stand then.
@@ -253,7 +254,7 @@ describe("The plugin's status endpoint, against a server", () => {
         type: "answer",
         id: "capture-only",
         ask: "status",
-        result: { served: false, notServed: "captureOnly", machine: { id: machine.machine.id, name: "Skin status, raw capture-only" }, location: null },
+        result: { served: false, notServed: "captureOnly", machine: { id: machine.machine.id, name: "Skin status, raw capture-only" }, location: null, questions: false },
       });
     });
 
@@ -318,7 +319,7 @@ describe("A request the server does not answer", () => {
       const unanswered = await status(tablet, { atTabletPace: true });
       expect(unanswered).toEqual({
         status: 503,
-        body: { connected: true, served: false, machine: null, location: null, scan: true, code: "unreachable", message: expect.any(String) },
+        body: { connected: true, served: false, machine: null, location: null, scan: true, questions: false, code: "unreachable", message: expect.any(String) },
       });
       // It waited out its own time: Decaid would have answered 500 after 30 s of the tablet's.
       expect(tablet.readClock() - before).toBeGreaterThanOrEqual(REQUEST_MS);
@@ -347,7 +348,7 @@ describe("A request the server does not answer", () => {
       server.drop();
       expect(await asked).toEqual({
         status: 503,
-        body: { connected: false, served: false, machine: null, location: null, scan: false, code: "unreachable", message: expect.any(String) },
+        body: { connected: false, served: false, machine: null, location: null, scan: false, questions: false, code: "unreachable", message: expect.any(String) },
       });
 
       // The plugin reconnects, and sends what its outbox holds, but no request.

@@ -3,7 +3,7 @@ import { type PluginMessage, type SkinAnswer, type SkinRequest, WIRE_REVISION } 
 import type { PluginHost, StorageCommand } from "../src/host.js";
 import { KeptDeliveries } from "../src/kept-deliveries.js";
 import { type Delivery, Outbox } from "../src/outbox.js";
-import { type Asked, SKIN_REQUEST_MS, SkinRequests } from "../src/skin-requests.js";
+import { type Asked, FOLLOWS_REPORTS, SKIN_REQUEST_MS, SkinRequests } from "../src/skin-requests.js";
 import { PluginStorage } from "../src/storage.js";
 
 // When a request for a Skin goes out (ADR-0030, ticket #507): at once, as
@@ -245,24 +245,15 @@ describe("A request to bring a scanned Bean Batch (#708)", () => {
     return { requests, sent };
   }
 
-  it("goes out at once to a server at its wire revision, with the text and the barista given", async () => {
-    const { requests, sent } = welcomedAt(WIRE_REVISION);
-    expect(requests.bringsBatches).toBe(true);
-    const asking = requests.ask({ ask: "bringBatch", text: "PR-0470", barista: "Sam" });
-    expect(sent).toEqual([{ type: "request", id: "request-1", ask: "bringBatch", text: "PR-0470", barista: "Sam" }]);
-    const answer: SkinAnswer = { type: "answer", id: "request-1", ask: "bringBatch", result: { outcome: "noMatch" } };
-    requests.answered(answer);
-    expect(await asking).toEqual({ answer });
-  });
-
-  it("is never sent to the previous release's server, which would close the connection on it: it is answered as too old to ask, while every other ask goes out", async () => {
-    const { requests, sent } = welcomedAt(WIRE_REVISION - 1);
-    expect([requests.connected, requests.bringsBatches]).toEqual([true, false]);
-    expect(await requests.ask({ ask: "bringBatch", text: "PR-0470" })).toEqual({ unanswered: "serverTooOld" });
-    expect(sent).toEqual([]);
-    void requests.ask({ ask: "status" });
-    expect(sent.map((request) => request.ask)).toEqual(["status"]);
-    requests.disconnected();
+  it("goes out at once to any server the plugin works with, the previous release's too, with the text and the barista given", async () => {
+    for (const revision of [WIRE_REVISION, WIRE_REVISION - 1]) {
+      const { requests, sent } = welcomedAt(revision);
+      const asking = requests.ask({ ask: "bringBatch", text: "PR-0470", barista: "Sam" });
+      expect(sent).toEqual([{ type: "request", id: "request-1", ask: "bringBatch", text: "PR-0470", barista: "Sam" }]);
+      const answer: SkinAnswer = { type: "answer", id: "request-1", ask: "bringBatch", result: { outcome: "noMatch" } };
+      requests.answered(answer);
+      expect(await asking).toEqual({ answer });
+    }
   });
 
   it("waits only the time it is given, as a scan gives what the read of its Workflow left, and drops an answer after it", async () => {
@@ -277,12 +268,58 @@ describe("A request to bring a scanned Bean Batch (#708)", () => {
     expect(asked).toEqual({ unanswered: "unreachable" });
     requests.answered({ type: "answer", id: "request-1", ask: "bringBatch", result: { outcome: "noMatch" } });
     expect(asked).toEqual({ unanswered: "unreachable" });
+    vi.useRealTimers();
   });
 
   it("is refused as unreachable, and brings nothing, while no connection is welcomed", async () => {
     let ids = 0;
     const requests = new SkinRequests({ nextId: () => `request-${++ids}`, whenDelivered: () => () => {} });
-    expect(requests.bringsBatches).toBe(false);
     expect(await requests.ask({ ask: "bringBatch", text: "PR-0470" })).toEqual({ unanswered: "unreachable" });
+  });
+});
+
+describe("A request that puts a Question (#771)", () => {
+  const question = { ask: "question", text: "Why are my shots sour?", language: "en" } as const;
+
+  /** The plugin's requests alone, on a connection welcomed by a server at that wire revision, whose outbox has delivered everything once `deliver` is called. */
+  function welcomedAt(serverRevision: number) {
+    let ids = 0;
+    const waiting: ((delivered: boolean) => void)[] = [];
+    const requests = new SkinRequests({ nextId: () => `request-${++ids}`, whenDelivered: (then) => (waiting.push(then), () => {}) });
+    const sent: SkinRequest[] = [];
+    requests.welcomed(async (request) => void sent.push(request), serverRevision);
+    return { requests, sent, deliver: () => waiting.splice(0).forEach((then) => then(true)) };
+  }
+
+  it("follows what the tablet has still to report, so a Shot just pulled is among those the built-in assistant is given, and is answered with its ids", async () => {
+    expect(FOLLOWS_REPORTS.question).toBe(true);
+    const { requests, sent, deliver } = welcomedAt(WIRE_REVISION);
+    expect(requests.takesQuestions).toBe(true);
+    const asking = requests.ask({ ...question, barista: "Sam", shotId: "shot-1" });
+    expect(sent).toEqual([]);
+    deliver();
+    expect(sent).toEqual([{ type: "request", id: "request-1", ...question, barista: "Sam", shotId: "shot-1" }]);
+    const answer: SkinAnswer = { type: "answer", id: "request-1", ask: "question", result: { questionId: "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", conversationId: "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73" } };
+    requests.answered(answer);
+    expect(await asking).toEqual({ answer });
+  });
+
+  it("is never sent to the previous release's server, which would close the connection on it: it is answered as too old to ask, while every other ask goes out", async () => {
+    const { requests, sent, deliver } = welcomedAt(WIRE_REVISION - 1);
+    expect([requests.connected, requests.takesQuestions]).toEqual([true, false]);
+    expect(await requests.ask(question)).toEqual({ unanswered: "serverTooOld" });
+    deliver();
+    expect(sent).toEqual([]);
+    void requests.ask({ ask: "status" });
+    void requests.ask({ ask: "bringBatch", text: "PR-0470" });
+    expect(sent.map((request) => request.ask)).toEqual(["status", "bringBatch"]);
+    requests.disconnected();
+  });
+
+  it("is refused as unreachable while no connection is welcomed, when none takes Questions either", async () => {
+    let ids = 0;
+    const requests = new SkinRequests({ nextId: () => `request-${++ids}`, whenDelivered: () => () => {} });
+    expect(requests.takesQuestions).toBe(false);
+    expect(await requests.ask(question)).toEqual({ unanswered: "unreachable" });
   });
 });

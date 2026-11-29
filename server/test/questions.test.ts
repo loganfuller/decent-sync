@@ -6,7 +6,8 @@ import { DEFAULT_TEXT, FAKE_API_KEY, type FakeProvider, providerEnv, startFakePr
 import { LoadedTablets, emptyLibrary } from "./support/loaded-tablets.js";
 import { shotFixture } from "./support/shot-fixtures.js";
 import { SimulatedDye2, recordedDye2MainTablet, selectRecipeInDye2 } from "./support/simulated-dye2.js";
-import { RawConnection, type SimulatedTablet, helloWith } from "./support/simulated-tablet.js";
+import { RawConnection, type SimulatedTablet, helloWith, settingsFor } from "./support/simulated-tablet.js";
+import { StandInServer } from "./support/stand-in-server.js";
 import { runAsSteps } from "./support/steps.js";
 import { type TestServer, startTestServer } from "./support/test-server.js";
 
@@ -517,5 +518,32 @@ describe("A Question asked through the plugin", { timeout: 120_000 }, () => {
       await expect.poll(async () => (await stored(questionId)).ended, { timeout: 30_000 }).toBe("finished");
       expect(await stored(questionId)).toMatchObject({ answer: "Written after the tablet left." });
     });
+  });
+});
+
+describe("The plugin beside a server on the previous wire revision", () => {
+  it("offers no Questions and asks none, whatever that server says, and its connection stays up", async () => {
+    const server = await StandInServer.start({ wireRevision: WIRE_REVISION - 1 });
+    const tablet = tablets.load({ settings: settingsFor({ token: "stand-in token 77109", serverUrl: server.url }), api: emptyLibrary(77_109), timeScale: 50 });
+    try {
+      await welcomed(tablet);
+      const asking = tablet.callEndpoint("status");
+      const request = await server.next("request");
+      // Even a status that says they are offered: the previous release's server says nothing of Questions, and knows none.
+      server.send({
+        type: "answer",
+        id: String(request.id),
+        ask: "status",
+        result: { served: true, machine: { id: randomUUID(), name: "Stand-in" }, location: { id: randomUUID(), name: "Stand-in" }, questions: true },
+      });
+      expect(JSON.parse((await asking).body)).toMatchObject({ connected: true, served: true, scan: true, questions: false });
+      expect(await ask(tablet, { question: "Why are my shots sour?", language: "en" })).toEqual({ status: 503, body: { code: "serverTooOld", message: expect.stringContaining("too old") } });
+      // Nothing of it reached the server, which would close the connection on an ask it does not know.
+      expect(server.received.filter((message) => message.type === "request")).toEqual([request]);
+      expect(connected(tablet)).toBe(true);
+      expect(tablet.logs.filter((line) => line.includes("Ignoring a message from the server"))).toEqual([]);
+    } finally {
+      await server.stop();
+    }
   });
 });

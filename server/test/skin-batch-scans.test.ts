@@ -462,12 +462,11 @@ describe("A Bean Batch brought to the Machine's Location by a scan", { timeout: 
         expect(raw.messages.at(-1)).toMatchObject({ type: "error", code: "protocol_error", message: expect.stringContaining("request.") });
       }
 
-      // The previous release's plugin sends none, and has no answer to read one by: one from its wire revision is no plugin's.
+      // The previous release's plugin has the ask too, since the release that brought it, so its request is answered as any plugin's.
       const old = await RawConnection.welcomed(server.url, helloWith((await api.createMachine("Scan old plugin", cafe.location.id)).token, { wireRevision: WIRE_REVISION - 1 }));
-      old.send({ type: "request", id: "old", ask: "bringBatch", text: "SC-0001" });
-      expect((await old.closed).code).toBe(4000);
-      expect(old.messages.at(-1)).toMatchObject({ type: "error", code: "protocol_error" });
-      expect(answers(old)).toEqual([]);
+      old.send({ type: "request", id: "old", ask: "bringBatch", text: "no batch holds this" });
+      await expect.poll(() => answers(old)).toEqual([{ type: "answer", id: "old", ask: "bringBatch", result: { outcome: "noMatch" } }]);
+      await old.close();
     });
 
     // The scan holds its Machine's row from before it reads where the Machine is served until it commits, as a choice of
@@ -590,17 +589,19 @@ describe("A scan the server does not answer, or can't be asked", () => {
     }
   });
 
-  it("is never sent to a server of the release before, which the status says can't be asked: it is refused as too old to ask", async () => {
+  it("is sent to a server of the release before too, which has had the ask since the release that brought it, as the status says", async () => {
     const { server, tablet } = await standIn("stand-in token 70892", 70_892, { wireRevision: WIRE_REVISION - 1 });
     try {
       const asking = answered(tablet.callEndpoint("status"));
       const request = await server.next("request");
       server.send({ type: "answer", id: String(request.id), ask: "status", result: { served: true, machine: { id: randomUUID(), name: "Stand-in" }, location: { id: randomUUID(), name: "Stand-in" } } });
-      expect(await asking).toMatchObject({ status: 200, body: { connected: true, served: true, scan: false } });
-      for (const body of [{ text: "SC-0001" }, { match: randomUUID() }]) {
-        expect(await scan(tablet, body)).toEqual({ status: 503, body: { code: "serverTooOld", message: expect.stringContaining("too old") } });
-      }
-      expect(server.received.filter((message) => message.type === "request")).toEqual([request]);
+      expect(await asking).toMatchObject({ status: 200, body: { connected: true, served: true, scan: true } });
+      const heard = server.received.length;
+      const scanning = scan(tablet, { text: "SC-0001" });
+      const sent = await server.next("request", heard);
+      expect(sent).toMatchObject({ ask: "bringBatch", text: "SC-0001" });
+      server.send({ type: "answer", id: String(sent.id), ask: "bringBatch", result: { outcome: "noMatch" } });
+      expect(await scanning).toEqual({ status: 200, body: { outcome: "noMatch" } });
       expect(tablet.logs.filter((line) => line.includes("Ignoring a message from the server"))).toEqual([]);
     } finally {
       await server.stop();
