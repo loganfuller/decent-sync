@@ -263,7 +263,8 @@ function LocationForm({
       )}
       {answersQuestions !== undefined && (
         <div className="flex items-center gap-2">
-          <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} />
+          {/* Disabled on a server with no key for the model provider, where it would switch nothing on: its info tip says why. */}
+          <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} disabled={questionsAvailable === false} />
           <Label htmlFor={`${id}-answers-questions`}>Questions are answered here</Label>
           <InfoTip label="About answering Questions">
             <p>
@@ -273,7 +274,10 @@ function LocationForm({
               given no account&apos;s name or email address.
             </p>
             {questionsAvailable === false && (
-              <p>This server has no key for the model provider (ANTHROPIC_API_KEY), so no Question is answered and no tablet offers Ask until whoever runs it sets one.</p>
+              <p>
+                This server has no key for the model provider (ANTHROPIC_API_KEY), so this can&apos;t be changed: no Question is answered and no tablet offers Ask until
+                whoever runs it sets one.
+              </p>
             )}
           </InfoTip>
         </div>

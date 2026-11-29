@@ -5,8 +5,10 @@ import { expectTip } from "./support/tooltips.js";
 
 // Creating and editing Locations, as an Admin whose browser is in Chicago
 // while the server runs in UTC, and a Location's settings for Questions
-// (#771), as an Admin, who changes them, and as Staff, who read them.
-const server = useFreshServer();
+// (#771), as an Admin, who changes them, and as Staff, who read them. The
+// server has a key for the model provider, made up, as nothing here asks a
+// Question: without one the switch is disabled (locations-no-key.spec.ts).
+const server = useFreshServer({ env: { ANTHROPIC_API_KEY: "a-made-up-key-no-provider-knows" } });
 test.use({ timezoneId: "America/Chicago" });
 
 test.beforeEach(({ page }) => signInAsAdmin(page));
@@ -80,11 +82,12 @@ test("an Admin switches on that Questions are answered at a Location, told what 
   // Off until an Admin switches it on, with no House Guidance.
   await expect(questions).not.toBeChecked();
   await expect(form.getByLabel("House Guidance", { exact: true })).toHaveValue("");
-  // What switching it on sends, and that this server has no key for the provider, behind the info icon beside the switch.
+  // What switching it on sends, behind the info icon beside the switch.
+  await expect(questions).toBeEnabled();
   await expectTip(
     form,
     "answering Questions",
-    /each Question asked here is sent to Anthropic, the model provider, with what the built-in assistant reads to answer it.*its Shots with their notes and barista names.*no account's name or email address.*no key for the model provider \(ANTHROPIC_API_KEY\)/s,
+    /^A barista can ask the built-in assistant a Question.*each Question asked here is sent to Anthropic, the model provider, with what the built-in assistant reads to answer it.*its Shots with their notes and barista names.*no account's name or email address\.$/s,
   );
   // Nothing of it is on the form itself.
   await expect(form).not.toContainText("Anthropic");

@@ -40,8 +40,8 @@ It needs two things, and nothing is sent anywhere until both are done:
 
 1. Whoever runs the server sets a key for the model provider
    ([The built-in assistant](../../self-hosting/configuration/#the-built-in-assistant)).
-   Without one, the info icon beside the switch says so, no Question is
-   answered, and no tablet offers asking, whatever a Location's switch says.
+   Without one, the switch is disabled and the info icon beside it says
+   why, no Question is answered, and no tablet offers asking.
 2. An Admin opens **Locations**, presses **Edit** on the Location, turns on
    **Questions are answered here** and presses **Save**.
 
