@@ -17,11 +17,11 @@ export function farFromMidnight(): { zone: string; ahead: number; zoneName: stri
 }
 
 /**
- * Picks a day in the calendar the card's field of that name opens, going to
- * its month and year first. The day is a UTC date holding its parts as the
- * wall clock reads them.
+ * Picks a day in the calendar the field of that name opens, within a card or
+ * anywhere on the page, going to its month and year first. The day is a UTC
+ * date holding its parts as the wall clock reads them.
  */
-export async function chooseDate(page: Page, card: Locator, name: string, chosen: Date) {
+export async function chooseDate(page: Page, card: Locator | Page, name: string, chosen: Date) {
   await card.getByRole("button", { name, exact: true }).click();
   const calendar = page.getByRole("dialog");
   await calendar.getByRole("combobox", { name: "Choose the Year" }).selectOption(String(chosen.getUTCFullYear()));

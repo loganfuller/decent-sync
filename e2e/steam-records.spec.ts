@@ -3,7 +3,7 @@ import { derivedSteam, liveSteamFixture, nextMilkProbeSteamFixture, steamFixture
 import { RawConnection, SimulatedTablet, derivedDe1Pro, helloWith, settingsFor } from "../server/test/support/simulated-tablet.js";
 import { useFreshServer } from "./support/fresh-server.js";
 import { createLocation, createMachine, signInAsAdmin } from "./support/seed.js";
-import { farFromMidnight } from "./support/calendar.js";
+import { chooseDate, farFromMidnight } from "./support/calendar.js";
 import { chooseFilter, closeFilters, datesPreset, field, filterChip, openFilters } from "./support/locators.js";
 import { expectTip } from "./support/tooltips.js";
 
@@ -95,9 +95,9 @@ test("filters by Location, Machine and date narrow the list, with dates read in 
 
   // 6:00 to 9:00 on February 10, which is a different moment at each Location: Custom opens the From and To fields.
   await datesPreset(page, "Custom").click();
-  await chooseDate(page, "From", 2026, "Feb", 10);
+  await chooseDate(page, page, "From", february10);
   await page.getByLabel("From time").fill("06:00");
-  await chooseDate(page, "To", 2026, "Feb", 10);
+  await chooseDate(page, page, "To", february10);
   await page.getByLabel("To time").fill("09:00");
   await expect(page).toHaveURL(/from=2026-02-10T06%3A00&to=2026-02-10T09%3A00|from=2026-02-10T06:00&to=2026-02-10T09:00/);
   await expect(column(page, 1)).toHaveText(["Feb 10, 2026, 6:30 AM MST", "Feb 10, 2026, 6:00 AM MST", "Feb 10, 2026, 6:30 AM CST", "Feb 10, 2026, 6:30 AM UTC"]);
@@ -357,12 +357,5 @@ function row(page: Page, time: string): Locator {
   return rows(page).filter({ has: page.getByRole("link", { name: time, exact: true }) });
 }
 
-/** Picks a day in a date filter's calendar, going to its month and year first. */
-async function chooseDate(page: Page, filter: string, year: number, month: string, day: number) {
-  await page.getByRole("button", { name: filter, exact: true }).click();
-  const calendar = page.getByRole("dialog");
-  await calendar.getByRole("combobox", { name: "Choose the Year" }).selectOption(String(year));
-  await calendar.getByRole("combobox", { name: "Choose the Month" }).selectOption({ label: month });
-  await calendar.getByRole("button", { name: new RegExp(`, \\w+ ${day}(st|nd|rd|th), ${year}`) }).click();
-  await expect(calendar).toHaveCount(0);
-}
+/** February 10, 2026, the day the Custom range specs choose. */
+const february10 = new Date(Date.UTC(2026, 1, 10));
