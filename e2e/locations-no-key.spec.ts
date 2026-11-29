@@ -51,6 +51,8 @@ test("a Location switched on before the key was taken away is listed as answerin
   await expect(form).toHaveCount(0);
   const { locations: after } = (await (await page.request.get("/api/locations")).json()) as { locations: { name: string; answersQuestions: boolean }[] };
   expect(after.find((each) => each.name === "Belmont Avenue")?.answersQuestions).toBe(true);
+  // The list as reloaded after the save, which draws the new name with the time zone.
+  await expect(location(page, "Belmont Avenue")).toContainText("America/Chicago");
   await expect(location(page, "Belmont Avenue")).not.toContainText("Questions are answered here via AI");
 });
 
