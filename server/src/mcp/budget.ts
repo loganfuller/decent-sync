@@ -58,15 +58,24 @@ export interface BudgetedToolOptions extends ToolOptions {
    * caller with that Scope, the built-in assistant among them.
    */
   viewers?: false;
+  /**
+   * False for a tool that only reads what the built-in assistant is never
+   * to read, though a Viewer may: the one that reads Questions, held out so
+   * that a stored answer is not read back as a fact (ADR-0039, #773). It is
+   * neither offered to the built-in assistant nor run for it.
+   */
+  builtInAssistant?: false;
 }
 
 /** Where `BudgetedTool` records, on a tool's method, what the MCP module is not told of it (`ToolExtras`). */
 export const TOOL_EXTRAS = "decent-sync:tool-extras";
 
-/** What a tool declares beside what the MCP module takes: what a step says it reads, and whether a Viewer may call it. */
+/** What a tool declares beside what the MCP module takes: what a step says it reads, whether a Viewer may call it, and whether the built-in assistant may. */
 export interface ToolExtras {
   reads?: QuestionStep;
   viewers: boolean;
+  /** Whether the built-in assistant may be offered it, where it only reads what a Viewer may. */
+  builtInAssistant: boolean;
 }
 
 const cutNote = z
@@ -82,7 +91,7 @@ const cutNote = z
  * (`refuseCutText`). It wraps the method, so any other method decorator,
  * such as `@UseGuards`, goes above it, to apply to the method it leaves.
  */
-export function BudgetedTool({ budget = {}, reads, viewers, ...options }: BudgetedToolOptions): MethodDecorator {
+export function BudgetedTool({ budget = {}, reads, viewers, builtInAssistant, ...options }: BudgetedToolOptions): MethodDecorator {
   const changes = options.annotations?.readOnlyHint !== true;
   return (target, key, descriptor) => {
     const method = descriptor.value as (...args: unknown[]) => unknown;
@@ -91,7 +100,7 @@ export function BudgetedTool({ budget = {}, reads, viewers, ...options }: Budget
       return withinBudget(rounded(await method.apply(this, args), budget), budget, options.name);
     };
     (descriptor as PropertyDescriptor).value = guarded;
-    Reflect.defineMetadata(TOOL_EXTRAS, { ...(reads !== undefined && { reads }), viewers: viewers !== false } satisfies ToolExtras, guarded);
+    Reflect.defineMetadata(TOOL_EXTRAS, { ...(reads !== undefined && { reads }), viewers: viewers !== false, builtInAssistant: builtInAssistant !== false } satisfies ToolExtras, guarded);
     return Tool({
       ...options,
       outputSchema: options.outputSchema.extend({ cut: cutNote }),

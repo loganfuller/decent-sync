@@ -54,6 +54,7 @@ export default defineConfig({
                         "guide/profiles-and-drafts",
                         "guide/shots",
                         "guide/machines",
+                        "guide/questions",
                         "guide/assistants",
                         "guide/accounts-and-roles",
                     ],

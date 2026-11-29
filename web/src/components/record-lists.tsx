@@ -211,23 +211,25 @@ export interface ListFilter {
 /**
  * The filters every record list has behind its Filters button, by Location
  * and by Machine or Pending Machine, and what went wrong reading their
- * choices, if anything.
+ * choices, if anything. A list whose records are all `placed`, each a
+ * Machine's at a Location, as every Question is, offers no Pending Machine
+ * and no choice of records without a Location.
  */
-export function useRecordFilters(list: RecordList<ListPage>): { filters: ListFilter[]; error: string | undefined } {
+export function useRecordFilters(list: RecordList<ListPage>, { placed = false }: { placed?: boolean } = {}): { filters: ListFilter[]; error: string | undefined } {
   const id = useId();
   const { locations, error: locationsError } = useLocations();
   const [choices, setChoices] = useState<Machines>();
   const [machinesError, setMachinesError] = useState<string>();
   useEffect(() => {
     let current = true;
-    Promise.all([api<{ machines: Machine[] }>("GET", "/machines"), api<{ pendingMachines: PendingMachine[] }>("GET", "/pending-machines")]).then(
+    Promise.all([api<{ machines: Machine[] }>("GET", "/machines"), placed ? { pendingMachines: [] } : api<{ pendingMachines: PendingMachine[] }>("GET", "/pending-machines")]).then(
       ([{ machines }, { pendingMachines }]) => current && setChoices({ machines, pendingMachines }),
       (caught: unknown) => current && setMachinesError(caught instanceof Error ? caught.message : "The filters could not be loaded"),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [placed]);
 
   const { params } = list;
   const locationId = params.get("locationId");
@@ -255,8 +257,12 @@ export function useRecordFilters(list: RecordList<ListPage>): { filters: ListFil
                 {each.name}
               </SelectItem>
             ))}
-            <SelectSeparator />
-            <SelectItem value={NONE}>No Location (UTC)</SelectItem>
+            {!placed && (
+              <>
+                <SelectSeparator />
+                <SelectItem value={NONE}>No Location (UTC)</SelectItem>
+              </>
+            )}
           </SelectContent>
         </Select>
       </Field>
@@ -339,7 +345,7 @@ export function RecordFilterBar({
   description,
 }: {
   list: RecordList<ListPage>;
-  noun: "Shot" | "Steam Record";
+  noun: "Shot" | "Steam Record" | "Question";
   filters: readonly ListFilter[];
   error?: string;
   description: string;

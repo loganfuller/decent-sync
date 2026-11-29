@@ -8,6 +8,7 @@ import { LocationChangesTools } from "./location-changes.tools.js";
 import { LocationsTools } from "./locations.tools.js";
 import { MachineChangesTools } from "./machine-changes.tools.js";
 import { MachinesTools } from "./machines.tools.js";
+import { QuestionsTools } from "./questions.tools.js";
 import { RecipeChangesTools } from "./recipe-changes.tools.js";
 import { RecordChangesTools } from "./record-changes.tools.js";
 import { RecordsTools } from "./records.tools.js";
@@ -30,6 +31,7 @@ export const TOOL_PROVIDERS = [
   SoftwareTools,
   RecordsTools,
   RecordChangesTools,
+  QuestionsTools,
   SimulationTools,
   DraftsTools,
 ] as const;
@@ -72,7 +74,7 @@ export function declaredTools(): DeclaredTool[] {
       if (typeof method !== "function") return [];
       const primitive = Reflect.getOwnMetadata(PRIMITIVE, method) as { kind: string; options: ToolOptions } | undefined;
       if (primitive?.kind !== "tool") return [];
-      const extras = (Reflect.getOwnMetadata(TOOL_EXTRAS, method) as ToolExtras | undefined) ?? { viewers: true };
+      const extras = (Reflect.getOwnMetadata(TOOL_EXTRAS, method) as ToolExtras | undefined) ?? { viewers: true, builtInAssistant: true };
       const { options } = primitive;
       return [{ provider, method: key, name: options.name ?? key, options, readOnly: options.annotations?.readOnlyHint === true, extras }];
     });

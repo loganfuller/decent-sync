@@ -34,12 +34,14 @@ import { SignInPage, type SignInState } from "@/pages/SignInPage";
 import { ToolPage } from "@/pages/ToolPage";
 import { ToolsPage } from "@/pages/ToolsPage";
 
-// The Shot and Steam Record pages load their charts and calendar only when opened, which keeps them out of every other page.
+// The Shot, Steam Record and Question pages load their charts and calendar only when opened, which keeps them out of every other page.
 // One whose chunk fails to load reloads as it is shown (`src/lib/build.ts`).
 const ShotsPage = lazyPage(() => import("@/pages/ShotsPage").then((page) => page.ShotsPage));
 const ShotPage = lazyPage(() => import("@/pages/ShotPage").then((page) => page.ShotPage));
 const SteamRecordsPage = lazyPage(() => import("@/pages/SteamRecordsPage").then((page) => page.SteamRecordsPage));
 const SteamRecordPage = lazyPage(() => import("@/pages/SteamRecordPage").then((page) => page.SteamRecordPage));
+const QuestionsPage = lazyPage(() => import("@/pages/QuestionsPage").then((page) => page.QuestionsPage));
+const QuestionPage = lazyPage(() => import("@/pages/QuestionPage").then((page) => page.QuestionPage));
 
 export function App() {
   return (
@@ -114,6 +116,22 @@ export function App() {
               element={
                 <Suspense>
                   <SteamRecordPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/questions"
+              element={
+                <Suspense>
+                  <QuestionsPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/questions/:id"
+              element={
+                <Suspense>
+                  <QuestionPage />
                 </Suspense>
               }
             />

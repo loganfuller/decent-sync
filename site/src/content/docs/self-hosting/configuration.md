@@ -88,7 +88,8 @@ list shows no Location as answering Questions.
   `QUESTION_TOOL_CALLS` tool calls, each request to the provider may
   write at most 16,000 output tokens, and it ends as failed once it has
   taken `QUESTION_TIME_LIMIT_SECONDS`. The tokens each Question used are
-  stored with it.
+  stored with it, and the [Questions](../../guide/questions/) page totals
+  them for each Location.
 - **One Machine has a bounded cost.** A Machine has one Question answered
   at a time, and may ask `QUESTIONS_PER_HOUR` an hour, counted from the
   Questions stored, however they ended, so the limit holds with several
@@ -107,7 +108,8 @@ list shows no Location as answering Questions.
   declined.
 - **Questions are kept.** Each is stored with its answer, the barista's name
   where the tablet gave one, and the tools the built-in assistant called.
-  They are kept without limit.
+  They are kept without limit, and every account reads them, Staff and
+  Viewers included, on the [Questions](../../guide/questions/) page.
 
 ### What is sent to the model provider
 

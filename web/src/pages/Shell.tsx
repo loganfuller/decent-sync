@@ -181,6 +181,9 @@ function MainNav({ className, onNavigate }: { className: string; onNavigate?: ()
       <NavLink to="/steam-records" className={navLinkClass} onClick={onNavigate}>
         Steam Records
       </NavLink>
+      <NavLink to="/questions" className={navLinkClass} onClick={onNavigate}>
+        Questions
+      </NavLink>
       <NavLink to="/library" className={navLinkClass} onClick={onNavigate}>
         Library
       </NavLink>

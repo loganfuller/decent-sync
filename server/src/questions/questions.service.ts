@@ -21,6 +21,7 @@ import { BUILT_IN_ASSISTANT } from "../mcp/token-verifier.js";
 import { Notifications, notify } from "../notifications.js";
 import { PrismaService } from "../prisma.service.js";
 import { BUILT_IN_INSTRUCTIONS, NOT_OFFERED, houseGuidanceBlock } from "./instructions.js";
+import { OVERDUE_GRACE_MS } from "./overdue.js";
 import { type Conversed, type TokensUsed, type ToolAnswer, converse, providerClient } from "./provider.js";
 import { reasonOf, snapshotOf } from "./snapshot.js";
 
@@ -50,13 +51,7 @@ import { reasonOf, snapshotOf } from "./snapshot.js";
 /** How often the answer so far is written to a Question's row while it is answered. */
 export const ANSWER_WRITE_MS = 1_000;
 
-/**
- * How long past its time limit a Question's row is left to the instance
- * answering it before any instance ends it (`endOverdue`): that instance's
- * own limit is counted from a little after the row's `asked_at`, once the
- * transaction storing it has committed.
- */
-export const OVERDUE_GRACE_MS = 5_000;
+export { OVERDUE_GRACE_MS };
 
 /** An earlier Question of a Conversation, as the model is given it again: the text asked and the text answered. */
 export interface EarlierQuestion {

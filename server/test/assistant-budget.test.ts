@@ -157,6 +157,27 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
     await Promise.all(shots.map((shot) => raw.deliver({ type: "shot", id: randomUUID(), shotId: shot.id, shot })));
   }
 
+  /**
+   * Stores `count` Questions asked on a Machine at a Location, a minute apart from 08:00 UTC on 2 November 2026, each
+   * with the text, answer, House Guidance, barista and tool calls given: written to PostgreSQL as the server stores one
+   * once it has ended, as no model is asked here and a Machine may ask only so many an hour.
+   */
+  async function storeQuestions(machine: CreatedMachine, location: LocationView, count: number, each: { question: string; answer: string; houseGuidance: string; barista: string; toolCalls: Fields[] }): Promise<void> {
+    const database = await server.connectDatabase();
+    try {
+      await database.query(
+        `INSERT INTO questions (id, conversation_id, machine_id, tablet_id, location_id, barista, language, question, answer, ended, model,
+           input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, house_guidance, tool_calls, asked_at, ended_at)
+         SELECT gen_random_uuid(), gen_random_uuid(), $1::uuid, gen_random_uuid(), $2::uuid, $3, 'en', $4, $5, 'finished', 'claude-sonnet-5-5',
+           1840 + n, 612 + n, 20480, 5120, $6, $7::jsonb, timestamptz '2026-11-02 08:00:00+00' + n * interval '1 minute', timestamptz '2026-11-02 08:00:20+00' + n * interval '1 minute'
+         FROM generate_series(0, $8::int - 1) AS n`,
+        [machine.machine.id, location.id, each.barista, each.question, each.answer, each.houseGuidance, JSON.stringify(each.toolCalls), count],
+      );
+    } finally {
+      await database.end();
+    }
+  }
+
   /** The ids of a list's entries, through the REST API, in its order: up to 100, two pages of 50. */
   async function restIds(path: string, list: string, query: Record<string, string>): Promise<string[]> {
     const pages = await Promise.all(["0", "50"].map((offset) => api.get<Record<string, { id: string }[]>>(`${path}?${new URLSearchParams({ ...query, limit: "50", offset })}`)));
@@ -353,6 +374,36 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
       await raw.deliver({ type: "steam", id: randomUUID(), steamId, steamedAt: "2026-11-02T08:00:00.000Z", steam: derivedSteam(steamId, {}, liveSteamFixture("steam-record-timed-stop")) });
       const { result } = await assistant.callWithinBudget<Fields>("get_steam_record", { id: steamId, curves: true });
       expect(result).not.toHaveProperty("cut");
+    });
+
+    it("finds the Questions of a busy week a page at a time, with each one's tool calls and House Guidance, and each Location's totals", async () => {
+      // Ninety Questions, each answered in some 150 words after three tool calls, under House Guidance of a paragraph.
+      const answer = "Your last three Shots ran in 21 to 23 seconds against the Recipe's 28, so they are under-extracted, which reads as sour. ".repeat(8).trim();
+      await storeQuestions(bar, lab, 90, {
+        question: "Why are my shots pulling so fast this morning, and should I change the grind or the dose first?",
+        answer,
+        houseGuidance: "We serve only light-roast specialty coffee; advice should favour higher extraction. ".repeat(4).trim(),
+        barista: "Fixture Barista",
+        toolCalls: [
+          { name: "find_shots", input: { machineId: bar.machine.id, period: "today", limit: 20 } },
+          { name: "get_shot", input: { id: "shot-00", curves: ["pressure", "flow", "weight"] } },
+          { name: "get_library_item", input: { kind: "recipe", id: randomUUID() } },
+        ],
+      });
+      const args = { machineId: bar.machine.id, details: true };
+      const { ids, lengths } = await everyPage("find_questions", "questions", args);
+      expect(ids).toEqual(await restIds("/questions", "questions", { machineId: bar.machine.id }));
+      expect(ids).toHaveLength(90);
+      // Each whole: a page ends sooner, and nothing of a Question is cut.
+      expect(lengths[0]).toBeLessThan(50);
+      const { result } = await assistant.callWithinBudget<{ questions: Fields[]; totals: { locations: Fields[] } }>("find_questions", { ...args, limit: 50 });
+      expect(result).not.toHaveProperty("cut");
+      expect(result.questions[0]).toMatchObject({ answer, toolCalls: [{ name: "find_shots" }, { name: "get_shot" }, { name: "get_library_item" }] });
+      expect(result.totals.locations).toEqual([expect.objectContaining({ location: expect.objectContaining({ name: "Lab" }), questions: 90, cacheReadTokens: 90 * 20480 })]);
+      // Without details a page holds more.
+      const plain = await everyPage("find_questions", "questions", { machineId: bar.machine.id });
+      expect(plain.ids).toEqual(ids);
+      expect(plain.lengths[0]).toBeGreaterThan(lengths[0]!);
     });
 
     it("lists the Locations and Machines", async () => {
@@ -1297,6 +1348,32 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
       const read = await assistant.callWithinBudget<Fields>("get_steam_record", { id: "haunted-steam-00", curves: true });
       await raw.deliver({ type: "steam", id: randomUUID(), steamId: "plain-steam", steamedAt: "2026-11-04T09:00:00.000Z", steam: derivedSteam("plain-steam", {}, fixture) });
       expect(read.result.curves).toEqual((await assistant.call<Fields>("get_steam_record", { id: "plain-steam", curves: true })).curves);
+    });
+
+    it("finds Questions as long as they may be, whose answers, House Guidance and tool calls run long, a page at a time", async () => {
+      // A Question and House Guidance at their limits, an answer far past the 150 words asked for, and twelve tool calls, the
+      // most a Question may make by default, each with an input the model wrote at length.
+      await storeQuestions(haunted, lab, 50, {
+        question: hostile(1_000),
+        answer: hostile(8_000),
+        houseGuidance: hostile(4_000),
+        barista: hostile(500),
+        toolCalls: Array.from({ length: 12 }, () => ({ name: "find_shots", input: { beanName: hostile(2_000), limit: 50 } })),
+      });
+      const args = { machineId: haunted.machine.id, details: true };
+      const { ids, lengths } = await everyPage("find_questions", "questions", args);
+      expect(ids).toEqual(await restIds("/questions", "questions", { machineId: haunted.machine.id }));
+      expect(ids).toHaveLength(50);
+      const { result } = await assistant.callWithinBudget<{ cut: string; questions: Fields[]; totals: { locations: Fields[] } }>("find_questions", { ...args, limit: 50 });
+      expect(result.cut).toContain("Questions page");
+      // One too long to fit by itself is a page of its own, its longest text cut no shorter than it must be.
+      expect(lengths.every((length) => length === 1)).toBe(true);
+      expect(result.questions).toHaveLength(1);
+      expect(result.questions.every((question) => cut(question.answer))).toBe(true);
+      // Its tool calls are all there, in order, with what of each input is no text whole.
+      expect(result.questions.every((question) => (question.toolCalls as Fields[]).length === 12 && (question.toolCalls as { name: string; input: Fields }[]).every((call) => call.name === "find_shots" && call.input.limit === 50))).toBe(true);
+      // The totals are of every Question that matches, whatever the page holds.
+      expect(result.totals.locations).toEqual([expect.objectContaining({ questions: 50 })]);
     });
 
     it("lists Locations and Machines whose names are as long as they may be, and heavy with what JSON escapes", async () => {

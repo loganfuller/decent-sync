@@ -18,7 +18,9 @@ import { type TestServer, startTestServer } from "./support/test-server.js";
 // each Draft read, is answered with an error and never run. What is offered
 // is compared with the tools' own declarations, read off the built server as
 // the documentation site reads them, so the lists here are worked out, not
-// kept by hand. And at the limit of tool calls a Question may make, the model
+// kept by hand. The tool that reads Questions is the one read tool a Viewer
+// may call that it is never offered (#773): its declaration holds it out, so
+// an answer it stored is not read back as a fact. And at the limit of tool calls a Question may make, the model
 // is told to answer from what it has. Serials are made up, from 77201.
 
 type Record_ = Record<string, unknown>;
@@ -27,7 +29,7 @@ type Record_ = Record<string, unknown>;
 interface Declared {
   name: string;
   readOnly: boolean;
-  extras: { reads?: string; viewers: boolean };
+  extras: { reads?: string; viewers: boolean; builtInAssistant: boolean };
 }
 
 // The built server's own declarations, as the site's Assistant tools page reads them, with no server started.
@@ -124,15 +126,18 @@ describe("The built-in assistant, on a server whose MCP endpoint is off", { time
 
   let offered: string[];
 
-  it("is offered exactly the tools declared as only reading that a Viewer may call, and none of the rest", async () => {
+  it("is offered exactly the tools declared as only reading that a Viewer may call, but the one that reads Questions, and none of the rest", async () => {
     provider.script({ text: "Nothing to read." });
     await asked(tablet, "What can you read?");
     offered = (provider.requests[0]!.body.tools as { name: string }[]).map((tool) => tool.name);
     const declared = declaredTools();
-    expect(offered).toEqual(declared.filter((tool) => tool.readOnly && tool.extras.viewers).map((tool) => tool.name));
-    // Every read tool a Viewer may call says what a step names it as reading, so none is left out for want of one.
-    expect(declared.filter((tool) => tool.readOnly && tool.extras.viewers && tool.extras.reads === undefined)).toEqual([]);
+    expect(offered).toEqual(declared.filter((tool) => tool.readOnly && tool.extras.viewers && tool.extras.builtInAssistant).map((tool) => tool.name));
+    // Every read tool it may be offered says what a step names it as reading, so none is left out for want of one.
+    expect(declared.filter((tool) => tool.readOnly && tool.extras.viewers && tool.extras.builtInAssistant && tool.extras.reads === undefined)).toEqual([]);
     expect(offered).toHaveLength(22);
+    // The tool that reads Questions is the one held out of what it reads (#773), though it only reads and a Viewer may call it.
+    expect(declared.filter((tool) => !tool.extras.builtInAssistant)).toEqual([expect.objectContaining({ name: "find_questions", readOnly: true, extras: { viewers: true, builtInAssistant: false } })]);
+    expect(offered).not.toContain("find_questions");
     // The Draft reads are the read tools a Viewer may not call.
     expect(declared.filter((tool) => tool.readOnly && !tool.extras.viewers).map((tool) => tool.name)).toEqual(["list_drafts", "get_draft", "simulate_draft"]);
   });
@@ -188,11 +193,11 @@ describe("The built-in assistant, on a server whose MCP endpoint is off", { time
     expect(sent).not.toContain(admin.email);
   });
 
-  it("answers every other tool with an error and runs none: each one that changes something, and each Draft read", async () => {
+  it("answers every other tool with an error and runs none: each one that changes something, each Draft read, and the one that reads Questions", async () => {
     const draft = (await api.send<{ draft: { id: string } }>("POST", "/drafts", { profileId: profile, as: "separate" }, 201)).draft.id;
     const before = await counts();
     const others = declaredTools().filter((tool) => !offered.includes(tool.name));
-    expect(others.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual(["list_drafts", "get_draft", "simulate_draft"]);
+    expect(others.filter((tool) => tool.readOnly).map((tool) => tool.name)).toEqual(["find_questions", "list_drafts", "get_draft", "simulate_draft"]);
     expect(others.length).toBeGreaterThan(30);
     // Each with an input that would change something, or read a Draft, were it run.
     const inputs: Record<string, unknown> = {
@@ -204,6 +209,8 @@ describe("The built-in assistant, on a server whose MCP endpoint is off", { time
       set_archived: { kind: "bean", id: bean, archived: true },
       set_machine_sharing: { machineId: bar.machine.id, sharing: false },
       move_machine: { machineId: bar.machine.id, locationId: null },
+      // It would read the answers stored above, were it run.
+      find_questions: { machineId: bar.machine.id, details: true },
       list_drafts: {},
       get_draft: { id: draft },
       simulate_draft: { id: draft },
@@ -218,6 +225,8 @@ describe("The built-in assistant, on a server whose MCP endpoint is off", { time
     for (const [index, answer] of answers.entries()) {
       expect(answer, others[index]!.name).toMatchObject({ is_error: true, content: expect.stringContaining("only reads") });
     }
+    // No stored answer came back to the model, from the Questions tool or any other.
+    expect(JSON.stringify(provider.requests[1]!.body.messages)).not.toContain("Nothing to read.");
     // None ran, so none has a step, and nothing changed.
     expect(pieces.filter((piece) => piece.piece === "step")).toEqual([]);
     expect(await counts()).toEqual(before);

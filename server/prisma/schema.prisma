@@ -394,6 +394,9 @@ model Question {
 
   @@index([machineId, askedAt])
   @@index([conversationId, askedAt])
+  /// For the Questions page (ticket #773): every Question newest first, and a Location's in a period.
+  @@index([askedAt])
+  @@index([locationId, askedAt])
   @@map("questions")
 }
 

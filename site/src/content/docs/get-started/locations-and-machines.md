@@ -34,7 +34,8 @@ Shots are running fast or which Bean Batch to open next. The built-in
 assistant answers it from what the server holds: it is given the Machine,
 its Location and its latest Shots with the Question, and reads more where it
 needs to. It only reads, sees what a Viewer sees, and changes nothing on the
-server, the Machine or the tablet. Each Question is kept with its answer.
+server, the Machine or the tablet. Each Question is kept with its answer,
+and every account reads them on the [Questions](../../guide/questions/) page.
 
 It needs two things, and nothing is sent anywhere until both are done:
 
