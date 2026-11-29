@@ -5,3 +5,4 @@ dist/
 server/src/generated/
 test-results/
 playwright-report/
+*.tsbuildinfo
