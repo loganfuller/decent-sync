@@ -141,7 +141,7 @@ export function LocationsPage() {
                     <span className="text-sm text-muted-foreground">
                       {location.timeZone}
                       {location.triesDrafts && " · Drafts may be tried here"}
-                      {location.answersQuestions && " · Questions are answered here via AI"}
+                      {location.answersQuestions && questionsAvailable !== false && " · Questions are answered here via AI"}
                     </span>
                     {location.houseGuidance && (
                       <div className="mt-2 grid gap-1 text-sm" role="group" aria-label={`House Guidance of ${location.name}`}>
