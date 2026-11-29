@@ -329,7 +329,8 @@ describe("A Conversation through the plugin", { timeout: 180_000 }, () => {
   });
 
   it("stops a Question: the answer written so far is kept, it ends as stopped, and an end piece says so", async () => {
-    expect(await stop(tablet, running)).toEqual({ status: 200, body: { questionId: running, ended: null } });
+    // Its id written in capitals, as a Skin may: the Question is stopped all the same.
+    expect(await stop(tablet, running.toUpperCase())).toEqual({ status: 200, body: { questionId: running, ended: null } });
     const answer = await answered(tablet, running);
     expect(answer.at(-1)).toEqual({ questionId: running, number: answer.length, piece: "end", ended: "stopped" });
     expect(await stored(running)).toMatchObject({ answer: "The first half of an answer", ended: "stopped", failure: null, ended_at: expect.any(Date), stop_asked_at: expect.any(Date) });

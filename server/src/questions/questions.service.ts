@@ -227,15 +227,18 @@ export class QuestionsService {
   async askStop(machineId: string, questionId: string): Promise<SkinQuestionStopped | null> {
     return this.prisma.$transaction(async (tx) => {
       await this.endOverdue(tx, machineId);
-      const marked = await tx.$executeRaw`
+      // The id as the row holds it, which the instance answering the Question knows it by: a Skin may write it in
+      // either case.
+      const [marked] = await tx.$queryRaw<{ id: string }[]>`
         UPDATE questions SET stop_asked_at = COALESCE(stop_asked_at, clock_timestamp())
-        WHERE id = ${questionId}::uuid AND machine_id = ${machineId}::uuid AND ended IS NULL`;
-      if (marked > 0) {
-        await notify(tx, "question_stops", questionId);
-        return { questionId, ended: null };
+        WHERE id = ${questionId}::uuid AND machine_id = ${machineId}::uuid AND ended IS NULL
+        RETURNING id::text`;
+      if (marked) {
+        await notify(tx, "question_stops", marked.id);
+        return { questionId: marked.id, ended: null };
       }
-      const question = await tx.question.findFirst({ where: { id: questionId, machineId }, select: { ended: true, failure: true } });
-      return question && { questionId, ...endedAs(question.ended, question.failure) };
+      const question = await tx.question.findFirst({ where: { id: questionId, machineId }, select: { id: true, ended: true, failure: true } });
+      return question && { questionId: question.id, ...endedAs(question.ended, question.failure) };
     });
   }
 
