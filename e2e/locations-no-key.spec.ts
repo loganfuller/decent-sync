@@ -15,7 +15,7 @@ test("with no key for the model provider, an Admin can't switch on that Question
   await page.goto("/locations");
   await page.getByRole("button", { name: "Edit Belmont" }).click();
   const form = page.getByRole("form", { name: "Edit Belmont" });
-  const questions = form.getByRole("switch", { name: "Questions are answered here" });
+  const questions = form.getByRole("switch", { name: "Questions are answered here via AI" });
   await expect(questions).toBeDisabled();
   await expect(questions).not.toBeChecked();
   await expectTip(form, "answering Questions", /no key for the model provider \(ANTHROPIC_API_KEY\), so this can't be changed: no Question is answered and no tablet offers Ask until whoever runs it sets one\.$/);
@@ -28,7 +28,7 @@ test("with no key for the model provider, an Admin can't switch on that Question
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toHaveCount(0);
   await expect(location(page, "Belmont").getByRole("group", { name: "House Guidance of Belmont" })).toContainText("Light roasts only.");
-  await expect(location(page, "Belmont")).not.toContainText("Questions are answered here");
+  await expect(location(page, "Belmont")).not.toContainText("Questions are answered here via AI");
 });
 
 test("a Location switched on before the key was taken away shows as on, and can't be changed until there is one", async ({ page }) => {
@@ -37,17 +37,17 @@ test("a Location switched on before the key was taken away shows as on, and can'
   // As through the REST API or an assistant, which the server still takes, to no effect.
   expect((await page.request.patch(`/api/locations/${belmont.id}`, { data: { answersQuestions: true } })).status()).toBe(200);
   await page.goto("/locations");
-  await expect(location(page, "Belmont")).toContainText("Questions are answered here");
+  await expect(location(page, "Belmont")).toContainText("Questions are answered here via AI");
   await page.getByRole("button", { name: "Edit Belmont" }).click();
   const form = page.getByRole("form", { name: "Edit Belmont" });
-  const questions = form.getByRole("switch", { name: "Questions are answered here" });
+  const questions = form.getByRole("switch", { name: "Questions are answered here via AI" });
   await expect(questions).toBeChecked();
   await expect(questions).toBeDisabled();
   // Saving the rest leaves it as it was.
   await form.getByLabel("Name").fill("Belmont Avenue");
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toHaveCount(0);
-  await expect(location(page, "Belmont Avenue")).toContainText("Questions are answered here");
+  await expect(location(page, "Belmont Avenue")).toContainText("Questions are answered here via AI");
 });
 
 function location(page: Page, name: string) {

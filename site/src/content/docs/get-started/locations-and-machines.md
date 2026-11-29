@@ -21,7 +21,7 @@ the Location's row there, and only an Admin changes them.
 - **Drafts may be tried here** lets a Machine at the Location follow a Draft
   of a Profile
   ([Mark a Location for trying Drafts](../../guide/profiles-and-drafts/#mark-a-location-for-trying-drafts)).
-- **Questions are answered here** lets a barista ask the built-in assistant
+- **Questions are answered here via AI** lets a barista ask the built-in assistant
   a Question on the tablet of a Machine there. It is off at every Location
   until an Admin switches it on.
 - **House Guidance** is the Location's own text, added to every Question
@@ -43,7 +43,7 @@ It needs two things, and nothing is sent anywhere until both are done:
    Without one, the switch is disabled and the info icon beside it says
    why, no Question is answered, and no tablet offers asking.
 2. An Admin opens **Locations**, presses **Edit** on the Location, turns on
-   **Questions are answered here** and presses **Save**.
+   **Questions are answered here via AI** and presses **Save**.
 
 Switched on, each Question asked at the Location is sent to Anthropic, the
 model provider, with what the built-in assistant reads to answer it: the

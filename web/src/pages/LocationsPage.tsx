@@ -141,7 +141,7 @@ export function LocationsPage() {
                     <span className="text-sm text-muted-foreground">
                       {location.timeZone}
                       {location.triesDrafts && " · Drafts may be tried here"}
-                      {location.answersQuestions && " · Questions are answered here"}
+                      {location.answersQuestions && " · Questions are answered here via AI"}
                     </span>
                     {location.houseGuidance && (
                       <div className="mt-2 grid gap-1 text-sm" role="group" aria-label={`House Guidance of ${location.name}`}>
@@ -265,7 +265,7 @@ function LocationForm({
         <div className="flex items-center gap-2">
           {/* Disabled on a server with no key for the model provider, where it would switch nothing on: its info tip says why. */}
           <Switch id={`${id}-answers-questions`} checked={answersQuestions} onCheckedChange={setAnswersQuestions} disabled={questionsAvailable === false} />
-          <Label htmlFor={`${id}-answers-questions`}>Questions are answered here</Label>
+          <Label htmlFor={`${id}-answers-questions`}>Questions are answered here via AI</Label>
           <InfoTip label="About answering Questions">
             <p>
               A barista can ask the built-in assistant a Question on the tablet of a Machine here. Switched on, each Question asked here is sent to Anthropic, the model

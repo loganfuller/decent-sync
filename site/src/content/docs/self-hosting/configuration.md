@@ -64,7 +64,7 @@ It is off until two things are done:
 1. You set `ANTHROPIC_API_KEY` to a key from your own Anthropic account, and
    restart the server. The key is sent only to the provider and is never
    logged. Anthropic bills that account for each Question.
-2. An Admin switches on **Questions are answered here** for a Location
+2. An Admin switches on **Questions are answered here via AI** for a Location
    ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
    It is off at every Location until then, so an upgrade sends nothing.
 

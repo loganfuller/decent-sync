@@ -73,12 +73,12 @@ const GUIDANCE = "We serve only light-roast specialty coffee;\nadvice should fav
 
 test("an Admin switches on that Questions are answered at a Location, told what that sends the model provider, and writes its House Guidance", async ({ page }) => {
   await page.goto("/locations");
-  await expect(location(page, "Roastery lab")).not.toContainText("Questions are answered here");
+  await expect(location(page, "Roastery lab")).not.toContainText("Questions are answered here via AI");
   await expect(location(page, "Roastery lab").getByRole("group", { name: "House Guidance of Roastery lab" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Edit Roastery lab" }).click();
   const form = page.getByRole("form", { name: "Edit Roastery lab" });
-  const questions = form.getByRole("switch", { name: "Questions are answered here" });
+  const questions = form.getByRole("switch", { name: "Questions are answered here via AI" });
   // Off until an Admin switches it on, with no House Guidance.
   await expect(questions).not.toBeChecked();
   await expect(form.getByLabel("House Guidance", { exact: true })).toHaveValue("");
@@ -100,14 +100,14 @@ test("an Admin switches on that Questions are answered at a Location, told what 
 
   await expect(form).toHaveCount(0);
   const row = location(page, "Roastery lab");
-  await expect(row).toContainText("Questions are answered here");
+  await expect(row).toContainText("Questions are answered here via AI");
   await expect(row.getByRole("group", { name: "House Guidance of Roastery lab" })).toContainText("advice should favour higher extraction.");
   // Saved, not just shown, and the other Location is as it was.
   await page.reload();
-  await expect(location(page, "Roastery lab")).toContainText("Questions are answered here");
-  await expect(location(page, "Uptown")).not.toContainText("Questions are answered here");
+  await expect(location(page, "Roastery lab")).toContainText("Questions are answered here via AI");
+  await expect(location(page, "Uptown")).not.toContainText("Questions are answered here via AI");
   await page.getByRole("button", { name: "Edit Roastery lab" }).click();
-  await expect(page.getByRole("form", { name: "Edit Roastery lab" }).getByRole("switch", { name: "Questions are answered here" })).toBeChecked();
+  await expect(page.getByRole("form", { name: "Edit Roastery lab" }).getByRole("switch", { name: "Questions are answered here via AI" })).toBeChecked();
   await expect(page.getByRole("form", { name: "Edit Roastery lab" }).getByLabel("House Guidance", { exact: true })).toHaveValue(GUIDANCE);
 });
 
@@ -123,9 +123,9 @@ test("Staff read whether Questions are answered at a Location and its House Guid
   await samsPage.goto("/locations");
   const row = location(samsPage, "Roastery lab");
   await expect(row).toContainText("You work here");
-  await expect(row).toContainText("Questions are answered here");
+  await expect(row).toContainText("Questions are answered here via AI");
   await expect(row.getByRole("group", { name: "House Guidance of Roastery lab" })).toContainText("We serve only light-roast specialty coffee;");
-  await expect(location(samsPage, "Uptown")).not.toContainText("Questions are answered here");
+  await expect(location(samsPage, "Uptown")).not.toContainText("Questions are answered here via AI");
   // No form of theirs: neither to edit a Location, nor to create one.
   await expect(samsPage.getByRole("button", { name: /^Edit / })).toHaveCount(0);
   await expect(samsPage.getByRole("switch")).toHaveCount(0);
