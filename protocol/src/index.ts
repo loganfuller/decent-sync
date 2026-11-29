@@ -3541,12 +3541,12 @@ class FieldChecker {
     if (!isRecordId(this.object[key])) this.problem(key, `must be a record id of at most ${MAX_RECORD_ID_LENGTH} characters`);
   }
 
-  /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
   /** The language a Question is answered in (`isLanguageTag`). */
   languageTag(key: string): void {
     if (!isLanguageTag(this.object[key])) this.problem(key, `must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
   }
 
+  /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
   recordTime(key: string): void {
     if (!isRecordTime(this.object[key])) this.problem(key, "must be a UTC time such as 2026-11-10T09:00:00.123456Z");
   }

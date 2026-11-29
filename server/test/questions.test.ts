@@ -471,12 +471,16 @@ describe("A Question asked through the plugin", { timeout: 120_000 }, () => {
     });
   });
 
-  it("stores an answer and a tool call's input that hold a NUL, which PostgreSQL can't store, without it", async () => {
+  it("stores an answer and a tool call's input holding what PostgreSQL can't store: a NUL left out, a surrogate missing its pair replaced", async () => {
     provider.reset();
-    provider.script({ tools: [{ name: "get_shot", input: { id: "question-sour\u0000" } }] }, { text: "Grind\u0000 finer." });
+    provider.script({ tools: [{ name: "get_shot", input: { id: "question-sour\u0000", "note\ud83d": "half \udc00" } }] }, { text: "Grind\u0000 finer." });
     const asked = await ask(tablet, { question: "Why was it sour?", language: "en" });
     expect((await answered(tablet, asked.body.questionId!)).at(-1)).toMatchObject({ piece: "end", ended: "finished" });
-    expect(await stored(asked.body.questionId!)).toMatchObject({ answer: "Grind finer.", ended: "finished", tool_calls: [{ name: "get_shot", input: { id: "question-sour" } }] });
+    expect(await stored(asked.body.questionId!)).toMatchObject({
+      answer: "Grind finer.",
+      ended: "finished",
+      tool_calls: [{ name: "get_shot", input: { id: "question-sour", "note\ufffd": "half \ufffd" } }],
+    });
   });
 
   it("uses the Location's House Guidance as it is now, and sends none where it has none", async () => {

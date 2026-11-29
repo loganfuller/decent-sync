@@ -1806,11 +1806,11 @@ var __decentSync = (() => {
     recordId(key2) {
       if (!isRecordId(this.object[key2])) this.problem(key2, `must be a record id of at most ${MAX_RECORD_ID_LENGTH} characters`);
     }
-    /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
     /** The language a Question is answered in (`isLanguageTag`). */
     languageTag(key2) {
       if (!isLanguageTag(this.object[key2])) this.problem(key2, `must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
     }
+    /** A record's time as Decaid writes one in UTC (`isRecordTime`). */
     recordTime(key2) {
       if (!isRecordTime(this.object[key2])) this.problem(key2, "must be a UTC time such as 2026-11-10T09:00:00.123456Z");
     }

@@ -37,7 +37,7 @@ Upgrading switches nothing on, and there is nothing to do while deploying:
 
 - **Nothing is sent anywhere, and nothing is spent,** until you set
   `ANTHROPIC_API_KEY` on the server and an Admin turns on **Questions are
-  answered here** for a Location. Until then no tablet offers asking. Read
+  answered here via AI** for a Location. Until then no tablet offers asking. Read
   [what is sent to the model provider](site/src/content/docs/self-hosting/configuration.md#what-is-sent-to-the-model-provider)
   first: it includes barista names and Shot notes.
 - **Four new settings, all optional:** `ANTHROPIC_API_KEY`,

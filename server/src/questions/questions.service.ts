@@ -145,10 +145,10 @@ export class QuestionsService {
       this.logger.warn(`Question ${question.id} failed: ${describe(error)}`);
     }
     try {
-      // PostgreSQL stores no NUL character, in text or in jsonb, and the model's text and a tool call's input may hold one.
+      // The model's text and a tool call's input may hold what PostgreSQL can't store (`storable`).
       await this.prisma.$executeRaw`
         UPDATE questions
-        SET answer = ${withoutNul(answer)}, ended = ${ended}, ended_at = clock_timestamp(), tool_calls = ${JSON.stringify(toolCalls).replace(ESCAPED_NUL, "$1")}::jsonb,
+        SET answer = ${storable(answer)}, ended = ${ended}, ended_at = clock_timestamp(), tool_calls = ${JSON.stringify(storable(toolCalls))}::jsonb,
           input_tokens = ${used.input}, output_tokens = ${used.output}, cache_read_tokens = ${used.cacheRead}, cache_write_tokens = ${used.cacheWrite}
         WHERE id = ${question.id}::uuid`;
     } catch (error) {
@@ -222,12 +222,21 @@ export class QuestionsService {
   }
 }
 
-/** A NUL character as JSON.stringify escapes it, in a key or a value, and not a backslash written before "u0000". */
-const ESCAPED_NUL = /(?<!\\)((?:\\\\)*)\\u0000/g;
-
-function withoutNul(text: string): string {
-  return text.replaceAll("\u0000", "");
+/**
+ * A value as PostgreSQL stores it, in text or in jsonb, its keys included:
+ * without a NUL character, and with a surrogate missing its pair, which
+ * jsonb refuses as JSON.stringify escapes it, replaced by U+FFFD.
+ */
+function storable<T>(value: T): T;
+function storable(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll("\u0000", "").replace(LONE_SURROGATE, "\uFFFD");
+  if (Array.isArray(value)) return value.map(storable);
+  if (typeof value === "object" && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [storable(key), storable(item)]));
+  return value;
 }
+
+/** A high surrogate with no low one after it, or a low one with no high one before it. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /** An error as the log names it: its kind and message, never a stack, nor anything of a request. */
 function describe(error: unknown): string {
