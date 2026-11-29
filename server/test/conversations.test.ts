@@ -421,6 +421,32 @@ describe("A Conversation through the plugin", { timeout: 180_000 }, () => {
       await moved.unload();
     }
   });
+
+  it("stops a Question asked to stop while its instance was not listening, once it listens again", async () => {
+    const machine = await api.createMachine("Belmont Unheard", belmont.id);
+    const asking = tablets.syncing(machine, server, { api: emptyLibrary("77205") });
+    try {
+      await welcomed(asking);
+      provider.reset();
+      provider.script({ text: "Half an answer, unheard", hold: true });
+      const asked = await ask(asking, "Is anyone listening?");
+      const { questionId } = asked.body as { questionId: string };
+      await expect.poll(() => textOf(pieces(asking, questionId))).toBe("Half an answer, unheard");
+
+      // Every instance loses its listening connection, so the Stop's notification reaches none: the row holds it.
+      const notListening = () => server.output().split("Not listening for access changes").length - 1;
+      const before = notListening();
+      await database.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN %'");
+      await expect.poll(notListening).toBeGreaterThan(before);
+      expect(await stop(asking, questionId)).toEqual({ status: 200, body: { questionId, ended: null } });
+
+      const answer = await answered(asking, questionId);
+      expect(answer.at(-1)).toMatchObject({ piece: "end", ended: "stopped" });
+      expect(await stored(questionId)).toMatchObject({ answer: "Half an answer, unheard", ended: "stopped", failure: null });
+    } finally {
+      await asking.unload();
+    }
+  });
 });
 
 describe("A Machine's limits on Questions", { timeout: 180_000 }, () => {

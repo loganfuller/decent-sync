@@ -3815,7 +3815,6 @@ function isObject(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether a value is a UTC instant as `Date.prototype.toISOString` writes it, naming a time that exists. */
 /** Whether a value is a Question of a Conversation as a `conversation` result gives it (`SkinConversationQuestion`). */
 function isConversationQuestion(value: unknown): boolean {
   if (!isObject(value)) return false;
@@ -3832,6 +3831,7 @@ function isConversationQuestion(value: unknown): boolean {
   );
 }
 
+/** Whether a value is a UTC instant as `Date.prototype.toISOString` writes it, naming a time that exists. */
 function isInstant(value: unknown): boolean {
   const ms = typeof value === "string" ? Date.parse(value) : NaN;
   return Number.isFinite(ms) && new Date(ms).toISOString() === value;

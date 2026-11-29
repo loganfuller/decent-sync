@@ -755,7 +755,7 @@ arrives.
   `noSuchConversation`.
 - **It does not wait for the tablet to catch up,** as asking does.
 - **A Question whose server died while answering it** shows `ended` as
-  `null` until its time is up, and then as `failed` with the `reason`
+  `null` until a few seconds past its time limit, and then as `failed` with the `reason`
   `timeLimit`, with what was written down of its answer.
 
 ### Stopping a Question
@@ -823,7 +823,8 @@ The plugin answers some of these itself, at once, without asking the server:
 scan's, a Question's or a Stop's, a Conversation's `id`, and `questionTooLong`.
 The server answers the rest, and tells a Machine that isn't served so
 whatever it asked for, but for an edit of the tablet's own Shot, which the
-server is never asked.
+server is never asked, and for reading a Conversation and stopping a
+Question, which are refused only as `hardwareMismatch`.
 
 A request with a method an endpoint doesn't take answers 405, with an `error`
 in place of a `code`. `status`, `shots`, `shot` and `reference` take

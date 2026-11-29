@@ -150,7 +150,7 @@ export class Notifications implements OnModuleInit, OnModuleDestroy {
     client.end().catch(() => {});
     if (this.retryTimer) return;
     this.logger.warn(
-      `Not listening for access changes, Library changes, moves or Settings Edits (${reason}); retrying in ${this.retryMs / 1000} s. Heartbeats still check every connection, a tablet that reconnects is written what it lacks, and Settings Edits made meanwhile are sent once listening again. Live Views show nothing new until then.`,
+      `Not listening for access changes, Library changes, moves or Settings Edits (${reason}); retrying in ${this.retryMs / 1000} s. Heartbeats still check every connection, a tablet that reconnects is written what it lacks, and Settings Edits made meanwhile are sent, and Stops asked meanwhile reach their Questions, once listening again. Live Views show nothing new until then.`,
     );
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;

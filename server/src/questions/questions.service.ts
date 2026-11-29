@@ -42,12 +42,21 @@ import { reasonOf, snapshotOf } from "./snapshot.js";
 // a number of Questions an hour, counted from the stored rows, and at most
 // MAX_CONVERSATION_QUESTIONS in a Conversation. A Question also has a time
 // limit: the instance answering it ends it as failed there, and a row left
-// with no end past it, as by an instance that died, is ended as failed by
-// whichever instance next takes a Question of its Machine or reads its
-// Conversation, so the Machine is never left blocked.
+// with no end a few seconds past it (OVERDUE_GRACE_MS), as by an instance
+// that died, is ended as failed by whichever instance next takes a Question
+// of its Machine or reads its Conversation, so the Machine is never left
+// blocked.
 
 /** How often the answer so far is written to a Question's row while it is answered. */
 export const ANSWER_WRITE_MS = 1_000;
+
+/**
+ * How long past its time limit a Question's row is left to the instance
+ * answering it before any instance ends it (`endOverdue`): that instance's
+ * own limit is counted from a little after the row's `asked_at`, once the
+ * transaction storing it has committed.
+ */
+export const OVERDUE_GRACE_MS = 5_000;
 
 /** An earlier Question of a Conversation, as the model is given it again: the text asked and the text answered. */
 export interface EarlierQuestion {
@@ -163,8 +172,8 @@ export class QuestionsService {
       if (before.length === 0) return { refused: "noSuchConversation" };
       if (before.length >= MAX_CONVERSATION_QUESTIONS) return { refused: "conversationFull" };
       // Those the barista was given an answer to, whole or stopped short: one that failed is not replayed, as what it
-      // wrote, if anything, is no answer.
-      earlier = before.flatMap(({ question, answer, ended }) => ((ended === "finished" || ended === "stopped") && answer !== "" ? [{ question, answer }] : []));
+      // wrote, if anything, is no answer, nor one with no text but white space, which the provider refuses as a turn.
+      earlier = before.flatMap(({ question, answer, ended }) => ((ended === "finished" || ended === "stopped") && answer.trim() !== "" ? [{ question, answer }] : []));
     }
 
     const location = await db.location.findUniqueOrThrow({ where: { id: asking.locationId }, select: { id: true, name: true, timeZone: true, houseGuidance: true } });
@@ -353,14 +362,15 @@ export class QuestionsService {
 
   /**
    * Ends as failed, as out of time, each Question of a Machine left with no
-   * end past its time limit, by PostgreSQL's clock: one whose instance died
-   * while answering it, as the instance answering one ends it itself at its
-   * limit. With what was last written down of its answer.
+   * end past its time limit and OVERDUE_GRACE_MS, by PostgreSQL's clock: one
+   * whose instance died while answering it, as the instance answering one
+   * ends it itself at its limit. With what was last written down of its
+   * answer.
    */
   private async endOverdue(db: Prisma.TransactionClient, machineId: string): Promise<void> {
     await db.$executeRaw`
       UPDATE questions SET ended = 'failed', failure = 'timeLimit', ended_at = clock_timestamp()
-      WHERE machine_id = ${machineId}::uuid AND ended IS NULL AND asked_at < clock_timestamp() - make_interval(secs => ${this.timeLimitMs / 1000}::double precision)`;
+      WHERE machine_id = ${machineId}::uuid AND ended IS NULL AND asked_at < clock_timestamp() - make_interval(secs => ${(this.timeLimitMs + OVERDUE_GRACE_MS) / 1000}::double precision)`;
   }
 
   private async converse(

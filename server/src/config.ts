@@ -183,7 +183,13 @@ function parseQuestions(env: NodeJS.ProcessEnv, problems: string[]): QuestionsCo
   const perHour = rawPerHour ? Number(rawPerHour) : DEFAULT_QUESTIONS_PER_HOUR;
   if (!Number.isInteger(perHour) || perHour < 1 || perHour > 10_000) problems.push(`QUESTIONS_PER_HOUR must be a whole number from 1 to 10000, not ${rawPerHour}`);
 
-  const timeLimitMs = parseSeconds("QUESTION_TIME_LIMIT_SECONDS", env.QUESTION_TIME_LIMIT_SECONDS, DEFAULT_QUESTION_TIME_LIMIT_SECONDS, problems);
+  // Whole seconds, and at most an hour: a timer refuses a longer wait, and fires at once instead.
+  const rawTimeLimit = env.QUESTION_TIME_LIMIT_SECONDS?.trim();
+  const timeLimit = rawTimeLimit ? Number(rawTimeLimit) : DEFAULT_QUESTION_TIME_LIMIT_SECONDS;
+  if (!Number.isInteger(timeLimit) || timeLimit < 1 || timeLimit > 3600) {
+    problems.push(`QUESTION_TIME_LIMIT_SECONDS must be a whole number of seconds from 1 to 3600, not ${rawTimeLimit}`);
+  }
+  const timeLimitMs = timeLimit * 1000;
 
   return apiKey ? { apiKey, model, baseUrl, maxToolCalls, perHour, timeLimitMs } : null;
 }

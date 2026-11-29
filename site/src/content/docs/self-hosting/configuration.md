@@ -27,7 +27,7 @@ problem.
 | `ANTHROPIC_BASE_URL` | Anthropic's API | The `http://` or `https://` address of the provider's API, where it is not Anthropic's own, such as a gateway of yours in front of it. Over `http://`, your key and everything sent with a Question cross that network unencrypted. |
 | `QUESTION_TOOL_CALLS` | `12` | How many tool calls the built-in assistant may make to answer one Question, from 0 to 100. At that number it is told to answer from what it has. |
 | `QUESTIONS_PER_HOUR` | `30` | How many Questions one Machine may ask in any hour, from 1 to 10000. One over it is refused, and the tablet says so. |
-| `QUESTION_TIME_LIMIT_SECONDS` | `120` | How long one Question may take to answer. Past it the Question ends as failed, with what was written, and its Machine can ask again. |
+| `QUESTION_TIME_LIMIT_SECONDS` | `120` | How long one Question may take to answer, in whole seconds from 1 to 3600. Past it the Question ends as failed, with what was written, and its Machine can ask again. |
 
 ## Docker Compose's settings
 
