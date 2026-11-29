@@ -70,17 +70,25 @@ describe("server startup", () => {
         QUESTIONS_MODEL: "claude sonnet",
         ANTHROPIC_BASE_URL: "api.anthropic.com",
         QUESTION_TOOL_CALLS: "a dozen",
+        QUESTIONS_PER_HOUR: "plenty",
+        QUESTION_TIME_LIMIT_SECONDS: "0",
       });
 
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("QUESTIONS_MODEL must be a model's id, such as claude-sonnet-5-5");
       expect(result.stderr).toContain("ANTHROPIC_BASE_URL must be an http:// or https:// address with no query or credentials");
       expect(result.stderr).toContain("QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not a dozen");
+      expect(result.stderr).toContain("QUESTIONS_PER_HOUR must be a whole number from 1 to 10000, not plenty");
+      expect(result.stderr).toContain("QUESTION_TIME_LIMIT_SECONDS must be a whole number of seconds from 1 to 3600, not 0");
       expect(`${result.stdout}${result.stderr}`).not.toContain("a-key-no-log-may-hold");
     }
     for (const calls of ["-1", "101", "1.5"]) {
       const result = start({ DATABASE_URL: "postgresql://localhost:5432/decent_sync", PUBLIC_URL: "https://sync.example.com", QUESTION_TOOL_CALLS: calls });
       expect(result.stderr, calls).toContain(`QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not ${calls}`);
+    }
+    for (const seconds of ["3601", "99999999", "0.5"]) {
+      const result = start({ DATABASE_URL: "postgresql://localhost:5432/decent_sync", PUBLIC_URL: "https://sync.example.com", QUESTION_TIME_LIMIT_SECONDS: seconds });
+      expect(result.stderr, seconds).toContain(`QUESTION_TIME_LIMIT_SECONDS must be a whole number of seconds from 1 to 3600, not ${seconds}`);
     }
   });
 });

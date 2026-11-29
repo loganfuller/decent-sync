@@ -46,6 +46,8 @@
     { "id": "scan", "type": "http", "data": {} },
     { "id": "ask", "type": "http", "data": {} },
     { "id": "answers", "type": "websocket", "data": {} },
+    { "id": "conversation", "type": "http", "data": {} },
+    { "id": "stop", "type": "http", "data": {} },
     { "id": "page", "type": "http", "data": {} }
   ]
 }

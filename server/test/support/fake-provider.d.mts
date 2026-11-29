@@ -1,6 +1,9 @@
 /** What a request is answered with when nothing is scripted. */
 export declare const DEFAULT_TEXT: string;
 
+/** The model a turn that fell back says served it. */
+export declare const FALLBACK_MODEL: string;
+
 /** The key a test's server is given: made up, and no provider's. */
 export declare const FAKE_API_KEY: string;
 
@@ -18,6 +21,10 @@ export interface Turn {
   breakOff?: { type?: string; message?: string };
   /** How long it waits before it answers. */
   delayMs?: number;
+  /** It streams its content, then waits to be released before it gives its stop reason and ends. */
+  hold?: boolean;
+  /** The turn fell back: the requested model wrote this, then declined, and the fallback model wrote the rest after a `fallback` block. */
+  fellBack?: { text?: string; tools?: { name: string; input: unknown }[] };
   /** The output tokens it reports, where not counted from its content. */
   outputTokens?: number;
 }
@@ -41,7 +48,9 @@ export interface FakeProvider {
   script(...turns: Turn[]): void;
   /** How many scripted turns no request has taken yet. */
   readonly left: number;
-  /** Forgets what was scripted, what was received and what was cached. */
+  /** Lets every held turn give its stop reason and end. */
+  release(): void;
+  /** Forgets what was scripted, what was received and what was cached, and releases every held turn. */
   reset(): void;
   close(): Promise<void>;
 }

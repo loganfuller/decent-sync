@@ -26,6 +26,8 @@ problem.
 | `QUESTIONS_MODEL` | `claude-sonnet-5-5` | The model Questions are put to, by its id. It must be a current Claude model that takes adaptive thinking. |
 | `ANTHROPIC_BASE_URL` | Anthropic's API | The `http://` or `https://` address of the provider's API, where it is not Anthropic's own, such as a gateway of yours in front of it. Over `http://`, your key and everything sent with a Question cross that network unencrypted. |
 | `QUESTION_TOOL_CALLS` | `12` | How many tool calls the built-in assistant may make to answer one Question, from 0 to 100. At that number it is told to answer from what it has. |
+| `QUESTIONS_PER_HOUR` | `30` | How many Questions one Machine may ask in any hour, from 1 to 10000. One over it is refused, and the tablet says so. |
+| `QUESTION_TIME_LIMIT_SECONDS` | `120` | How long one Question may take to answer, in whole seconds from 1 to 3600. Past it the Question ends as failed, with what was written, and its Machine can ask again. |
 
 ## Docker Compose's settings
 
@@ -83,12 +85,26 @@ list shows no Location as answering Questions.
   through the same tools an assistant app uses, inside the server, so
   `MCP_ENABLED=false` doesn't stop it.
 - **One Question has a bounded cost.** It makes at most
-  `QUESTION_TOOL_CALLS` tool calls, and each request to the provider may
-  write at most 16,000 output tokens. The tokens each Question used are
+  `QUESTION_TOOL_CALLS` tool calls, each request to the provider may
+  write at most 16,000 output tokens, and it ends as failed once it has
+  taken `QUESTION_TIME_LIMIT_SECONDS`. The tokens each Question used are
   stored with it.
+- **One Machine has a bounded cost.** A Machine has one Question answered
+  at a time, and may ask `QUESTIONS_PER_HOUR` an hour, counted from the
+  Questions stored, however they ended, so the limit holds with several
+  server instances. A Conversation holds at most 10 Questions, and each
+  follow-up sends the earlier Questions and their answers again.
 - **Anyone on a tablet's network can ask.** Decaid checks no caller of a
   plugin's endpoints, so anything that reaches a tablet at a Location that
-  answers Questions can ask one, and so spend on your key.
+  answers Questions can ask one, and so spend on your key. The two limits
+  above are what bound it.
+- **A Question the provider declines may be answered by another of its
+  models.** The server asks Anthropic for its own fallback: where the model
+  in `QUESTIONS_MODEL` has one, a Question its safety checks decline is run
+  again by Anthropic on the model it recommends, in the same request, and
+  billed at that model's price. Where that declines too, or the model has
+  no fallback, the Question ends as failed and the tablet says the provider
+  declined.
 - **Questions are kept.** Each is stored with its answer, the barista's name
   where the tablet gave one, and the tools the built-in assistant called.
   They are kept without limit.
@@ -99,6 +115,8 @@ Nothing, until a key is set and a Location is switched on. From then on,
 each Question asked at that Location is sent to Anthropic with:
 
 - **The Question**, as the barista typed it, and the language to answer in.
+- **The earlier Questions of its Conversation,** for a follow-up: each one
+  that was answered, as the barista typed it, with the answer's text.
 - **A snapshot of the asking Machine and its Location:** their names, the
   Location's time zone and local time, the Machine's state and whether it is
   online, its Workflow, its Loaded Recipe with that Recipe's Reference Shot,

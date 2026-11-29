@@ -37,11 +37,15 @@ import type { Prisma } from "./generated/prisma/client.js";
  * - `live_frames`, a live frame the instance holding its Machine's
  *   connection relays to every instance's Live Views of it
  *   (`relayedLiveFrame`), sent outside any transaction: nothing waits on it,
- *   and one lost costs nothing, as the next replaces it.
+ *   and one lost costs nothing, as the next replaces it;
+ * - `question_stops`, a Question's id: its tablet asked for it to be
+ *   stopped (ticket #772), which the instance answering it does. The
+ *   Question's row holds that it was asked (`stop_asked_at`), which that
+ *   instance reads after listening anew.
  */
-export type Channel = "machine_access" | "library_changes" | "machine_locations" | "settings_edits" | "software_actions" | "shot_edits" | "live_views" | "live_frames";
+export type Channel = "machine_access" | "library_changes" | "machine_locations" | "settings_edits" | "software_actions" | "shot_edits" | "live_views" | "live_frames" | "question_stops";
 
-const CHANNELS: readonly Channel[] = ["machine_access", "library_changes", "machine_locations", "settings_edits", "software_actions", "shot_edits", "live_views", "live_frames"];
+const CHANNELS: readonly Channel[] = ["machine_access", "library_changes", "machine_locations", "settings_edits", "software_actions", "shot_edits", "live_views", "live_frames", "question_stops"];
 const MIN_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
@@ -146,7 +150,7 @@ export class Notifications implements OnModuleInit, OnModuleDestroy {
     client.end().catch(() => {});
     if (this.retryTimer) return;
     this.logger.warn(
-      `Not listening for access changes, Library changes, moves or Settings Edits (${reason}); retrying in ${this.retryMs / 1000} s. Heartbeats still check every connection, a tablet that reconnects is written what it lacks, and Settings Edits made meanwhile are sent once listening again. Live Views show nothing new until then.`,
+      `Not listening for access changes, Library changes, moves or Settings Edits (${reason}); retrying in ${this.retryMs / 1000} s. Heartbeats still check every connection, a tablet that reconnects is written what it lacks, and Settings Edits made meanwhile are sent, and Stops asked meanwhile reach their Questions, once listening again. Live Views show nothing new until then.`,
     );
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;

@@ -88,6 +88,16 @@
       "data": {}
     },
     {
+      "id": "conversation",
+      "type": "http",
+      "data": {}
+    },
+    {
+      "id": "stop",
+      "type": "http",
+      "data": {}
+    },
+    {
       "id": "page",
       "type": "http",
       "data": {}

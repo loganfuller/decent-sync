@@ -541,7 +541,8 @@ barista typed it, in a JSON body:
   "question": "Why are my shots sour this morning?",
   "language": "en",
   "barista": "Sam",
-  "shot": "0c8a6f0e-52a7-4f3b-9a55-0b9f7a4f7c11"
+  "shot": "0c8a6f0e-52a7-4f3b-9a55-0b9f7a4f7c11",
+  "conversation": "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a91"
 }
 ```
 
@@ -551,6 +552,7 @@ barista typed it, in a JSON body:
 | `language` | The language to answer in, the tablet's, as a BCP 47 tag such as `en`, `pt-BR` or `zh-Hans`: letters, digits and hyphens, at most 35 characters. The answer is in it whatever language the Question is in. |
 | `barista` | Optional: the barista the Workflow names (`context.baristaName`). The built-in assistant is given it, and the Question is kept with it. Leave it out where the Workflow names none. |
 | `shot` | Optional: the id of the Shot in the Skin's graph, Decaid's, so that "this shot" means it. It may be one the server does not hold yet. Leave it out where the graph shows none. |
+| `conversation` | Optional: the `conversationId` an earlier answer gave, to ask a follow-up in that Conversation. Leave it out to start a Conversation. |
 
 It answers 200 at once, before the model has been asked anything, with the
 Question's id and its Conversation's:
@@ -588,7 +590,24 @@ The answer itself follows, in pieces, on the WebSocket endpoint `answers`.
   The server may have stored the Question, and its pieces then arrive on
   `answers` under an id the Skin was never given. Drop the pieces of a
   Question you didn't get the id of.
-- **Each Question is in a Conversation of its own** in this release.
+- **A follow-up names its Conversation.** A Question with no `conversation`
+  starts one, and the answer gives its id. One that names it is a follow-up:
+  the built-in assistant is given the earlier Questions that were answered,
+  each with its answer's text, then the new Question with the Machine as it
+  is now, so "that was better but still sour" works after the next shot. A
+  Question that failed is not given again. Keep the Conversation's id for as
+  long as the barista's conversation lasts, and drop it to start afresh.
+- **A Conversation holds at most 10 Questions.** One more is refused as
+  `conversationFull`: start a new Conversation.
+- **A Conversation belongs to the Machine that started it.** A follow-up
+  from another Machine is refused as `noSuchConversation`.
+- **One Question at a time for a Machine.** While one is being answered,
+  another is refused as `questionInFlight`: wait for its end, or
+  [stop it](#stopping-a-question).
+- **A Machine may ask a set number of Questions an hour,** 30 unless the
+  person running the server chose another number. One over it is refused as
+  `tooManyQuestions`, until an hour has passed since enough of the earlier
+  ones.
 - **Every Question is kept on the server,** with its answer, the barista's
   name and the Shot named, and is sent to the model provider with what the
   built-in assistant reads to answer it
@@ -638,9 +657,29 @@ and show anything else as it is written. Never render it as HTML.
 ```
 
 The `end` comes once for each Question, last, and says how it `ended`:
-`finished`, with the whole answer written, or `failed`, for any reason, with
-whatever was written before it did. Offer to ask again after a `failed` one:
-nothing is asked again by itself.
+
+| `ended` | What happened |
+|---|---|
+| `finished` | The whole answer was written. |
+| `stopped` | A Skin [stopped it](#stopping-a-question). What was written until then is kept. |
+| `failed` | It could not be answered. What was written before it failed is kept, and a `reason` says why. |
+
+A `failed` end carries its `reason`, for the Skin to put its own line to:
+
+```json
+{ "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90", "number": 3, "piece": "end", "ended": "failed", "reason": "providerDeclined" }
+```
+
+| `reason` | Why it failed |
+|---|---|
+| `providerError` | A request to the model provider failed: it couldn't be reached, was overloaded, or refused the server's key. Asking again later may work. |
+| `providerDeclined` | The model provider declined to answer this Question. Rephrasing it may work. |
+| `timeLimit` | It was still being answered when its time was up, 2 minutes unless the person running the server chose otherwise. |
+| `incomplete` | The model stopped without finishing an answer. |
+| `interrupted` | The server stopped while it was answering, as during an upgrade. |
+| `serverError` | Something else went wrong in the server. |
+
+Offer to ask again after a `failed` one: nothing is asked again by itself.
 
 - **Pieces are numbered, and one can be missed.** They arrive in order,
   `number` rising by one. A gap means a piece was pushed while the socket
@@ -654,10 +693,100 @@ nothing is asked again by itself.
   starts writing or reading, some seconds after `ask` answers, and steps and
   text can alternate: text, then a step, then more text.
 - **The Question runs to its end whether or not anyone listens,** and is
-  kept on the server with its answer.
+  kept on the server with its answer. Its pieces go only to the connection
+  it was asked on: where the tablet's connection to the server dropped
+  meanwhile, no more pieces arrive, not even the `end`, and the answer is
+  [read from its Conversation](#reading-a-conversation).
 - A Skin can send nothing on this socket.
-- Ignore a `piece` or a `step` you don't know, and read an `ended` you don't
-  know as not `finished`. Later releases add more.
+- Ignore a `piece` or a `step` you don't know, read an `ended` you don't
+  know as not `finished`, and show a `reason` you don't know as a failure
+  with no more said. Later releases add more.
+
+### Reading a Conversation
+
+`GET /api/v1/plugins/decent-sync.reaplugin/conversation?id=<conversationId>`
+answers with the Conversation as the server holds it now: each Question,
+oldest first, with its answer and how it ended.
+
+```json
+{
+  "conversationId": "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a91",
+  "questions": [
+    {
+      "questionId": "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a90",
+      "question": "Why are my shots sour this morning?",
+      "answer": "Both of today's Shots ran **fast**: grind two steps finer.",
+      "ended": "finished",
+      "lastPiece": 9,
+      "askedAt": "2026-11-29T15:04:05.123Z"
+    },
+    {
+      "questionId": "019a2f40-11c2-7d0a-9c3e-2a1b0c9d8e7f",
+      "question": "That was better but still sour.",
+      "answer": "Better. One more",
+      "ended": null,
+      "lastPiece": 3,
+      "askedAt": "2026-11-29T15:09:41.007Z"
+    }
+  ]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `question` | The Question as it was asked. |
+| `answer` | The answer as far as it is written: whole once `ended` is `finished`, and what was written before it ended otherwise. For a Question still being answered, what the server last wrote down, which it does about once a second. |
+| `ended` | How it ended, as an `end` piece says it, or `null` while it is being answered. |
+| `reason` | Only where `ended` is `failed`: why, as an `end` piece says it. |
+| `lastPiece` | The `number` of the last piece `answer` holds. For a Question still being answered, add the `text` pieces numbered after it to this answer, and drop those up to it. |
+| `askedAt` | When it was asked, by the server's clock. |
+
+This is how a Skin catches up on what it did not hear. Read the
+Conversation when the Ask screen opens with a Conversation's id kept, when
+the `answers` socket opens again, when a piece's `number` skips one, and
+every several seconds while a Question is being answered and no piece
+arrives.
+
+- **It is read from the server each time.** The plugin keeps nothing, so
+  while it isn't connected the request is refused as `unreachable`, and by a
+  server of the release before Questions as `serverTooOld`.
+- **Only the Machine that started a Conversation reads it.** Any other id,
+  another Machine's Conversation among them, is refused as
+  `noSuchConversation`.
+- **It does not wait for the tablet to catch up,** as asking does.
+- **A Question whose server died while answering it** shows `ended` as
+  `null` until a few seconds past its time limit, and then as `failed` with the `reason`
+  `timeLimit`, with what was written down of its answer.
+
+### Stopping a Question
+
+`POST /api/v1/plugins/decent-sync.reaplugin/stop` stops a Question that is
+being answered. Name it in a JSON body:
+
+```json
+{ "question": "019a2f40-11c2-7d0a-9c3e-2a1b0c9d8e7f" }
+```
+
+It answers 200 with how the Question had `ended` already, or `null` where it
+was still being answered and has now been asked to stop:
+
+```json
+{ "questionId": "019a2f40-11c2-7d0a-9c3e-2a1b0c9d8e7f", "ended": null }
+```
+
+- **The `end` piece confirms it.** After a `null`, the Question's `end`
+  follows on `answers`, with `ended` as `stopped`, usually within a second.
+  The answer written until then is kept, on screen and on the server.
+- **A Question that had ended is not changed.** The answer says how it
+  ended, with the `reason` where it failed.
+- **It may finish first.** A Question that ends by itself as the Stop
+  arrives ends as `finished` or `failed`, as its `end` piece says.
+- **Only the Machine that asked a Question stops it.** Any other id is
+  refused as `noSuchQuestion`.
+- **It works whichever server the tablet is connected to,** where several
+  run, and after the tablet's connection dropped and came back: then no
+  `end` piece arrives, so [read the Conversation](#reading-a-conversation)
+  to see it stopped.
 
 ## Refusals
 
@@ -677,24 +806,30 @@ show. A Skin refused as `unreachable`, `captureOnly` or
 | `archived` | 409 | A choice only: the Recipe is Archived. |
 | `questionsNotOffered` | 409 | A Question only: the Machine is served, but Questions are not offered to it. Its Location does not answer them, or the server has no key for the model provider. [The status](#status) says `questions` is false. |
 | `questionTooLong` | 413 | A Question only: it is longer than 1,000 characters once trimmed. |
+| `questionInFlight` | 409 | A Question only: another Question from this Machine is still being answered. Wait for its end, or stop it. |
+| `tooManyQuestions` | 429 | A Question only: the Machine has asked as many Questions in the last hour as it may, 30 unless the person running the server chose another number. |
+| `conversationFull` | 409 | A follow-up only: its Conversation holds 10 Questions already. Start a new one. |
+| `noSuchConversation` | 404 | A follow-up or a read of a Conversation: the Machine has no Conversation with that id, whether or not another Machine has. |
+| `noSuchQuestion` | 404 | A Stop only: the Machine has asked no Question with that id. |
 | `recipesUnread` | 500 | Decaid didn't give the plugin DYE2's recipes, or gave them in a shape it doesn't recognise, so it couldn't tell which Recipe was asked about. Ask again. |
 | `shotUnwritten` | 500 | An edit of the tablet's own Shot only: Decaid refused the update, or didn't answer it. The `message` gives Decaid's status. Ask again. |
-| `invalidRequest` | 400 | The request is not one the endpoint can read: a `limit` that is no whole number from 1 to 50, a `cursor` no page gave, or no `id`, `recipe` or, for a choice, `shotId`, or one longer than 2,048 characters, or, for an edit, a body that sets neither a rating nor a note, or sets one to a value it can't take, or sets anything else, or, for a scan, a body with no `text` or `match`, with both, with text longer than 2,048 characters or holding a NUL or an unpaired surrogate, or with a `match` that is no id, or, for a Question, a body with no `question` or one of spaces alone, with no `language` or one that is no BCP 47 tag, with a `barista` that is not text, with a `shot` that is no id of at most 128 characters, or with a `question` holding a NUL or an unpaired surrogate. The `message` says which. |
+| `invalidRequest` | 400 | The request is not one the endpoint can read: a `limit` that is no whole number from 1 to 50, a `cursor` no page gave, or no `id`, `recipe` or, for a choice, `shotId`, or one longer than 2,048 characters, or, for an edit, a body that sets neither a rating nor a note, or sets one to a value it can't take, or sets anything else, or, for a scan, a body with no `text` or `match`, with both, with text longer than 2,048 characters or holding a NUL or an unpaired surrogate, or with a `match` that is no id, or, for a Question, a body with no `question` or one of spaces alone, with no `language` or one that is no BCP 47 tag, with a `barista` that is not text, with a `shot` that is no id of at most 128 characters, with a `conversation` that is no id an answer gave, or with a `question` holding a NUL or an unpaired surrogate, or, for a read of a Conversation, no `id` or one that is no id an answer gave, or, for a Stop, a body with no `question` or one that is no id an answer gave. The `message` says which. |
 
 The plugin answers some of these itself, at once, without asking the server:
 `unreachable` while it isn't connected, `serverTooOld`, `recipesUnread`,
 `shotUnwritten`, `noSuchRecipe` for a record that carries no Recipe's id, and
 `invalidRequest` for a `limit`, a missing `id`, `recipe` or `shotId`, an
 `id`, `recipe`, `shotId` or `cursor` too long to be one, an edit's body, a
-scan's or a Question's, and `questionTooLong`.
+scan's, a Question's or a Stop's, a Conversation's `id`, and `questionTooLong`.
 The server answers the rest, and tells a Machine that isn't served so
 whatever it asked for, but for an edit of the tablet's own Shot, which the
-server is never asked.
+server is never asked, and for reading a Conversation and stopping a
+Question, which are refused only as `hardwareMismatch`.
 
 A request with a method an endpoint doesn't take answers 405, with an `error`
 in place of a `code`. `status`, `shots`, `shot` and `reference` take
 GET, `shot` and `reference` take PUT too, `scan` and `page` take PUT
-alone, and `ask` takes POST alone.
+alone, `ask` and `stop` take POST alone, and `conversation` takes GET alone.
 
 ## Changes
 

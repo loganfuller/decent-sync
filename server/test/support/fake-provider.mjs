@@ -25,8 +25,9 @@ import { pathToFileURL } from "node:url";
 //
 // It then prints its address, and is scripted and read over HTTP:
 // `POST /fake/script` with a JSON list of turns adds them, `GET
-// /fake/requests` gives the requests received, and `DELETE /fake` forgets
-// both. With nothing scripted it answers each request with DEFAULT_TEXT.
+// /fake/requests` gives the requests received, `POST /fake/release` lets
+// every held turn end, and `DELETE /fake` forgets what was scripted and
+// received. With nothing scripted it answers each request with DEFAULT_TEXT.
 
 /** What a request is answered with when nothing is scripted. */
 export const DEFAULT_TEXT = "This is the fake provider's answer.";
@@ -42,9 +43,16 @@ export const DEFAULT_TEXT = "This is the fake provider's answer.";
  * - `breakOff`: an error event in place of the stream's end, after its
  *   content, as when the API is overloaded mid-answer, `{ type, message }`;
  * - `delayMs`: how long it waits before it answers;
+ * - `hold`: it streams its content, then waits to be released (`release()`,
+ *   or `POST /fake/release`) before it gives its stop reason and ends, so a
+ *   test acts while an answer is part-written without waiting on a clock;
+ * - `fellBack`: the turn is one the provider's server-side refusal fallback
+ *   served: the requested model wrote `fellBack.text` and called
+ *   `fellBack.tools`, if any, then declined, and the fallback model wrote the
+ *   rest, a `fallback` block marking where one gave way to the other;
  * - `outputTokens`: the output tokens it reports, where not counted from its content.
  *
- * @typedef {{ text?: string; tools?: { name: string; input: unknown }[]; stop?: string; error?: { status: number; type?: string; message?: string }; breakOff?: { type?: string; message?: string }; delayMs?: number; outputTokens?: number }} Turn
+ * @typedef {{ text?: string; tools?: { name: string; input: unknown }[]; stop?: string; error?: { status: number; type?: string; message?: string }; breakOff?: { type?: string; message?: string }; delayMs?: number; hold?: boolean; fellBack?: { text?: string; tools?: { name: string; input: unknown }[] }; outputTokens?: number }} Turn
  */
 
 /**
@@ -58,6 +66,11 @@ export async function startFakeProvider({ port = 0 } = {}) {
   /** The prefixes earlier requests marked for the cache, by their hash. */
   const cached = new Set();
   let answered = 0;
+  /** What ends each held turn, once it is released. */
+  const held = [];
+  const release = () => {
+    for (const end of held.splice(0)) end();
+  };
 
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
@@ -75,6 +88,11 @@ export async function startFakeProvider({ port = 0 } = {}) {
         turns.length = 0;
         requests.length = 0;
         cached.clear();
+        release();
+        return json(200, {});
+      }
+      if (url.pathname === "/fake/release" && request.method === "POST") {
+        release();
         return json(200, {});
       }
       if (url.pathname !== "/v1/messages" || request.method !== "POST") return json(404, apiError("not_found_error", `No such route: ${request.method} ${url.pathname}`));
@@ -105,8 +123,21 @@ export async function startFakeProvider({ port = 0 } = {}) {
         const events = eventsOf(message);
         // Its stop reason and end replaced by an error, which the API sends with a 200 already given.
         if (turn.breakOff) events.splice(-2, 2, ["error", apiError(turn.breakOff.type ?? "overloaded_error", turn.breakOff.message ?? "The fake provider was told to break off")]);
-        for (const [event, data] of events) response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-        response.end();
+        const write = (some) => {
+          for (const [event, data] of some) response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        };
+        if (!turn.hold) {
+          write(events);
+          return response.end();
+        }
+        // Its content now, its stop reason and end once released: one whose request was ended meanwhile, as a
+        // Question stopped is, writes no more.
+        write(events.slice(0, -2));
+        held.push(() => {
+          if (response.destroyed) return;
+          write(events.slice(-2));
+          response.end();
+        });
       };
       if (turn.delayMs) setTimeout(answer, turn.delayMs);
       else answer();
@@ -129,11 +160,14 @@ export async function startFakeProvider({ port = 0 } = {}) {
     get left() {
       return turns.length;
     },
-    /** Forgets what was scripted, what was received and what was cached. */
+    /** Lets every held turn give its stop reason and end. */
+    release,
+    /** Forgets what was scripted, what was received and what was cached, and releases every held turn. */
     reset() {
       turns.length = 0;
       requests.length = 0;
       cached.clear();
+      release();
     },
     close() {
       server.closeAllConnections();
@@ -146,6 +180,9 @@ export async function startFakeProvider({ port = 0 } = {}) {
 export function providerEnv(provider) {
   return { ANTHROPIC_API_KEY: FAKE_API_KEY, ANTHROPIC_BASE_URL: provider.url };
 }
+
+/** The model a turn that fell back says served it. */
+export const FALLBACK_MODEL = "claude-fake-fallback";
 
 /** The key a test's server is given: made up, and no provider's. */
 export const FAKE_API_KEY = "fake-provider-key-for-tests";
@@ -221,6 +258,13 @@ function position({ cache_control: mark, ...block }) {
 /** The message a turn answers with, as the API gives one whole. */
 function messageOf(body, turn, usage, number) {
   const content = [{ type: "thinking", thinking: "", signature: `fake-signature-${number}` }];
+  if (turn.fellBack) {
+    // What the requested model wrote before it declined, then where the fallback model took over, with its thinking.
+    if (turn.fellBack.text) content.push({ type: "text", text: turn.fellBack.text });
+    for (const [index, tool] of (turn.fellBack.tools ?? []).entries()) content.push({ type: "tool_use", id: `toolu_fake_${number}_declined_${index + 1}`, name: tool.name, input: tool.input ?? {} });
+    content.push({ type: "fallback", from: { model: body.model }, to: { model: FALLBACK_MODEL }, trigger: { type: "refusal", category: "cyber" } });
+    content.push({ type: "thinking", thinking: "", signature: `fake-signature-${number}-fallback` });
+  }
   if (turn.text) content.push({ type: "text", text: turn.text });
   for (const [index, tool] of (turn.tools ?? []).entries()) content.push({ type: "tool_use", id: `toolu_fake_${number}_${index + 1}`, name: tool.name, input: tool.input ?? {} });
   const stop = turn.stop ?? ((turn.tools ?? []).length > 0 ? "tool_use" : "end_turn");
@@ -229,7 +273,7 @@ function messageOf(body, turn, usage, number) {
     id: `msg_fake_${number}`,
     type: "message",
     role: "assistant",
-    model: body.model,
+    model: turn.fellBack ? FALLBACK_MODEL : body.model,
     content,
     stop_reason: stop,
     stop_sequence: null,
@@ -246,6 +290,9 @@ function eventsOf(message) {
     if (block.type === "thinking") {
       events.push(["content_block_start", { type: "content_block_start", index, content_block: { type: "thinking", thinking: "", signature: "" } }]);
       delta({ type: "signature_delta", signature: block.signature });
+    } else if (block.type === "fallback") {
+      // As a server tool's block: whole in its start, with no deltas.
+      events.push(["content_block_start", { type: "content_block_start", index, content_block: block }]);
     } else if (block.type === "text") {
       events.push(["content_block_start", { type: "content_block_start", index, content_block: { type: "text", text: "" } }]);
       for (const piece of piecesOf(block.text, 12)) delta({ type: "text_delta", text: piece });

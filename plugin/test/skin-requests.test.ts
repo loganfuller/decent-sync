@@ -316,6 +316,28 @@ describe("A request that puts a Question (#771)", () => {
     requests.disconnected();
   });
 
+  it("reads a Conversation and stops a Question at once, behind nothing the tablet has still to report, and sends neither to the previous release's server (#772)", async () => {
+    const [questionId, conversationId] = ["019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73"];
+    expect([FOLLOWS_REPORTS.conversation, FOLLOWS_REPORTS.stopQuestion]).toEqual([false, false]);
+    const { requests, sent } = welcomedAt(WIRE_REVISION);
+    const reading = requests.ask({ ask: "conversation", conversationId });
+    const stopping = requests.ask({ ask: "stopQuestion", questionId });
+    expect(sent).toEqual([
+      { type: "request", id: "request-1", ask: "conversation", conversationId },
+      { type: "request", id: "request-2", ask: "stopQuestion", questionId },
+    ]);
+    const stopped: SkinAnswer = { type: "answer", id: "request-2", ask: "stopQuestion", result: { questionId, ended: null } };
+    const read: SkinAnswer = { type: "answer", id: "request-1", ask: "conversation", refused: "noSuchConversation" };
+    requests.answered(stopped);
+    requests.answered(read);
+    expect([await reading, await stopping]).toEqual([{ answer: read }, { answer: stopped }]);
+
+    const old = welcomedAt(WIRE_REVISION - 1);
+    expect(await old.requests.ask({ ask: "conversation", conversationId })).toEqual({ unanswered: "serverTooOld" });
+    expect(await old.requests.ask({ ask: "stopQuestion", questionId })).toEqual({ unanswered: "serverTooOld" });
+    expect(old.sent).toEqual([]);
+  });
+
   it("is refused as unreachable while no connection is welcomed, when none takes Questions either", async () => {
     let ids = 0;
     const requests = new SkinRequests({ nextId: () => `request-${++ids}`, whenDelivered: () => () => {} });

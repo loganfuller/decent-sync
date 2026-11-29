@@ -40,13 +40,19 @@ Upgrading switches nothing on, and there is nothing to do while deploying:
   answered here via AI** for a Location. Until then no tablet offers asking. Read
   [what is sent to the model provider](site/src/content/docs/self-hosting/configuration.md#what-is-sent-to-the-model-provider)
   first: it includes barista names and Shot notes.
-- **Four new settings, all optional:** `ANTHROPIC_API_KEY`,
-  `QUESTIONS_MODEL`, `ANTHROPIC_BASE_URL` and `QUESTION_TOOL_CALLS`
+- **Six new settings, all optional:** `ANTHROPIC_API_KEY`,
+  `QUESTIONS_MODEL`, `ANTHROPIC_BASE_URL`, `QUESTION_TOOL_CALLS`,
+  `QUESTIONS_PER_HOUR` and `QUESTION_TIME_LIMIT_SECONDS`
   ([Configuration](site/src/content/docs/self-hosting/configuration.md#the-built-in-assistant)).
   The Compose file passes the first two through from `.env`. A server that
   answers Questions must be able to make HTTPS requests to
   `api.anthropic.com`.
-- **The plugin gains two endpoints for a Skin,** `ask` and `answers`, which
+- **A Machine may ask 30 Questions an hour, one at a time,** unless you set
+  `QUESTIONS_PER_HOUR`, and a Question that takes over 2 minutes ends as
+  failed, unless you set `QUESTION_TIME_LIMIT_SECONDS`. These bound what
+  anyone on a tablet's network can spend on your key.
+- **The plugin gains four endpoints for a Skin,** `ask`, `answers`,
+  `conversation` and `stop`, which
   need no new permission, so Decaid installs the update by itself
   ([For a Skin's author](site/src/content/docs/technical/skin-authors.md#asking-a-question)).
 - **Upgrade in either order, as before.** This release's plugin and server
