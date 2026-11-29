@@ -95,12 +95,13 @@ Where things live, and what to read for each kind of task. Each file says what i
 - `src/software-actions/`: Software Actions, a Machine's Tablet Software with how each item updates, and what the server asks GitHub to pin an item where it is (`github.ts`).
 - `src/set-aside-deliveries/`: deliveries set aside.
 - `src/skin-requests/`: answers to what a plugin asks for a Skin, a Question stored as it is asked among them.
-- `src/questions/`: Questions and the built-in assistant (ADR-0039): storing a Question and answering it in pieces (`questions.service.ts`), the model provider's API and the tool loop (`provider.ts`), the built-in instructions and how House Guidance is given (`instructions.ts`), and the snapshot a Question is put with (`snapshot.ts`).
+- `src/questions/`: Questions and the built-in assistant (ADR-0039): storing a Question within its Machine's limits, answering it in pieces, reading a Conversation and stopping a Question (`questions.service.ts`), the model provider's API and the tool loop (`provider.ts`), the built-in instructions and how House Guidance is given (`instructions.ts`), and the snapshot a Question is put with (`snapshot.ts`).
 - `src/live-view/`: the Live View's stream, leases and relay.
 - `src/connected-apps/`: the OAuth authorization server and Connected Apps.
 - `src/mcp/`: the MCP endpoint and its tools; `tools.ts` lists the classes that hold them and reads every tool's declaration, which the documentation site's Assistant tools page is written from and what the built-in assistant is offered is worked out from.
 - `src/mcp/tools.module.ts`, `src/mcp/in-process-tools.ts`: the tools as a module every server loads, whether or not the MCP endpoint is on, and the read tools called in process, as a caller that only reads, such as the built-in assistant (ADR-0039).
 - `prisma/migrations/20261130000000_questions/`: the `questions` table, and a Location's switch for answering Questions and its House Guidance.
+- `prisma/migrations/20261201000000_question_endings/`: why a Question failed, when a Stop was asked for it, and the last piece its answer so far holds (#772).
 - `test/`: Seam 1 tests, one file per area.
 - `test/recipe-steam-switch.test.ts`: a load switching steam, and a Recipe holding "Off" (#616).
 - `test/support/`: the test server, simulated tablet, simulated DYE2 and Streamline, Decaid stand-ins, proxies and fixtures.
@@ -109,6 +110,7 @@ Where things live, and what to read for each kind of task. Each file says what i
 - `test/support/fake-github.ts`: the stand-in for GitHub a test server asks in place of it (`TEST_GITHUB_URL`).
 - `test/support/fake-provider.mjs`, `fake-provider.d.mts`: the scripted stand-in for the model provider a test server asks in place of Anthropic's API (`ANTHROPIC_BASE_URL`), which keeps every request it receives and can be started on its own.
 - `test/questions.test.ts`: a Question from a Skin to a stored answer, with and without tool calls, what the provider is sent, and each refusal (#771).
+- `test/conversations.test.ts`: follow-ups and what the provider is sent for one, reading a Conversation, a Machine's limits, the time limit, Stop, how a Question fails, a dropped connection, and two instances (#772).
 - `test/questions-stopping.test.ts`: a Question begun as its instance stops, ended as failed without the provider being asked, through the built `QuestionsService` alone.
 - `test/built-in-assistant.test.ts`: the built-in assistant on a server whose MCP endpoint is off: every read tool it is offered run in process, every other tool answered with an error and never run, and the limit of tool calls.
 - `test/support/decaid-notices.ts`: the simulated tablet's notification center, `host.notify` and `host.dismissNotification`, as Decaid v0.9.3's.

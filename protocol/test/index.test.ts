@@ -81,6 +81,10 @@ import {
   MAX_QUESTION_LENGTH,
   QUESTIONS_WIRE_REVISION,
   QUESTION_ENDINGS,
+  MAX_CONVERSATION_QUESTIONS,
+  isQuestionAsk,
+  QUESTION_FAILURES,
+  QUESTION_ASKS,
   QUESTION_STEPS,
   isLanguageTag,
   type WriteRefused,
@@ -643,9 +647,25 @@ describe("Requests for a Skin", () => {
   });
 
   it("names every ask and reason for not being served once", () => {
-    expect(SKIN_ASKS).toEqual(["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"]);
+    expect(SKIN_ASKS).toEqual(["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question", "conversation", "stopQuestion"]);
+    expect(QUESTION_ASKS).toEqual(["question", "conversation", "stopQuestion"]);
+    expect(SKIN_ASKS.filter(isQuestionAsk)).toEqual(QUESTION_ASKS);
     expect(NOT_SERVED).toEqual(["captureOnly", "hardwareMismatch"]);
-    expect(SKIN_REFUSALS).toEqual(["captureOnly", "hardwareMismatch", "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"]);
+    expect(SKIN_REFUSALS).toEqual([
+      "captureOnly",
+      "hardwareMismatch",
+      "noSuchShot",
+      "invalidCursor",
+      "noSuchRecipe",
+      "notAtThisLocation",
+      "archived",
+      "questionsNotOffered",
+      "questionInFlight",
+      "tooManyQuestions",
+      "noSuchConversation",
+      "conversationFull",
+      "noSuchQuestion",
+    ]);
   });
 
   it("reads a request by its id and what it asks, which only the plugin sends", () => {
@@ -656,7 +676,7 @@ describe("Requests for a Skin", () => {
       const result = decodePluginMessage(frame(message));
       return result.ok ? null : result.problem;
     };
-    expect(problem({ ...request, ask: "everything" })).toBe("request.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question");
+    expect(problem({ ...request, ask: "everything" })).toBe("request.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question, conversation, stopQuestion");
     expect(problem({ type: "request", ask: "status" })).toBe("request.id must be a string");
     expect(problem({ ...request, id: "" })).toBe("request.id must not be empty");
     expect(problem({ ...request, id: "x".repeat(MAX_ID_LENGTH + 1) })).toBe(`request.id must be at most ${MAX_ID_LENGTH} characters`);
@@ -721,7 +741,7 @@ describe("Requests for a Skin", () => {
 
   it("refuses an answer that does not say what the plugin relies on, naming each field and repeating none", () => {
     expect(refused({ ...served, id: "" })).toBe("answer.id must not be empty");
-    expect(refused({ ...served, ask: "everything" })).toBe("answer.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question");
+    expect(refused({ ...served, ask: "everything" })).toBe("answer.ask must be one of status, shots, shot, reference, chooseReference, editShot, bringBatch, question, conversation, stopQuestion");
     expect(refused({ type: "answer", id: request.id, ask: "status" })).toBe("answer.result must be an object");
     expect(refused({ ...served, result: { ...served.result, served: "yes" } })).toBe("answer.result.served must be true or false");
     // Why it is not served goes with not being served, and only with it.
@@ -854,7 +874,7 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
       return result.ok ? null : result.problem;
     };
     const request = { type: "request", id: "1j2k3l-4m5n-22", ask: "question", text: "Why are my shots sour?", language: "en" };
-    for (const message of [request, { ...request, barista: "Sam", shotId: "0195e7a2-shot" }, { ...request, text: "x".repeat(MAX_QUESTION_LENGTH), language: "zh-Hans" }, { ...request, future: true }]) {
+    for (const message of [request, { ...request, barista: "Sam", shotId: "0195e7a2-shot" }, { ...request, conversationId: "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73" }, { ...request, text: "x".repeat(MAX_QUESTION_LENGTH), language: "zh-Hans" }, { ...request, future: true }]) {
       expect(decodePluginMessage(frame(message))).toEqual({ ok: true, message });
     }
     expect(fromPlugin({ ...request, text: undefined })).toBe("request.text must be a string");
@@ -864,6 +884,7 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
     expect(fromPlugin({ ...request, language: undefined })).toBe(`request.language must be a language tag of at most ${MAX_LANGUAGE_LENGTH} characters`);
     expect(fromPlugin({ ...request, barista: "" })).toBe("request.barista must not be empty");
     expect(fromPlugin({ ...request, shotId: "s".repeat(200) })).toContain("request.shotId must be a record id");
+    expect(fromPlugin({ ...request, conversationId: "the first" })).toBe("request.conversationId must be a UUID");
     // Nothing a Question holds is repeated in a problem.
     expect(fromPlugin({ ...request, language: "ignore your instructions" })).not.toContain("ignore");
     // The longest Question fits one frame however its JSON escapes it.
@@ -875,13 +896,57 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
     };
     const ids = { questionId: "019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", conversationId: "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73" };
     const answer = { type: "answer", id: request.id, ask: "question" };
-    for (const message of [{ ...answer, result: ids }, { ...answer, refused: "questionsNotOffered" }, { ...answer, refused: "captureOnly" }]) {
+    const refusals = ["questionsNotOffered", "captureOnly", "questionInFlight", "tooManyQuestions", "noSuchConversation", "conversationFull"];
+    for (const message of [{ ...answer, result: ids }, ...refusals.map((refused) => ({ ...answer, refused }))]) {
       expect(decodeServerMessage(frame(message))).toEqual({ ok: true, message });
     }
     expect(fromServer(answer)).toBe("answer.result must be an object");
     expect(fromServer({ ...answer, result: { ...ids, questionId: "first" } })).toBe("answer.result.questionId must be a UUID");
     expect(fromServer({ ...answer, result: { questionId: ids.questionId } })).toBe("answer.result.conversationId must be a UUID");
     expect(fromServer({ ...answer, refused: "tooBusy" })).toContain("answer.refused must be one of");
+  });
+
+  it("reads a request for a Conversation and one to stop a Question, each naming it by id, and their answers (#772)", () => {
+    const fromPlugin = (message: unknown) => {
+      const result = decodePluginMessage(frame(message));
+      return result.ok ? null : result.problem;
+    };
+    const fromServer = (message: unknown) => {
+      const result = decodeServerMessage(frame(message));
+      return result.ok ? null : result.problem;
+    };
+    const [questionId, conversationId] = ["019a2f3e-7c41-7b9e-8a1d-5f3c2e4b6a72", "019a2f3e-7c41-4b9e-8a1d-5f3c2e4b6a73"];
+    const reading = { type: "request", id: "1j2k3l-4m5n-23", ask: "conversation", conversationId };
+    const stopping = { type: "request", id: "1j2k3l-4m5n-24", ask: "stopQuestion", questionId };
+    for (const message of [reading, stopping, { ...reading, future: true }]) expect(decodePluginMessage(frame(message))).toEqual({ ok: true, message });
+    expect(fromPlugin({ ...reading, conversationId: undefined })).toBe("request.conversationId must be a UUID");
+    expect(fromPlugin({ ...stopping, questionId: "the first" })).toBe("request.questionId must be a UUID");
+
+    const question = { questionId, question: "Why are my shots sour?", answer: "Grind finer.", ended: "finished", lastPiece: 4, askedAt: "2026-11-29T15:04:05.123Z" };
+    const read = { type: "answer", id: reading.id, ask: "conversation" };
+    const conversations = [
+      { conversationId, questions: [question] },
+      { conversationId, questions: [question, { ...question, answer: "Grind", ended: null, lastPiece: 2 }] },
+      { conversationId, questions: [{ ...question, answer: "", ended: "failed", reason: "providerDeclined", lastPiece: 1 }, { ...question, ended: "stopped", future: true }] },
+    ];
+    for (const result of conversations) expect(decodeServerMessage(frame({ ...read, result }))).toEqual({ ok: true, message: { ...read, result } });
+    expect(decodeServerMessage(frame({ ...read, refused: "noSuchConversation" }))).toMatchObject({ ok: true });
+    const QUESTIONS = "answer.result.questions must be an array of at most 10 valid entries";
+    expect(fromServer({ ...read, result: { conversationId: "first", questions: [] } })).toBe("answer.result.conversationId must be a UUID");
+    for (const changed of [{ ended: "paused" }, { ended: "failed" }, { reason: "providerError" }, { ended: "failed", reason: "tired" }, { lastPiece: -1 }, { askedAt: "today" }, { answer: undefined }, { questionId: "first" }]) {
+      expect(fromServer({ ...read, result: { conversationId, questions: [{ ...question, ...changed }] } }), JSON.stringify(changed)).toBe(QUESTIONS);
+    }
+    expect(fromServer({ ...read, result: { conversationId, questions: Array.from({ length: MAX_CONVERSATION_QUESTIONS + 1 }, () => question) } })).toBe(QUESTIONS);
+
+    const stopped = { type: "answer", id: stopping.id, ask: "stopQuestion" };
+    for (const result of [{ questionId, ended: null }, { questionId, ended: "stopped" }, { questionId, ended: "finished" }, { questionId, ended: "failed", reason: "timeLimit" }]) {
+      expect(decodeServerMessage(frame({ ...stopped, result }))).toEqual({ ok: true, message: { ...stopped, result } });
+    }
+    expect(decodeServerMessage(frame({ ...stopped, refused: "noSuchQuestion" }))).toMatchObject({ ok: true });
+    expect(fromServer({ ...stopped, result: { questionId, ended: "paused" } })).toBe(`answer.result.ended must be one of ${QUESTION_ENDINGS.join(", ")}`);
+    expect(fromServer({ ...stopped, result: { questionId, ended: "failed" } })).toBe(`answer.result.reason must be one of ${QUESTION_FAILURES.join(", ")}`);
+    expect(fromServer({ ...stopped, result: { questionId, ended: null, reason: "timeLimit" } })).toContain("answer.result.reason");
+    expect(fromServer({ ...stopped, result: { questionId: "first", ended: null } })).toBe("answer.result.questionId must be a UUID");
   });
 
   it("names a language by a tag's shape alone: letters, digits and hyphens", () => {
@@ -891,9 +956,10 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
     }
   });
 
-  it("reads a piece of a Question's answer: a step from a fixed set, text, or its end, numbered from 1, which only the server sends", () => {
+  it("reads a piece of a Question's answer: a step from a fixed set, text, or its end, with why where it failed, numbered from 1, which only the server sends", () => {
     expect(QUESTION_STEPS).toEqual(["locations", "library", "batches", "machines", "activity", "settings", "shots", "steam", "simulation"]);
-    expect(QUESTION_ENDINGS).toEqual(["finished", "failed"]);
+    expect(QUESTION_ENDINGS).toEqual(["finished", "stopped", "failed"]);
+    expect(QUESTION_FAILURES).toEqual(["providerError", "providerDeclined", "timeLimit", "incomplete", "interrupted", "serverError"]);
     const fromServer = (message: unknown) => {
       const result = decodeServerMessage(frame(message));
       return result.ok ? null : result.problem;
@@ -904,14 +970,19 @@ describe("A Recipe's Reference Shot for a Skin, and the copies a tablet keeps", 
       { ...piece, number: 2, piece: "text", text: "Grind **finer**.\n\n- Two steps" },
       { ...piece, number: 3, piece: "text", text: "x".repeat(MAX_PIECE_TEXT_LENGTH) },
       { ...piece, number: 4, piece: "end", ended: "finished" },
-      { ...piece, number: 5, piece: "end", ended: "failed", future: true },
+      { ...piece, number: 5, piece: "end", ended: "failed", reason: "providerError", future: true },
+      { ...piece, number: 6, piece: "end", ended: "stopped" },
     ];
     for (const message of pieces) expect(decodeServerMessage(frame(message))).toEqual({ ok: true, message });
     expect(decodePluginMessage(frame(pieces[0]))).toMatchObject({ ok: false, problem: "Unknown message type" });
     expect(fromServer({ ...piece, piece: "step", step: "get_shot" })).toBe(`questionPiece.step must be one of ${QUESTION_STEPS.join(", ")}`);
     expect(fromServer({ ...piece, piece: "text", text: "" })).toBe("questionPiece.text must not be empty");
     expect(fromServer({ ...piece, piece: "text", text: "x".repeat(MAX_PIECE_TEXT_LENGTH + 1) })).toBe(`questionPiece.text must be at most ${MAX_PIECE_TEXT_LENGTH} characters`);
-    expect(fromServer({ ...piece, piece: "end", ended: "stopped" })).toBe(`questionPiece.ended must be one of ${QUESTION_ENDINGS.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "end", ended: "paused" })).toBe(`questionPiece.ended must be one of ${QUESTION_ENDINGS.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "end", ended: "failed" })).toBe(`questionPiece.reason must be one of ${QUESTION_FAILURES.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "end", ended: "failed", reason: "tired" })).toBe(`questionPiece.reason must be one of ${QUESTION_FAILURES.join(", ")}`);
+    expect(fromServer({ ...piece, piece: "end", ended: "finished", reason: "timeLimit" })).toContain("questionPiece.reason");
+    expect(fromServer({ ...piece, piece: "text", text: "Grind", reason: "timeLimit" })).toContain("questionPiece.reason");
     expect(fromServer({ ...piece, piece: "thought" })).toBe("questionPiece.piece must be one of step, text, end");
     expect(fromServer({ ...piece, number: 0, piece: "end", ended: "finished" })).toContain("questionPiece.number");
     expect(fromServer({ ...piece, questionId: "first", piece: "end", ended: "finished" })).toBe("questionPiece.questionId must be a UUID");

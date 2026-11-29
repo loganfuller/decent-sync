@@ -156,7 +156,7 @@ is changed in Decaid on the tablet too
   Each tablet needs its own approval.
 
 Only a new permission needs approval. A release that adds endpoints for a
-Skin, as 1.10.0 adds `status`, `changes`, `shots`, `shot` and `reference`, and the release with Questions adds `ask` and `answers`, installs by itself: Decaid compares the permissions of the installed plugin and the
+Skin, as 1.10.0 adds `status`, `changes`, `shots`, `shot` and `reference`, and the release with Questions adds `ask`, `answers`, `conversation` and `stop`, installs by itself: Decaid compares the permissions of the installed plugin and the
 update, and nothing else of their manifests (`_addedPermissions` in Decaid's
 `plugin_source_service.dart`, read at v0.9.1 and v0.9.2). A tablet on Decaid
 v0.9.1 updated from 1.9.0 to 1.10.0 on its update check, with nothing to
@@ -286,13 +286,19 @@ flushing or pouring water.
   gave them, the barista's name and the id of the Shot on screen. The server
   stores it and answers through the built-in assistant, sending the answer
   back in pieces, which the plugin passes on to the Skin on its `answers`
-  endpoint as they arrive. The plugin keeps nothing of a Question or its
+  endpoint as they arrive. A Skin may ask a follow-up in the same
+  Conversation, read a Conversation back from the server on the plugin's
+  `conversation` endpoint, and stop a Question being answered on its `stop`
+  endpoint: the plugin sends the server the Conversation's or the
+  Question's id. The plugin keeps nothing of a Question or its
   answer, and writes nothing to the tablet for one. It sends none while it
   isn't connected, none longer than 1,000 characters, and none to a server
   of the release before Questions
   ([Asking a Question](../../technical/skin-authors/#asking-a-question)).
   Whether a Question is answered is the server's to say: only where it has
-  a key for the model provider and the Machine's Location answers Questions
+  a key for the model provider and the Machine's Location answers Questions,
+  one at a time for a Machine, and no more an hour than the server allows
+  ([Configuration](../../self-hosting/configuration/#the-built-in-assistant))
   ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
 
 ## What it writes to the tablet

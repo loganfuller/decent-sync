@@ -25,7 +25,7 @@ describe("the built plugin", () => {
     expect(manifest.description).toContain("Requires Decaid v0.9.3 or newer");
   });
 
-  it("declares the endpoints a skin uses, each as Decaid reads one: Streamline's HTTP skin and WebSocket changed, and a Skin's HTTP status, shots, shot, reference, scan, ask and page and WebSocket changes and answers", () => {
+  it("declares the endpoints a skin uses, each as Decaid reads one: Streamline's HTTP skin and WebSocket changed, and a Skin's HTTP status, shots, shot, reference, scan, ask, conversation, stop and page and WebSocket changes and answers", () => {
     expect(declaredEndpoints(manifest)).toEqual([
       { id: "skin", type: "http" },
       { id: "changed", type: "websocket" },
@@ -37,6 +37,8 @@ describe("the built plugin", () => {
       { id: "scan", type: "http" },
       { id: "ask", type: "http" },
       { id: "answers", type: "websocket" },
+      { id: "conversation", type: "http" },
+      { id: "stop", type: "http" },
       { id: "page", type: "http" },
     ]);
   });

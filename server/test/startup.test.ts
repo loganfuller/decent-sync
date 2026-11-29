@@ -70,12 +70,16 @@ describe("server startup", () => {
         QUESTIONS_MODEL: "claude sonnet",
         ANTHROPIC_BASE_URL: "api.anthropic.com",
         QUESTION_TOOL_CALLS: "a dozen",
+        QUESTIONS_PER_HOUR: "plenty",
+        QUESTION_TIME_LIMIT_SECONDS: "0",
       });
 
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("QUESTIONS_MODEL must be a model's id, such as claude-sonnet-5-5");
       expect(result.stderr).toContain("ANTHROPIC_BASE_URL must be an http:// or https:// address with no query or credentials");
       expect(result.stderr).toContain("QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not a dozen");
+      expect(result.stderr).toContain("QUESTIONS_PER_HOUR must be a whole number from 1 to 10000, not plenty");
+      expect(result.stderr).toContain("QUESTION_TIME_LIMIT_SECONDS must be a positive number of seconds, not 0");
       expect(`${result.stdout}${result.stderr}`).not.toContain("a-key-no-log-may-hold");
     }
     for (const calls of ["-1", "101", "1.5"]) {

@@ -1408,10 +1408,15 @@ var __decentSync = (() => {
     const uuid = "00000000-0000-0000-0000-000000000000";
     return utf8Length(relayedLiveFrame(uuid, uuid, live)) <= MAX_NOTIFICATION_BYTES;
   }
-  var SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"];
+  var SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question", "conversation", "stopQuestion"];
+  var QUESTION_ASKS = ["question", "conversation", "stopQuestion"];
+  function isQuestionAsk(ask3) {
+    return QUESTION_ASKS.includes(ask3);
+  }
   var MAX_SHOTS_PAGE = 50;
   var QUESTIONS_WIRE_REVISION = 8;
   var MAX_QUESTION_LENGTH = 1e3;
+  var MAX_CONVERSATION_QUESTIONS = 10;
   var MAX_LANGUAGE_LENGTH = 35;
   function isLanguageTag(value) {
     return typeof value === "string" && value.length <= MAX_LANGUAGE_LENGTH && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(value);
@@ -1421,9 +1426,23 @@ var __decentSync = (() => {
   var MAX_BARISTA_LENGTH = 200;
   var NOT_SERVED = ["captureOnly", "hardwareMismatch"];
   var BATCH_BROUGHT_OUTCOMES = ["moved", "added", "alreadyThere", "several", "noMatch"];
-  var SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"];
+  var SKIN_REFUSALS = [
+    ...NOT_SERVED,
+    "noSuchShot",
+    "invalidCursor",
+    "noSuchRecipe",
+    "notAtThisLocation",
+    "archived",
+    "questionsNotOffered",
+    "questionInFlight",
+    "tooManyQuestions",
+    "noSuchConversation",
+    "conversationFull",
+    "noSuchQuestion"
+  ];
   var QUESTION_STEPS = ["locations", "library", "batches", "machines", "activity", "settings", "shots", "steam", "simulation"];
-  var QUESTION_ENDINGS = ["finished", "failed"];
+  var QUESTION_ENDINGS = ["finished", "stopped", "failed"];
+  var QUESTION_FAILURES = ["providerError", "providerDeclined", "timeLimit", "incomplete", "interrupted", "serverError"];
   var MAX_PIECE_TEXT_LENGTH = 2e3;
   var MAX_REFERENCE_COPY_BYTES = 1024 * 1024;
   var MAX_REFERENCE_VERSION_LENGTH = 128;
@@ -1692,6 +1711,20 @@ var __decentSync = (() => {
               asked.uuid("conversationId");
             });
           }
+          if (object3.ask === "conversation") {
+            fields.optionalObject("result", (conversation) => {
+              conversation.uuid("conversationId");
+              conversation.array("questions", isConversationQuestion, MAX_CONVERSATION_QUESTIONS);
+            });
+          }
+          if (object3.ask === "stopQuestion") {
+            fields.optionalObject("result", (stopped) => {
+              stopped.uuid("questionId");
+              if (isObject2(object3.result) && object3.result.ended !== null) stopped.oneOf("ended", QUESTION_ENDINGS);
+              if (isObject2(object3.result) && object3.result.ended === "failed") stopped.oneOf("reason", QUESTION_FAILURES);
+              else stopped.absent("reason");
+            });
+          }
           if (object3.ask === "status") {
             fields.optionalObject("result", (status) => {
               status.boolean("served");
@@ -1715,6 +1748,8 @@ var __decentSync = (() => {
           if (object3.piece === "step") fields.oneOf("step", QUESTION_STEPS);
           if (object3.piece === "text") fields.string("text", { nonEmpty: true, maxLength: MAX_PIECE_TEXT_LENGTH });
           if (object3.piece === "end") fields.oneOf("ended", QUESTION_ENDINGS);
+          if (object3.piece === "end" && object3.ended === "failed") fields.oneOf("reason", QUESTION_FAILURES);
+          else fields.absent("reason");
         });
       case "referenceCopy":
         return check(object3, "referenceCopy", (fields) => {
@@ -1922,6 +1957,11 @@ var __decentSync = (() => {
   }
   function isObject2(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
+  }
+  function isConversationQuestion(value) {
+    if (!isObject2(value)) return false;
+    const { questionId, question, answer, ended, reason, lastPiece, askedAt } = value;
+    return isUuid(questionId) && typeof question === "string" && typeof answer === "string" && (ended === null || QUESTION_ENDINGS.includes(ended)) && (ended === "failed" ? QUESTION_FAILURES.includes(reason) : reason === void 0) && Number.isInteger(lastPiece) && lastPiece >= 0 && isInstant(askedAt);
   }
   function isInstant(value) {
     const ms = typeof value === "string" ? Date.parse(value) : NaN;
@@ -6884,7 +6924,9 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     chooseReference: true,
     editShot: false,
     bringBatch: false,
-    question: true
+    question: true,
+    conversation: false,
+    stopQuestion: false
   };
   var SKIN_REQUEST_MS = 1e4;
   var SkinRequests = class {
@@ -6904,11 +6946,12 @@ ${JSON.stringify(copy?.reference ?? null)}`;
       this.connection = { send, serverRevision };
     }
     /**
-     * Whether the server the plugin is connected to can be asked a Question
-     * (#771): it is at the wire revision that ask came in. The previous
-     * release's server closes the connection on an ask it does not know, so
-     * it is never sent one, and says nothing of whether Questions are
-     * offered. False while the plugin is not connected.
+     * Whether the server the plugin is connected to can be asked a Question,
+     * for a Conversation or to stop one (#771, #772): it is at the wire
+     * revision those asks came in. The previous release's server closes the
+     * connection on an ask it does not know, so it is never sent one, and
+     * says nothing of whether Questions are offered. False while the plugin
+     * is not connected.
      */
     get takesQuestions() {
       return this.connection !== void 0 && peerHasWireRevision(this.connection.serverRevision, QUESTIONS_WIRE_REVISION);
@@ -6926,7 +6969,7 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     ask(question, ms = SKIN_REQUEST_MS) {
       const connection = this.connection;
       if (!connection) return Promise.resolve({ unanswered: "unreachable" });
-      if (question.ask === "question" && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
+      if (isQuestionAsk(question.ask) && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
       const id = this.outbox.nextId();
       return new Promise((resolve) => {
         let giveUp = () => {
@@ -6956,6 +6999,8 @@ ${JSON.stringify(copy?.reference ?? null)}`;
   var REFERENCE_ENDPOINT = "reference";
   var SCAN_ENDPOINT = "scan";
   var ASK_ENDPOINT = "ask";
+  var CONVERSATION_ENDPOINT = "conversation";
+  var STOP_ENDPOINT = "stop";
   var CHANGES_ENDPOINT = "changes";
   var ANSWERS_ENDPOINT = "answers";
   var MAX_ASKED_LENGTH = 2048;
@@ -6978,6 +7023,11 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     notAtThisLocation: { status: 403, message: "That Recipe belongs to another Location than this Machine's, so its Reference Shot can't be chosen on this tablet." },
     archived: { status: 409, message: "That Recipe is Archived. Its Reference Shot can be chosen once it is restored." },
     questionsNotOffered: { status: 409, message: "Questions are not offered to this Machine: its Location does not answer them, or the server has no key for the model provider." },
+    questionInFlight: { status: 409, message: "Another Question from this Machine is still being answered. Ask again once it has ended, or stop it." },
+    tooManyQuestions: { status: 429, message: "This Machine has asked as many Questions as it may in an hour. Ask again later." },
+    noSuchConversation: { status: 404, message: "This Machine has no Conversation with that id." },
+    conversationFull: { status: 409, message: `A Conversation holds at most ${MAX_CONVERSATION_QUESTIONS} Questions. Start a new one.` },
+    noSuchQuestion: { status: 404, message: "This Machine has asked no Question with that id." },
     questionTooLong: { status: 413, message: `A Question is at most ${MAX_QUESTION_LENGTH} characters.` },
     recipesUnread: { status: 500, message: "DYE2's recipes can't be read on this tablet right now." },
     // Each says what Decaid answered in a sentence of its own (`editShot`).
@@ -6999,6 +7049,10 @@ ${JSON.stringify(copy?.reference ?? null)}`;
         return answerScan(request2, requests);
       case ASK_ENDPOINT:
         return answerAsk(request2, requests);
+      case CONVERSATION_ENDPOINT:
+        return answerConversation(request2, requests);
+      case STOP_ENDPOINT:
+        return answerStop(request2, requests);
       default:
         return void 0;
     }
@@ -7154,7 +7208,7 @@ ${JSON.stringify(copy?.reference ?? null)}`;
   function readAsk(body) {
     const NOTHING_TO_ASK = "Give the Question as question and the language to answer in as language, such as en or pt-BR, in a JSON body.";
     if (typeof body !== "object" || body === null || Array.isArray(body)) return NOTHING_TO_ASK;
-    const { question, language, barista, shot } = body;
+    const { question, language, barista, shot, conversation } = body;
     if (typeof question !== "string" || question.trim() === "") return NOTHING_TO_ASK;
     const text = question.trim();
     if (text.length > MAX_QUESTION_LENGTH) return null;
@@ -7164,7 +7218,20 @@ ${JSON.stringify(copy?.reference ?? null)}`;
     const named = typeof barista === "string" ? barista.trim() : "";
     const kept = named !== "" && named.length <= MAX_BARISTA_LENGTH && isShotNote(named) ? named : void 0;
     if (shot !== void 0 && !isRecordId(shot)) return `Give shot as the id of the Shot in the graph, of at most ${MAX_RECORD_ID_LENGTH} characters, or leave it out.`;
-    return { text, language, ...kept !== void 0 && { barista: kept }, ...shot !== void 0 && { shotId: shot } };
+    if (conversation !== void 0 && !isUuid(conversation)) return "Give conversation as the conversationId an earlier answer gave, to follow up in that Conversation, or leave it out to start one.";
+    return { text, language, ...kept !== void 0 && { barista: kept }, ...shot !== void 0 && { shotId: shot }, ...conversation !== void 0 && { conversationId: conversation } };
+  }
+  async function answerConversation(request2, requests) {
+    if (request2.method !== "GET") return methodNotAllowed("GET");
+    const { id } = request2.query;
+    if (!isUuid(id)) return invalid2("Give id as the conversationId the answer to a Question gave.");
+    return answered2(await ask2(requests, { ask: "conversation", conversationId: id }));
+  }
+  async function answerStop(request2, requests) {
+    if (request2.method !== "POST") return methodNotAllowed("POST");
+    const { question } = typeof request2.body === "object" && request2.body !== null ? request2.body : {};
+    if (!isUuid(question)) return invalid2("Give question as the questionId the answer to the Question gave, in a JSON body.");
+    return answered2(await ask2(requests, { ask: "stopQuestion", questionId: question }));
   }
   var HELD_POLL_MS = 250;
   async function heldOnTablet(batchId, timeUp) {

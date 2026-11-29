@@ -256,7 +256,7 @@ export function sameHardware(a: Hardware | null, b: Hardware | null): boolean {
 }
 
 /** Whether a value is a UUID, such as 0f8e5d34-6c1b-4f0a-9d2e-7b3c4a5f6e81, in either case. */
-function isUuid(value: unknown): value is string {
+export function isUuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
@@ -2106,10 +2106,21 @@ export function liveFrameFits(live: LiveFrame): boolean {
  * Location (ticket #708); and `question`, which puts a barista's Question to
  * the built-in assistant (ticket #771, ADR-0039), answered at once with the
  * Question's and its Conversation's ids, the answer itself following in
- * pieces (`QuestionPiece`). The three before it are the asks that change
- * the Library or a Shot; a Question changes neither, and is stored.
+ * pieces (`QuestionPiece`); `conversation`, which reads a Conversation, each
+ * of its Questions with its answer as far as it is written; and
+ * `stopQuestion`, which stops a Question being answered (ticket #772). The
+ * three before `question` are the asks that change the Library or a Shot; a
+ * Question changes neither, and is stored.
  */
-export const SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question"] as const;
+export const SKIN_ASKS = ["status", "shots", "shot", "reference", "chooseReference", "editShot", "bringBatch", "question", "conversation", "stopQuestion"] as const;
+
+/** The asks of Questions, which came together in QUESTIONS_WIRE_REVISION: neither end sends one to a peer behind it. */
+export const QUESTION_ASKS = ["question", "conversation", "stopQuestion"] as const satisfies readonly SkinAsk[];
+
+/** Whether an ask is one of Questions' (QUESTION_ASKS). */
+export function isQuestionAsk(ask: SkinAsk): ask is (typeof QUESTION_ASKS)[number] {
+  return (QUESTION_ASKS as readonly SkinAsk[]).includes(ask);
+}
 
 export type SkinAsk = (typeof SKIN_ASKS)[number];
 
@@ -2119,18 +2130,24 @@ export const MAX_SHOTS_PAGE = 50;
 /**
  * The wire revision Questions arrived in (ticket #771, ADR-0039), the first
  * change after 1.15.2: the `question` ask, the server's `questionPiece` and
- * the `questions` flag of a `status` result. The plugin sends the ask only
- * to a server at it, as the previous release's server closes the connection
- * on an ask it does not know, and otherwise answers a Skin that the server
- * is too old to ask and says in its status that Questions are not offered;
- * and the server refuses one from a plugin behind it, which no plugin
- * sends, as a protocol error. A piece goes only on the connection that
- * asked, so never to a plugin behind it.
+ * the `questions` flag of a `status` result, and, in the same revision as no
+ * release was tagged between them (ticket #772), the `conversation` and
+ * `stopQuestion` asks, a `question`'s `conversationId`, and a piece's
+ * `stopped` ending and `reason`. The plugin sends these asks (QUESTION_ASKS)
+ * only to a server at it, as the previous release's server closes the
+ * connection on an ask it does not know, and otherwise answers a Skin that
+ * the server is too old to ask and says in its status that Questions are not
+ * offered; and the server refuses one from a plugin behind it, which no
+ * plugin sends, as a protocol error. A piece goes only on the connection
+ * that asked, so never to a plugin behind it.
  */
 export const QUESTIONS_WIRE_REVISION = 8;
 
 /** The longest Question, in UTF-16 units, as a Skin's text field counts them. The plugin refuses a longer one itself, so a request never carries one. */
 export const MAX_QUESTION_LENGTH = 1000;
+
+/** The most Questions a Conversation holds: one more is refused as `conversationFull`. */
+export const MAX_CONVERSATION_QUESTIONS = 10;
 
 /** The longest House Guidance a Location holds, in UTF-16 units. */
 export const MAX_HOUSE_GUIDANCE_LENGTH = 4000;
@@ -2248,6 +2265,18 @@ export type SkinQuestion =
       barista?: string;
       /** The id of the Shot in the Skin's graph, which is Decaid's (`isRecordId`), whether or not the server holds it; absent where it showed none. */
       shotId?: string;
+      /** The Conversation this Question follows up in, as an earlier answer named it; absent for one that starts a Conversation. */
+      conversationId?: string;
+    }
+  | {
+      ask: "conversation";
+      /** The Conversation to read, as the answer to a `question` named it. */
+      conversationId: string;
+    }
+  | {
+      ask: "stopQuestion";
+      /** The Question to stop, as the answer to its `question` named it. */
+      questionId: string;
     };
 
 /**
@@ -2456,9 +2485,33 @@ export type SkinBatchBrought =
  * - `archived`: the Recipe a `chooseReference` names is Archived;
  * - `questionsNotOffered`: a `question` came from a Machine that is served
  *   but offered no Questions, as the server has no key for the model
- *   provider or its Location does not answer them.
+ *   provider or its Location does not answer them;
+ * - `questionInFlight`: a `question` came while another Question of its
+ *   Machine is still being answered;
+ * - `tooManyQuestions`: its Machine has asked as many Questions in the last
+ *   hour as one may;
+ * - `noSuchConversation`: the Conversation a `question` follows up in, or a
+ *   `conversation` reads, is none of its Machine's, whether or not another
+ *   Machine has it;
+ * - `conversationFull`: the Conversation a `question` follows up in holds
+ *   MAX_CONVERSATION_QUESTIONS already;
+ * - `noSuchQuestion`: the Question a `stopQuestion` names is none of its
+ *   Machine's.
  */
-export const SKIN_REFUSALS = [...NOT_SERVED, "noSuchShot", "invalidCursor", "noSuchRecipe", "notAtThisLocation", "archived", "questionsNotOffered"] as const;
+export const SKIN_REFUSALS = [
+  ...NOT_SERVED,
+  "noSuchShot",
+  "invalidCursor",
+  "noSuchRecipe",
+  "notAtThisLocation",
+  "archived",
+  "questionsNotOffered",
+  "questionInFlight",
+  "tooManyQuestions",
+  "noSuchConversation",
+  "conversationFull",
+  "noSuchQuestion",
+] as const;
 
 export type SkinRefusal = (typeof SKIN_REFUSALS)[number];
 
@@ -2475,7 +2528,9 @@ export type SkinAnswer = { type: "answer"; id: string } & (
   | { ask: "editShot"; result: SkinShotEdited }
   | { ask: "bringBatch"; result: SkinBatchBrought }
   | { ask: "question"; result: SkinQuestionAsked }
-  | { ask: "shots" | "shot" | "reference" | "chooseReference" | "editShot" | "bringBatch" | "question"; refused: SkinRefusal }
+  | { ask: "conversation"; result: SkinConversation }
+  | { ask: "stopQuestion"; result: SkinQuestionStopped }
+  | { ask: "shots" | "shot" | "reference" | "chooseReference" | "editShot" | "bringBatch" | "question" | "conversation" | "stopQuestion"; refused: SkinRefusal }
 );
 
 /** What `question` is answered with, at once: the Question as the server stored it, and the Conversation it is in. Its answer follows in pieces naming the Question (`QuestionPiece`). */
@@ -2493,10 +2548,67 @@ export const QUESTION_STEPS = ["locations", "library", "batches", "machines", "a
 
 export type QuestionStep = (typeof QUESTION_STEPS)[number];
 
-/** How a Question ended: `finished`, with its whole answer, or `failed`, for any reason, with whatever was written before it did. */
-export const QUESTION_ENDINGS = ["finished", "failed"] as const;
+/**
+ * How a Question ended: `finished`, with its whole answer; `stopped`, as its
+ * tablet asked (`stopQuestion`), with the answer written until then; or
+ * `failed`, with whatever was written before it did, and why
+ * (QUESTION_FAILURES).
+ */
+export const QUESTION_ENDINGS = ["finished", "stopped", "failed"] as const;
 
 export type QuestionEnding = (typeof QUESTION_ENDINGS)[number];
+
+/**
+ * Why a Question failed, which its end piece and its row both carry:
+ *
+ * - `providerError`: a request to the model provider failed, as when it
+ *   can't be reached, is overloaded, or refuses the server's key;
+ * - `providerDeclined`: the model provider declined to answer;
+ * - `timeLimit`: the Question was still being answered when its time was up;
+ * - `incomplete`: the model stopped without an answer, as when it ran out of
+ *   output;
+ * - `interrupted`: the server stopped while it was answering;
+ * - `serverError`: anything else that went wrong in the server.
+ */
+export const QUESTION_FAILURES = ["providerError", "providerDeclined", "timeLimit", "incomplete", "interrupted", "serverError"] as const;
+
+export type QuestionFailure = (typeof QUESTION_FAILURES)[number];
+
+/** A Question of a Conversation, as a `conversation` result gives it. */
+export interface SkinConversationQuestion {
+  questionId: string;
+  /** The Question as it was asked. */
+  question: string;
+  /** The answer as far as it is written: whole once `ended` is `finished`, and as far as the server last wrote it down while `ended` is null. */
+  answer: string;
+  /** How it ended; null while it is being answered. */
+  ended: QuestionEnding | null;
+  /** Why it failed; present only where `ended` is `failed`. */
+  reason?: QuestionFailure;
+  /** The number of the last piece pushed as `answer` was written down: the `text` pieces after it add to this answer, and those up to it are in it. */
+  lastPiece: number;
+  /** When it was asked, by the server's clock, as an ISO 8601 instant. */
+  askedAt: string;
+}
+
+/** What `conversation` is answered with: the Conversation's Questions, oldest first, at most MAX_CONVERSATION_QUESTIONS. */
+export interface SkinConversation {
+  conversationId: string;
+  questions: SkinConversationQuestion[];
+}
+
+/**
+ * What `stopQuestion` is answered with: how the Question had ended already,
+ * or null where it was still being answered and has now been asked to stop,
+ * its `end` piece, saying `stopped`, then following from whichever instance
+ * answers it.
+ */
+export interface SkinQuestionStopped {
+  questionId: string;
+  ended: QuestionEnding | null;
+  /** Why it failed; present only where `ended` is `failed`. */
+  reason?: QuestionFailure;
+}
 
 /**
  * A piece of a Question's answer, which the server pushes on the connection
@@ -2511,7 +2623,7 @@ export type QuestionEnding = (typeof QUESTION_ENDINGS)[number];
 export type QuestionPiece = { type: "questionPiece"; questionId: string; number: number } & (
   | { piece: "step"; step: QuestionStep }
   | { piece: "text"; text: string }
-  | { piece: "end"; ended: QuestionEnding }
+  | { piece: "end"; ended: QuestionEnding; /** Why it failed; present only where `ended` is `failed`. */ reason?: QuestionFailure }
 );
 
 /** The longest text one `text` piece carries, in UTF-16 units: the server sends longer text as several, so a piece is always a small message. */
@@ -3152,7 +3264,11 @@ function decodeMessage(object: Fields & { type: string }): Decoded<PluginMessage
             fields.storedText("barista");
           }
           if (object.shotId !== undefined) fields.recordId("shotId");
+          if (object.conversationId !== undefined) fields.uuid("conversationId");
         }
+        // Each as the plugin checked it before it asked.
+        if (object.ask === "conversation") fields.uuid("conversationId");
+        if (object.ask === "stopQuestion") fields.uuid("questionId");
       });
     case "referencesHeld":
       return check<ReferencesHeld>(object, "referencesHeld", (fields) => fields.versionsBySlot("held"));
@@ -3385,6 +3501,20 @@ function decodeServerObject(object: Fields & { type: string }): Decoded<ServerMe
             asked.uuid("conversationId");
           });
         }
+        if (object.ask === "conversation") {
+          fields.optionalObject("result", (conversation) => {
+            conversation.uuid("conversationId");
+            conversation.array("questions", isConversationQuestion, MAX_CONVERSATION_QUESTIONS);
+          });
+        }
+        if (object.ask === "stopQuestion") {
+          fields.optionalObject("result", (stopped) => {
+            stopped.uuid("questionId");
+            if (isObject(object.result) && object.result.ended !== null) stopped.oneOf("ended", QUESTION_ENDINGS);
+            if (isObject(object.result) && object.result.ended === "failed") stopped.oneOf("reason", QUESTION_FAILURES);
+            else stopped.absent("reason");
+          });
+        }
         if (object.ask === "status") {
           fields.optionalObject("result", (status) => {
             status.boolean("served");
@@ -3408,6 +3538,8 @@ function decodeServerObject(object: Fields & { type: string }): Decoded<ServerMe
         if (object.piece === "step") fields.oneOf("step", QUESTION_STEPS);
         if (object.piece === "text") fields.string("text", { nonEmpty: true, maxLength: MAX_PIECE_TEXT_LENGTH });
         if (object.piece === "end") fields.oneOf("ended", QUESTION_ENDINGS);
+        if (object.piece === "end" && object.ended === "failed") fields.oneOf("reason", QUESTION_FAILURES);
+        else fields.absent("reason");
       });
     case "referenceCopy":
       return check<ReferenceCopy>(object, "referenceCopy", (fields) => {
@@ -3684,6 +3816,22 @@ function isObject(value: unknown): value is Fields {
 }
 
 /** Whether a value is a UTC instant as `Date.prototype.toISOString` writes it, naming a time that exists. */
+/** Whether a value is a Question of a Conversation as a `conversation` result gives it (`SkinConversationQuestion`). */
+function isConversationQuestion(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const { questionId, question, answer, ended, reason, lastPiece, askedAt } = value;
+  return (
+    isUuid(questionId) &&
+    typeof question === "string" &&
+    typeof answer === "string" &&
+    (ended === null || (QUESTION_ENDINGS as readonly unknown[]).includes(ended)) &&
+    (ended === "failed" ? (QUESTION_FAILURES as readonly unknown[]).includes(reason) : reason === undefined) &&
+    Number.isInteger(lastPiece) &&
+    (lastPiece as number) >= 0 &&
+    isInstant(askedAt)
+  );
+}
+
 function isInstant(value: unknown): boolean {
   const ms = typeof value === "string" ? Date.parse(value) : NaN;
   return Number.isFinite(ms) && new Date(ms).toISOString() === value;

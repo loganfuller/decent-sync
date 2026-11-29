@@ -1,4 +1,4 @@
-import { QUESTIONS_WIRE_REVISION, type SkinAnswer, type SkinAsk, type SkinQuestion, type SkinRequest, peerHasWireRevision } from "@decent-sync/protocol";
+import { QUESTIONS_WIRE_REVISION, isQuestionAsk, type SkinAnswer, type SkinAsk, type SkinQuestion, type SkinRequest, peerHasWireRevision } from "@decent-sync/protocol";
 import type { Outbox } from "./outbox.js";
 
 /**
@@ -19,7 +19,10 @@ import type { Outbox } from "./outbox.js";
  * a scan matched (#708): where a batch is, is the server's to say, and a
  * bucket that has just arrived is scanned while a tablet catches up too. A
  * Question (#771) follows the reports, as the built-in assistant is given
- * the Machine's latest Shots with it, the one just pulled among them.
+ * the Machine's latest Shots with it, the one just pulled among them. A
+ * read of a Conversation and a Stop (#772) are of Questions the server
+ * already holds, so they go at once: a Stop behind a backlog would come too
+ * late to stop anything.
  */
 export const FOLLOWS_REPORTS: Readonly<Record<SkinAsk, boolean>> = {
   status: false,
@@ -30,6 +33,8 @@ export const FOLLOWS_REPORTS: Readonly<Record<SkinAsk, boolean>> = {
   editShot: false,
   bringBatch: false,
   question: true,
+  conversation: false,
+  stopQuestion: false,
 };
 
 /**
@@ -84,11 +89,12 @@ export class SkinRequests {
   }
 
   /**
-   * Whether the server the plugin is connected to can be asked a Question
-   * (#771): it is at the wire revision that ask came in. The previous
-   * release's server closes the connection on an ask it does not know, so
-   * it is never sent one, and says nothing of whether Questions are
-   * offered. False while the plugin is not connected.
+   * Whether the server the plugin is connected to can be asked a Question,
+   * for a Conversation or to stop one (#771, #772): it is at the wire
+   * revision those asks came in. The previous release's server closes the
+   * connection on an ask it does not know, so it is never sent one, and
+   * says nothing of whether Questions are offered. False while the plugin
+   * is not connected.
    */
   get takesQuestions(): boolean {
     return this.connection !== undefined && peerHasWireRevision(this.connection.serverRevision, QUESTIONS_WIRE_REVISION);
@@ -109,7 +115,7 @@ export class SkinRequests {
   ask(question: SkinQuestion, ms = SKIN_REQUEST_MS): Promise<Asked> {
     const connection = this.connection;
     if (!connection) return Promise.resolve({ unanswered: "unreachable" });
-    if (question.ask === "question" && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
+    if (isQuestionAsk(question.ask) && !this.takesQuestions) return Promise.resolve({ unanswered: "serverTooOld" });
     const id = this.outbox.nextId();
     return new Promise((resolve) => {
       let giveUp = () => {};

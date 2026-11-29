@@ -18,8 +18,9 @@ import { type TestServer, startTestServer } from "./support/test-server.js";
 // the plugin's `answers` push. Through the built plugin in simulated tablets
 // against the built server, whose model provider is a scripted fake
 // (support/fake-provider.mjs): each test says what the model answers and
-// reads what the server sent it. What is stored is read from the database,
-// as nothing serves a Question yet. Serials are made up, from 77101.
+// reads what the server sent it. What is stored is read from the database.
+// Conversations, limits, Stop and how a Question fails are in
+// conversations.test.ts (#772). Serials are made up, from 77101.
 
 type Record_ = Record<string, unknown>;
 
@@ -426,8 +427,8 @@ describe("A Question asked through the plugin", { timeout: 120_000 }, () => {
       provider.script({ error: { status: 400, type: "invalid_request_error", message: "The fake provider refuses this" } });
       const asked = await ask(tablet, question);
       expect(asked.status).toBe(200);
-      expect(await answered(tablet, asked.body.questionId!)).toEqual([{ questionId: asked.body.questionId, number: 1, piece: "end", ended: "failed" }]);
-      expect(await stored(asked.body.questionId!)).toMatchObject({ answer: "", ended: "failed", tool_calls: [], ended_at: expect.any(Date) });
+      expect(await answered(tablet, asked.body.questionId!)).toEqual([{ questionId: asked.body.questionId, number: 1, piece: "end", ended: "failed", reason: "providerError" }]);
+      expect(await stored(asked.body.questionId!)).toMatchObject({ answer: "", ended: "failed", failure: "providerError", tool_calls: [], ended_at: expect.any(Date) });
       // The key is the provider's alone: no log line holds it.
       expect(server.output()).not.toContain(FAKE_API_KEY);
     });

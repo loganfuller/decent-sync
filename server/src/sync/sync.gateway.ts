@@ -31,6 +31,7 @@ import {
   PROTOCOL_VERSION,
   type PluginMessage,
   QUESTIONS_WIRE_REVISION,
+  isQuestionAsk,
   type QuestionPiece,
   Reassembly,
   type ReferenceCopy,
@@ -381,7 +382,7 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
     const grace = setTimeout(() => {
       for (const session of sessions) session.socket.terminate();
     }, 1_000);
-    // A Question being answered is ended, and stored as failed with what was written, rather than waited for.
+    // A Question being answered is ended, and stored as failed, as interrupted, with what was written, rather than waited for.
     this.questions.stop();
     // A hello still being accepted may yet give its session a Machine, so the
     // Machines held are known only once every hello has finished.
@@ -639,9 +640,9 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /**
-   * Answers a request the plugin makes for a Skin (ADR-0030), once. The ask
-   * that puts a Question came with a wire revision
-   * (QUESTIONS_WIRE_REVISION, ticket #771), so one from a plugin behind
+   * Answers a request the plugin makes for a Skin (ADR-0030), once. The asks
+   * of Questions (QUESTION_ASKS) came with a wire revision
+   * (QUESTIONS_WIRE_REVISION, tickets #771 and #772), so one from a plugin behind
    * it, which no plugin sends, is a protocol error. One from a connection that no longer holds its
    * Machine, as once another hello took it and before this instance was
    * told, has no answer: the connection is ended as that notification ends
@@ -660,8 +661,8 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
    * tablet sends (`answerQuestion`).
    */
   private async request(session: Session, request: SkinRequest): Promise<void> {
-    if (request.ask === "question" && !peerHasWireRevision(session.wireRevision!, QUESTIONS_WIRE_REVISION)) {
-      return this.refuse(session, "protocol_error", "A plugin at this wire revision asks no Question");
+    if (isQuestionAsk(request.ask) && !peerHasWireRevision(session.wireRevision!, QUESTIONS_WIRE_REVISION)) {
+      return this.refuse(session, "protocol_error", "A plugin at this wire revision asks nothing of Questions");
     }
     const waiting = session.sender?.waitingBytes ?? 0;
     if (waiting > MAX_WAITING_BYTES) {
@@ -692,7 +693,8 @@ export class SyncGateway implements OnApplicationBootstrap, OnModuleDestroy {
    * Question's id. It runs apart from the connection's frames, which go on
    * being handled meanwhile, and to its end whether or not the connection
    * lasts: a piece for a connection that has closed is dropped, and the
-   * answer is stored all the same. Pieces go through the connection's
+   * answer is stored all the same, for a read of its Conversation to give
+   * (ticket #772). Pieces go through the connection's
    * `Sender`, as an answer does, each a small message.
    */
   private answerQuestion(session: Session, question: AskedQuestion): void {

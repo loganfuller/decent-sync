@@ -70,7 +70,17 @@ export interface QuestionsConfig {
   baseUrl: string | null;
   /** How many tool calls one Question may make (QUESTION_TOOL_CALLS), after which the model is told to answer from what it has. */
   maxToolCalls: number;
+  /** How many Questions one Machine may ask in any hour (QUESTIONS_PER_HOUR), counted from the stored Questions. */
+  perHour: number;
+  /** How long one Question may take, from when it is asked (QUESTION_TIME_LIMIT_SECONDS), in milliseconds: past it, it ends as failed. */
+  timeLimitMs: number;
 }
+
+/** How many Questions a Machine may ask in an hour unless QUESTIONS_PER_HOUR says otherwise. */
+export const DEFAULT_QUESTIONS_PER_HOUR = 30;
+
+/** How long a Question may take unless QUESTION_TIME_LIMIT_SECONDS says otherwise, in seconds. */
+export const DEFAULT_QUESTION_TIME_LIMIT_SECONDS = 120;
 
 /** The model Questions are put to unless QUESTIONS_MODEL names another. */
 export const DEFAULT_QUESTIONS_MODEL = "claude-sonnet-5-5";
@@ -147,8 +157,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 }
 
 /**
- * The built-in assistant's settings. The model, the provider's address and
- * the tool calls are checked whether or not a key is set, so a mistake in
+ * The built-in assistant's settings. The model, the provider's address, the
+ * tool calls, the Questions an hour and a Question's time limit are checked whether or not a key is set, so a mistake in
  * one shows as the server starts rather than once a key is added.
  */
 function parseQuestions(env: NodeJS.ProcessEnv, problems: string[]): QuestionsConfig | null {
@@ -169,7 +179,13 @@ function parseQuestions(env: NodeJS.ProcessEnv, problems: string[]): QuestionsCo
   const maxToolCalls = rawCalls ? Number(rawCalls) : 12;
   if (!Number.isInteger(maxToolCalls) || maxToolCalls < 0 || maxToolCalls > 100) problems.push(`QUESTION_TOOL_CALLS must be a whole number from 0 to 100, not ${rawCalls}`);
 
-  return apiKey ? { apiKey, model, baseUrl, maxToolCalls } : null;
+  const rawPerHour = env.QUESTIONS_PER_HOUR?.trim();
+  const perHour = rawPerHour ? Number(rawPerHour) : DEFAULT_QUESTIONS_PER_HOUR;
+  if (!Number.isInteger(perHour) || perHour < 1 || perHour > 10_000) problems.push(`QUESTIONS_PER_HOUR must be a whole number from 1 to 10000, not ${rawPerHour}`);
+
+  const timeLimitMs = parseSeconds("QUESTION_TIME_LIMIT_SECONDS", env.QUESTION_TIME_LIMIT_SECONDS, DEFAULT_QUESTION_TIME_LIMIT_SECONDS, problems);
+
+  return apiKey ? { apiKey, model, baseUrl, maxToolCalls, perHour, timeLimitMs } : null;
 }
 
 function parsePublicUrl(value: string | undefined, problems: string[]): URL | undefined {

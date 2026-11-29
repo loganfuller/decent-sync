@@ -1,7 +1,9 @@
 import {
   DYE2_NAMESPACE,
   MAX_BARISTA_LENGTH,
+  MAX_CONVERSATION_QUESTIONS,
   MAX_QUESTION_LENGTH,
+  isUuid,
   MAX_RECORD_ID_LENGTH,
   MAX_SCANNED_TEXT_LENGTH,
   MAX_SHOTS_PAGE,
@@ -46,7 +48,11 @@ import { type Asked, SKIN_REQUEST_MS, type SkinRequests, type Unanswered } from 
 // all. And a POST to `ask` puts a barista's Question to the server's built-in
 // assistant (ticket #771, ADR-0039): it is answered at once with the
 // Question's id, and the answer follows in pieces on the `answers` push, which
-// the plugin passes on as they arrive and keeps nothing of.
+// the plugin passes on as they arrive and keeps nothing of. A GET to
+// `conversation` reads a Conversation from the server, each Question with its
+// answer as far as it is written, which is how a Skin recovers what it
+// missed; and a POST to `stop` asks the server to stop a Question being
+// answered (ticket #772). The plugin holds nothing between any of them.
 //
 // They are apart from the `skin` endpoint and the `changed` push Streamline
 // reads (skins.ts), which stay as they were: Streamline reads any push on
@@ -71,6 +77,12 @@ const SCAN_ENDPOINT = "scan";
 /** The plugin's HTTP endpoint a Skin asks a Question of the built-in assistant through (manifest.json). */
 const ASK_ENDPOINT = "ask";
 
+/** The plugin's HTTP endpoint a Skin reads a Conversation, its Questions and their answers so far, from (manifest.json). */
+const CONVERSATION_ENDPOINT = "conversation";
+
+/** The plugin's HTTP endpoint a Skin stops a Question being answered through (manifest.json). */
+const STOP_ENDPOINT = "stop";
+
 /** The plugin's WebSocket endpoint a Skin listens on for what changed (manifest.json). */
 const CHANGES_ENDPOINT = "changes";
 
@@ -93,6 +105,11 @@ export type RefusalCode =
   | "notAtThisLocation"
   | "archived"
   | "questionsNotOffered"
+  | "questionInFlight"
+  | "tooManyQuestions"
+  | "noSuchConversation"
+  | "conversationFull"
+  | "noSuchQuestion"
   | "questionTooLong"
   | "recipesUnread"
   | "shotUnwritten"
@@ -117,6 +134,11 @@ const REFUSALS: Readonly<Record<RefusalCode, { status: number; message: string }
   notAtThisLocation: { status: 403, message: "That Recipe belongs to another Location than this Machine's, so its Reference Shot can't be chosen on this tablet." },
   archived: { status: 409, message: "That Recipe is Archived. Its Reference Shot can be chosen once it is restored." },
   questionsNotOffered: { status: 409, message: "Questions are not offered to this Machine: its Location does not answer them, or the server has no key for the model provider." },
+  questionInFlight: { status: 409, message: "Another Question from this Machine is still being answered. Ask again once it has ended, or stop it." },
+  tooManyQuestions: { status: 429, message: "This Machine has asked as many Questions as it may in an hour. Ask again later." },
+  noSuchConversation: { status: 404, message: "This Machine has no Conversation with that id." },
+  conversationFull: { status: 409, message: `A Conversation holds at most ${MAX_CONVERSATION_QUESTIONS} Questions. Start a new one.` },
+  noSuchQuestion: { status: 404, message: "This Machine has asked no Question with that id." },
   questionTooLong: { status: 413, message: `A Question is at most ${MAX_QUESTION_LENGTH} characters.` },
   recipesUnread: { status: 500, message: "DYE2's recipes can't be read on this tablet right now." },
   // Each says what Decaid answered in a sentence of its own (`editShot`).
@@ -149,6 +171,10 @@ export function answerSkin(request: HttpRequest, requests: SkinRequests | undefi
       return answerScan(request, requests);
     case ASK_ENDPOINT:
       return answerAsk(request, requests);
+    case CONVERSATION_ENDPOINT:
+      return answerConversation(request, requests);
+    case STOP_ENDPOINT:
+      return answerStop(request, requests);
     default:
       return undefined;
   }
@@ -489,7 +515,11 @@ async function workflowBarista(): Promise<string | null> {
  * Machine offered no Questions is refused as `status` says it is not served,
  * or as offered none. The request follows what the tablet has still to
  * report (FOLLOWS_REPORTS in skin-requests.ts), so a Shot just pulled here
- * is among those the built-in assistant is given.
+ * is among those the built-in assistant is given. One whose body names a
+ * `conversation` is a follow-up in it (ticket #772), and the server refuses
+ * one its Machine's limits don't allow: while another is being answered,
+ * past its Questions an hour, in a Conversation that is full or not its
+ * Machine's.
  */
 async function answerAsk(request: HttpRequest, requests: SkinRequests | undefined): Promise<HttpAnswer> {
   if (request.method !== "POST") return methodNotAllowed("POST");
@@ -510,10 +540,10 @@ async function answerAsk(request: HttpRequest, requests: SkinRequests | undefine
  * is checked as the server's validator checks it, so a request never ends
  * the connection.
  */
-function readAsk(body: unknown): { text: string; language: string; barista?: string; shotId?: string } | string | null {
+function readAsk(body: unknown): { text: string; language: string; barista?: string; shotId?: string; conversationId?: string } | string | null {
   const NOTHING_TO_ASK = "Give the Question as question and the language to answer in as language, such as en or pt-BR, in a JSON body.";
   if (typeof body !== "object" || body === null || Array.isArray(body)) return NOTHING_TO_ASK;
-  const { question, language, barista, shot } = body as { question?: unknown; language?: unknown; barista?: unknown; shot?: unknown };
+  const { question, language, barista, shot, conversation } = body as { question?: unknown; language?: unknown; barista?: unknown; shot?: unknown; conversation?: unknown };
   if (typeof question !== "string" || question.trim() === "") return NOTHING_TO_ASK;
   const text = question.trim();
   if (text.length > MAX_QUESTION_LENGTH) return null;
@@ -524,7 +554,40 @@ function readAsk(body: unknown): { text: string; language: string; barista?: str
   const named = typeof barista === "string" ? barista.trim() : "";
   const kept = named !== "" && named.length <= MAX_BARISTA_LENGTH && isShotNote(named) ? named : undefined;
   if (shot !== undefined && !isRecordId(shot)) return `Give shot as the id of the Shot in the graph, of at most ${MAX_RECORD_ID_LENGTH} characters, or leave it out.`;
-  return { text, language, ...(kept !== undefined && { barista: kept }), ...(shot !== undefined && { shotId: shot }) };
+  if (conversation !== undefined && !isUuid(conversation)) return "Give conversation as the conversationId an earlier answer gave, to follow up in that Conversation, or leave it out to start one.";
+  return { text, language, ...(kept !== undefined && { barista: kept }), ...(shot !== undefined && { shotId: shot }), ...(conversation !== undefined && { conversationId: conversation }) };
+}
+
+/**
+ * Answers a GET to `conversation`: the Conversation the query's `id` names,
+ * as the server holds it now (`SkinConversation` in protocol/): each
+ * Question, oldest first, with its answer as far as it is written, how it
+ * ended, or null while it is being answered, and the number of the last
+ * piece its answer holds, so a Skin that reads it mid-answer adds only the
+ * text pieces numbered after that. Read from the server each time and never
+ * kept: while the server can't be asked it is refused as unreachable, or as
+ * too old to ask. A Conversation of another Machine's is refused as one
+ * that isn't there.
+ */
+async function answerConversation(request: HttpRequest, requests: SkinRequests | undefined): Promise<HttpAnswer> {
+  if (request.method !== "GET") return methodNotAllowed("GET");
+  const { id } = request.query;
+  if (!isUuid(id)) return invalid("Give id as the conversationId the answer to a Question gave.");
+  return answered(await ask(requests, { ask: "conversation", conversationId: id }));
+}
+
+/**
+ * Answers a POST to `stop`: asks the server to stop the Question the body's
+ * `question` names. Its answer says how the Question had `ended` already,
+ * or null where it was still being answered: its end then follows on
+ * `answers`, as `stopped`, with the answer written until then kept. Asked
+ * of the server as the Skin asks or not at all, as an `ask` is.
+ */
+async function answerStop(request: HttpRequest, requests: SkinRequests | undefined): Promise<HttpAnswer> {
+  if (request.method !== "POST") return methodNotAllowed("POST");
+  const { question } = (typeof request.body === "object" && request.body !== null ? request.body : {}) as { question?: unknown };
+  if (!isUuid(question)) return invalid("Give question as the questionId the answer to the Question gave, in a JSON body.");
+  return answered(await ask(requests, { ask: "stopQuestion", questionId: question }));
 }
 
 /** How long the plugin waits before it reads Decaid's batches again, while one the server brought is still to reach the tablet. */
@@ -646,7 +709,7 @@ export function tellConnection(host: PluginHost, log: (message: string) => void,
  * `answers`, as the server sent it but for its message type: the Question's
  * id (`questionId`), its `number` within the Question, from 1, and a `step`
  * naming what the built-in assistant is reading, `text` of the answer, or
- * the `end`, with how it `ended`. The plugin keeps nothing of it: Decaid
+ * the `end`, with how it `ended` and, where it failed, the `reason`. The plugin keeps nothing of it: Decaid
  * sends a push only to the sockets open at the time, so a Skin that was not
  * listening has missed it. It never throws: a push Decaid refuses is logged.
  */

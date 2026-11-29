@@ -64,7 +64,9 @@ import type { Identity } from "../sync/identity.js";
 // #771, ADR-0039): it is stored here, in the transaction that finds
 // Questions offered to the Machine, and answered at once with its id and its
 // Conversation's. Its answer is not this request's: the gateway has it
-// answered afterwards, in pieces (`Answered.question`).
+// answered afterwards, in pieces (`Answered.question`). `conversation` reads
+// a Conversation of the connection's Machine, and `stopQuestion` asks for a
+// Question of its to be stopped, wherever it is answered (ticket #772).
 
 /** How many times a scanned batch is brought anew where its Locations changed under it, before the request is left unanswered. */
 const BRING_ATTEMPTS = 5;
@@ -104,8 +106,8 @@ export class SkinRequestsService {
       const answer = await this.answerNow(connection, request);
       return answer && { answer };
     }
-    const { text, language, barista = null, shotId = null } = request;
-    const outcome = await this.ask(connection, { text, language, barista, shotId });
+    const { text, language, barista = null, shotId = null, conversationId = null } = request;
+    const outcome = await this.ask(connection, { text, language, barista, shotId, conversationId });
     if (outcome === null) return null;
     const answer = { type: "answer", id: request.id, ask: "question" } as const;
     if ("refused" in outcome) return { answer: { ...answer, refused: outcome.refused } };
@@ -115,28 +117,59 @@ export class SkinRequestsService {
   /**
    * Stores a Question asked on the connection's tablet (ticket #771), where
    * Questions are offered to its Machine: it is served, its Location answers
-   * them, and the server has a key for the model provider; or says why it
-   * is refused; or null as `answer` gives it. Whether they are offered and
+   * them, and the server has a key for the model provider, and where its
+   * Machine's limits allow one (`QuestionsService.store`, ticket #772); or
+   * says why it is refused; or null as `answer` gives it. Whether they are offered and
    * the Question's row are of one transaction, which holds the Machine's row
    * as a choice of a Reference Shot does (`chooseReference`), so a Question
    * is stored only for the connection holding a Machine at that Location as
    * it commits, with the Location it was at.
    */
-  private ask(connection: AskingConnection, asked: { text: string; language: string; barista: string | null; shotId: string | null }): Promise<{ question: AskedQuestion } | { refused: SkinRefusal } | null> {
+  private ask(
+    connection: AskingConnection,
+    asked: { text: string; language: string; barista: string | null; shotId: string | null; conversationId: string | null },
+  ): Promise<{ question: AskedQuestion } | { refused: SkinRefusal } | null> {
     return this.prisma.$transaction(async (tx) => {
       if (!(await lockHeldMachine(tx, connection))) return null;
       const status = await this.status(tx, connection);
       if (status === null) return null;
       if (status.notServed !== undefined || status.location === null) return { refused: status.notServed ?? "captureOnly" };
       if (status.questions !== true) return { refused: "questionsNotOffered" };
-      return { question: await this.questions.store(tx, { machineId: connection.machineId, tabletId: connection.tabletId, locationId: status.location.id, ...asked }) };
+      return this.questions.store(tx, { machineId: connection.machineId, tabletId: connection.tabletId, locationId: status.location.id, ...asked });
     }, INTAKE_TRANSACTION);
+  }
+
+  /**
+   * Whether the connection may read and stop its Machine's Questions: it
+   * holds its Machine as itself. Whether Questions are still offered to the
+   * Machine is not asked, so a Conversation begun while they were is still
+   * read, and a Question still stopped, once its Location is switched off
+   * or the Machine has left it. Null as `answer` gives it.
+   */
+  private async ownsQuestions(connection: AskingConnection): Promise<{ refused: NotServed } | "owns" | null> {
+    const status = await this.status(this.prisma, connection);
+    if (status === null) return null;
+    return status.notServed === "hardwareMismatch" ? { refused: "hardwareMismatch" } : "owns";
   }
 
   /** Answers a request whose answer is all there is to it: every ask but a Question. */
   private async answerNow(connection: AskingConnection, request: Exclude<SkinRequest, { ask: "question" }>): Promise<SkinAnswer | null> {
     const answer = { type: "answer", id: request.id } as const;
     switch (request.ask) {
+      case "conversation": {
+        const owns = await this.ownsQuestions(connection);
+        if (owns === null) return null;
+        if (owns !== "owns") return { ...answer, ask: "conversation", ...owns };
+        const result = await this.questions.conversation(connection.machineId, request.conversationId);
+        return result ? { ...answer, ask: "conversation", result } : { ...answer, ask: "conversation", refused: "noSuchConversation" };
+      }
+      case "stopQuestion": {
+        const owns = await this.ownsQuestions(connection);
+        if (owns === null) return null;
+        if (owns !== "owns") return { ...answer, ask: "stopQuestion", ...owns };
+        const result = await this.questions.askStop(connection.machineId, request.questionId);
+        return result ? { ...answer, ask: "stopQuestion", result } : { ...answer, ask: "stopQuestion", refused: "noSuchQuestion" };
+      }
       case "status": {
         const result = await this.status(this.prisma, connection);
         return result && { ...answer, ask: "status", result };

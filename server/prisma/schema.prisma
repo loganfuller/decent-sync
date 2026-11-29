@@ -336,9 +336,10 @@ model Location {
 
 /// A Question: what a barista asked on a tablet, kept with the built-in
 /// assistant's answer (ADR-0039, ticket #771). It is stored as it is asked,
-/// before the model is, and its answer, tokens and tool calls as it ends.
-/// What the tools returned is never stored. Nothing deletes one but its
-/// Machine's deletion.
+/// before the model is, its answer as far as it is written at short
+/// intervals while it is answered (ticket #772), and its answer, tokens and
+/// tool calls as it ends. What the tools returned is never stored. Nothing
+/// deletes one but its Machine's deletion.
 model Question {
   id             String    @id @default(uuid(7)) @db.Uuid
   /// The Conversation it is in: a Question and its follow-ups share one. An
@@ -358,11 +359,21 @@ model Question {
   /// The id of the Shot in the Skin's graph, as it gave it, whether or not the server holds that Shot; null where it showed none.
   shotId         String?   @map("shot_id")
   question       String
-  /// The answer as far as it was written: whole once `ended` is `finished`.
+  /// The answer as far as it was written: whole once `ended` is `finished`,
+  /// and as far as its instance last wrote it down while `ended` is null.
   answer         String    @default("")
+  /// The number of the last piece pushed as `answer` was last written.
+  lastPiece      Int       @default(0) @map("last_piece")
   /// How it ended, one of QUESTION_ENDINGS in protocol/, as text, so a later
   /// ending is added without a migration; null while it is being answered.
   ended          String?
+  /// Why it failed, one of QUESTION_FAILURES in protocol/, as text; null
+  /// unless `ended` is `failed`.
+  failure        String?
+  /// When its tablet asked for it to be stopped, by PostgreSQL's clock, which
+  /// the instance answering it reads where it may have missed being told;
+  /// null where it never was.
+  stopAskedAt    DateTime? @map("stop_asked_at") @db.Timestamptz(3)
   /// The model that was asked, as configured then.
   model          String
   /// Tokens the provider counted over every request the Question made: input
