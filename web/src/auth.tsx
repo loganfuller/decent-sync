@@ -1,12 +1,17 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { type Account, ApiError, api, onRefusal } from "@/lib/api";
+import { ApiError, type Account, type Session, api, onRefusal } from "@/lib/api";
 
 type AuthState =
   | { status: "loading" }
   | { status: "unreachable" }
   | { status: "signed-out"; setupRequired: false }
   | { status: "signed-out"; setupRequired: true; passwordMinLength: number }
-  | { status: "signed-in"; account: Account };
+  | { status: "signed-in"; account: Account; questionsInUse: boolean };
+
+/** Signed in, as a session read or a sign-in answered. */
+function signedInAs({ account, questionsInUse }: Session): AuthState {
+  return { status: "signed-in", account, questionsInUse: questionsInUse === true };
+}
 
 interface Auth {
   state: AuthState;
@@ -17,7 +22,7 @@ interface Auth {
   /** Sets the new password a password reset link offers, and signs its account in. */
   redeemPasswordReset(secret: string, input: { password: string }): Promise<void>;
   signOut(): Promise<void>;
-  /** Reads who is signed in again, such as after an Admin changes their own account. */
+  /** Reads the session again, such as after an Admin changes their own account or switches Questions on or off at a Location. */
   refresh(): Promise<void>;
 }
 
@@ -30,8 +35,7 @@ function authApi<T>(method: string, path: string, body?: unknown): Promise<T> {
 /** Who is signed in now, as the server says. */
 async function readSession(): Promise<AuthState> {
   try {
-    const { account } = await authApi<{ account: Account }>("GET", "/session");
-    return { status: "signed-in", account };
+    return signedInAs(await authApi<Session>("GET", "/session"));
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) return { status: "unreachable" };
     try {
@@ -112,8 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       state,
       async setUp(input) {
         try {
-          const { account } = await authApi<{ account: Account }>("POST", "/setup", input);
-          change({ status: "signed-in", account });
+          change(signedInAs(await authApi<Session>("POST", "/setup", input)));
         } catch (error) {
           // Someone else finished setup first, so sign-in replaces this screen.
           if (error instanceof ApiError && error.status === 409) change({ status: "signed-out", setupRequired: false });
@@ -121,20 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       async signIn(input) {
-        const { account } = await authApi<{ account: Account }>("POST", "/session", input);
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", "/session", input)));
       },
       async acceptInvite(secret, input) {
-        const { account } = await authApi<{ account: Account }>("POST", `/invite-links/${encodeURIComponent(secret)}/accept`, input);
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", `/invite-links/${encodeURIComponent(secret)}/accept`, input)));
       },
       async redeemPasswordReset(secret, input) {
-        const { account } = await authApi<{ account: Account }>(
-          "POST",
-          `/password-reset-links/${encodeURIComponent(secret)}/redeem`,
-          input,
-        );
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", `/password-reset-links/${encodeURIComponent(secret)}/redeem`, input)));
       },
       async signOut() {
         try {
@@ -187,4 +183,13 @@ export function useStaffLocationIds(): Set<string> {
   const { state } = useAuth();
   const locations = state.status === "signed-in" ? state.account.locations : [];
   return useMemo(() => new Set(locations.map((location) => location.id)), [locations]);
+}
+
+/**
+ * Whether Questions are in use: the server has a key for the model provider and at least one Location answers
+ * Questions. The main nav shows Questions only then; the Questions page still opens by its address.
+ */
+export function useQuestionsInUse(): boolean {
+  const { state } = useAuth();
+  return state.status === "signed-in" && state.questionsInUse;
 }

@@ -45,6 +45,7 @@ let uptown: { id: string };
 let labTablet: SimulatedTablet;
 let uptownTablet: SimulatedTablet;
 let labMachineId: string;
+let sourId: string;
 
 test.beforeEach(({ page }) => signInAsAdmin(page));
 
@@ -60,6 +61,7 @@ test("Questions from every Location are listed newest first, at their Location's
   // At the Lab, a Question answered after a tool call, and its follow-up; at Uptown, one the provider declined, and one asked now.
   provider.script({ tools: [{ name: "find_shots", input: { machineId: labMachineId, limit: 5 } }] }, { text: SOUR_ANSWER });
   const sour = await asked(labTablet, { question: SOUR, barista: "Robin Barista", shot: "sour-shot" });
+  sourId = sour.questionId;
   await askedAt(sour.questionId, "2026-02-10T13:30:00Z");
   provider.script({ text: "Yes, two steps." });
   const followUp = await asked(labTablet, { question: "Two steps finer?", barista: "Robin Barista", conversation: sour.conversationId });
@@ -274,6 +276,25 @@ test("a Viewer reads the Questions page and a Question as an Admin does, and not
     await expect(buttons).toHaveCount(4);
     for (const button of await buttons.all()) await expect(button).toHaveAccessibleName(/^About /);
   });
+});
+
+test("once no Location answers Questions, the main nav has no Questions, and the Questions page and each Question still open by their address with what is stored", async ({ page }) => {
+  for (const location of [lab, uptown]) {
+    expect((await page.request.patch(`/api/locations/${location.id}`, { data: { answersQuestions: false } })).status()).toBe(200);
+  }
+  await page.goto("/");
+  const nav = page.getByRole("banner").getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Overview" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Questions" })).toHaveCount(0);
+
+  await page.goto("/questions");
+  await expect(page.getByRole("heading", { name: "Questions", level: 1 })).toBeVisible();
+  await expect(questionRows(page)).toHaveCount(5);
+  await expect(column(page, 6)).toContainText([SOUR]);
+  await page.goto(`/questions/${sourId}`);
+  await expect(page.getByRole("heading", { name: "Question from Feb 10, 2026, 6:30 AM MST", level: 1 })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Conversation" }).getByRole("listitem")).toHaveCount(2);
+  await expect(nav.getByRole("link", { name: "Questions" })).toHaveCount(0);
 });
 
 /** A Machine at the Location, its tablet connected and kept for the file: the Questions here are asked on it. */

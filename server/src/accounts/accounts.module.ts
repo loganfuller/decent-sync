@@ -13,6 +13,8 @@ import { SameOriginGuard, SessionGuard } from "./guards.js";
 import { InvitesService } from "./invites.service.js";
 import { PasswordChecks, RetryAfterFilter } from "./password-checks.js";
 import { PasswordResetsService } from "./password-resets.service.js";
+import { LocationsModule } from "../locations/locations.module.js";
+import { SessionViews } from "./session-view.js";
 import { SessionsService } from "./sessions.service.js";
 import { SignInLimiter } from "./sign-in-limiter.js";
 
@@ -25,6 +27,7 @@ import { SignInLimiter } from "./sign-in-limiter.js";
  * instead.
  */
 @Module({
+  imports: [LocationsModule],
   controllers: [
     SetupController,
     SessionController,
@@ -36,6 +39,7 @@ import { SignInLimiter } from "./sign-in-limiter.js";
   providers: [
     AccountsService,
     SessionsService,
+    SessionViews,
     InvitesService,
     PasswordResetsService,
     SignInLimiter,

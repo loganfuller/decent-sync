@@ -1,7 +1,7 @@
 import { ChevronDownIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useMatch } from "react-router";
-import { useAuth, useIsAdmin } from "@/auth";
+import { useAuth, useIsAdmin, useQuestionsInUse } from "@/auth";
 import { InfoTip } from "@/components/info-tip";
 import { Logo, Logomark } from "@/components/logo";
 import { Badge } from "@/components/ui/badge";
@@ -166,9 +166,13 @@ function ThemeMenu({ className }: { className: string }) {
   );
 }
 
-/** The pages every account reaches, and Accounts for an Admin: in the top bar, or in the menu on a narrow screen. */
+/**
+ * The pages every account reaches, Questions only where they are in use, and Accounts for an Admin: in the top bar, or
+ * in the menu on a narrow screen.
+ */
 function MainNav({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
   const isAdmin = useIsAdmin();
+  const questionsInUse = useQuestionsInUse();
   return (
     <nav aria-label="Main" className={className}>
       {/* The home page, first (#543): `end`, so it is the current page only there, every other path being under it. */}
@@ -181,9 +185,12 @@ function MainNav({ className, onNavigate }: { className: string; onNavigate?: ()
       <NavLink to="/steam-records" className={navLinkClass} onClick={onNavigate}>
         Steam Records
       </NavLink>
-      <NavLink to="/questions" className={navLinkClass} onClick={onNavigate}>
-        Questions
-      </NavLink>
+      {/* Only the link: the Questions page and each Question still open by their address (#779). */}
+      {questionsInUse && (
+        <NavLink to="/questions" className={navLinkClass} onClick={onNavigate}>
+          Questions
+        </NavLink>
+      )}
       <NavLink to="/library" className={navLinkClass} onClick={onNavigate}>
         Library
       </NavLink>

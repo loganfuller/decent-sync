@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router";
-import { useIsAdmin, useStaffLocationIds } from "@/auth";
+import { useAuth, useIsAdmin, useStaffLocationIds } from "@/auth";
 import { CardTitleWithInfo, InfoTip, PageTitleWithInfo } from "@/components/info-tip";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ const MAX_HOUSE_GUIDANCE_LENGTH = 4000;
  */
 export function LocationsPage() {
   const isAdmin = useIsAdmin();
+  const { refresh: refreshSession } = useAuth();
   const worksAt = useStaffLocationIds();
   const [locations, setLocations] = useState<Location[]>();
   const [timeZones, setTimeZones] = useState<string[]>([]);
@@ -71,7 +72,9 @@ export function LocationsPage() {
       throw new Error("The server is being upgraded, and the instance that answered could not save whether Questions are answered here or the House Guidance. Save again in a moment.");
     }
     setEditing(undefined);
-    await reload();
+    // The session says whether Questions are in use, which the main nav follows: switching on the first Location, or off
+    // the last, shows or hides its link at once.
+    await Promise.all([reload(), values.answersQuestions !== undefined && refreshSession()]);
   }
 
   return (

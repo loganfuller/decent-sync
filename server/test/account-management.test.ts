@@ -378,6 +378,8 @@ describe("account management", () => {
       expect(redeemed.status).toBe(200);
       expect(await redeemed.json()).toEqual({
         account: { id: mo.id, email: mo.email, name: mo.name, role: "staff", locations: [uptown] },
+        // Not in use on a server with no key for the model provider (#779).
+        questionsInUse: false,
       });
       // Signed in, on any instance; the account's other sessions ended.
       expect((await session(server, cookieOf(redeemed))).status).toBe(200);

@@ -127,7 +127,8 @@ describe("invites", () => {
     // The cookie it set signs them in, on any instance.
     const cookie = response.headers.getSetCookie()[0]!.split(";")[0]!;
     const current = await fetch(`${server.url}/api/session`, { headers: { Cookie: cookie } });
-    expect(await current.json()).toEqual({ account });
+    // With whether Questions are in use, which they are not on a server with no key for the model provider (#779).
+    expect(await current.json()).toEqual({ account, questionsInUse: false });
     // And sign in again later with the email the invite named and the password they chose.
     expect((await signIn(server, { email: "sam.staff@example.com", password: sam.password })).status).toBe(200);
   });

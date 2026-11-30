@@ -6,8 +6,9 @@ import { expectTip } from "./support/tooltips.js";
 // A Location's settings for Questions (#771) on a server with no key for the
 // model provider, where no Question is answered whatever a Location's switch
 // says: the switch is disabled, its info tip says why, and the Locations
-// list shows no Location as answering Questions.
-useFreshServer();
+// list shows no Location as answering Questions, and no account's main nav
+// has Questions (#779).
+const server = useFreshServer();
 
 test.beforeEach(({ page }) => signInAsAdmin(page));
 
@@ -32,7 +33,7 @@ test("with no key for the model provider, an Admin can't switch on that Question
   await expect(location(page, "Belmont")).not.toContainText("Questions are answered here via AI");
 });
 
-test("a Location switched on before the key was taken away is listed as answering none, shows as on in its form, and can't be changed until there is one", async ({ page }) => {
+test("a Location switched on before the key was taken away is listed as answering none, shows as on in its form, and can't be changed until there is one", async ({ page, browser }) => {
   const { locations } = (await (await page.request.get("/api/locations")).json()) as { locations: { id: string; name: string }[] };
   const belmont = locations.find((each) => each.name === "Belmont")!;
   // As through the REST API or an assistant, which the server still takes, to no effect.
@@ -54,7 +55,28 @@ test("a Location switched on before the key was taken away is listed as answerin
   // The list as reloaded after the save, which draws the new name with the time zone.
   await expect(location(page, "Belmont Avenue")).toContainText("America/Chicago");
   await expect(location(page, "Belmont Avenue")).not.toContainText("Questions are answered here via AI");
+
+  // Nor are Questions in any account's main nav, an Admin's or a Viewer's, though their page opens by its address.
+  await page.goto("/");
+  await expect(mainNav(page)).toHaveText(["Overview", "Shots", "Steam Records", "Library", "Machines", "Locations", "Accounts"]);
+  const invited = await page.request.post("/api/invites", { data: { email: "val@example.com", role: "viewer", locationIds: [] } });
+  const secret = new URL(((await invited.json()) as { link: string }).link).pathname.split("/").at(-1)!;
+  const context = await browser.newContext({ baseURL: server.url() });
+  try {
+    expect((await context.request.post(`/api/invite-links/${secret}/accept`, { data: { name: "Val Viewer", password: "viewer password 1" } })).status()).toBe(201);
+    const valsPage = await context.newPage();
+    await valsPage.goto("/");
+    await expect(mainNav(valsPage)).toHaveText(["Overview", "Shots", "Steam Records", "Library", "Machines", "Locations"]);
+    await valsPage.goto("/questions");
+    await expect(valsPage.getByRole("heading", { name: "Questions", level: 1 })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
+
+function mainNav(page: Page) {
+  return page.getByRole("banner").getByRole("navigation", { name: "Main" }).getByRole("link");
+}
 
 function location(page: Page, name: string) {
   return page.getByRole("list", { name: "Locations" }).getByRole("listitem").filter({ hasText: name });
