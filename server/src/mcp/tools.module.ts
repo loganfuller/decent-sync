@@ -4,6 +4,7 @@ import { LibraryModule } from "../library/library.module.js";
 import { LocationsModule } from "../locations/locations.module.js";
 import { MachineEventsModule } from "../machine-events/machine-events.module.js";
 import { MachinesModule } from "../machines/machines.module.js";
+import { QuestionReadsModule } from "../questions/question-reads.module.js";
 import { SettingsEditsModule } from "../settings-edits/settings-edits.module.js";
 import { ShotsModule } from "../shots/shots.module.js";
 import { SoftwareActionsModule } from "../software-actions/software-actions.module.js";
@@ -20,7 +21,7 @@ import { TOOL_PROVIDERS } from "./tools.js";
  * either way (ADR-0039).
  */
 @Module({
-  imports: [LocationsModule, LibraryModule, MachinesModule, MachineEventsModule, CollectionsModule, SettingsEditsModule, SoftwareActionsModule, ShotsModule, SteamRecordsModule],
+  imports: [LocationsModule, LibraryModule, MachinesModule, MachineEventsModule, CollectionsModule, SettingsEditsModule, SoftwareActionsModule, ShotsModule, SteamRecordsModule, QuestionReadsModule],
   providers: [...TOOL_PROVIDERS, InProcessTools],
   exports: [InProcessTools],
 })

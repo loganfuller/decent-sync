@@ -7,7 +7,7 @@ Each person with an account can connect their own AI assistant, Claude, ChatGPT 
 
 The words in capitals, such as Connected App, Settings Edit and Reference Shot, are defined in the [Glossary](../../reference/glossary/).
 
-The built-in assistant is something else. It is Decent Sync's own, answers a barista's Question on a tablet, acts as no account, and only reads. Nobody connects it: an Admin switches it on for a Location ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
+The built-in assistant is something else. It is Decent Sync's own, answers a barista's Question on a tablet, acts as no account, and only reads. Nobody connects it: an Admin switches it on for a Location ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)). What it was asked and what it answered is on the [Questions](../../guide/questions/) page, which your own assistant reads too.
 
 ## What you can ask
 
@@ -32,6 +32,7 @@ An assistant can read:
 - Every sample of a Shot, unrounded, for closer analysis.
 - A summary of the Shots any filter finds, with the numbers it asks for: as one group, or grouped by Machine, Recipe, Bean, Bean Batch, Profile, Grinder, Basket, Barista or Location, two at once, such as two Machines on the same Recipe side by side, and by day or by week, each Location's own, to read a trend.
 - Steam Records.
+- The Questions baristas asked the built-in assistant, by Location, Machine and time, each with its answer, how it ended, its model and its tokens, and each Location's token totals. On request it reads the tools the built-in assistant called and the House Guidance in force. The built-in assistant itself is never given these.
 - The Library, with each item's history, Lost Edits among it, a Profile's versions, the Machines still on an earlier one and the Recipes on it. Asked what is in the Library, it lists the items that are not Archived, and the Archived ones only when it asks for them, each with when it was Archived and what Archived it. With an item it reads the Recipes that still name it, as the confirmation before **Archive** lists them.
 - Drafts, for an Admin or Staff.
 

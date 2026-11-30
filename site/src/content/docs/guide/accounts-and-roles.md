@@ -15,7 +15,7 @@ Admin, Staff, Viewer and Barista are defined in the [Glossary](../../reference/g
 
 | | Admin | Staff | Viewer |
 |---|---|---|---|
-| See the Overview, Shots, Steam Records, the Library, Machines and Locations | Yes | Yes | Yes |
+| See the Overview, Shots, Steam Records, Questions, the Library, Machines and Locations | Yes | Yes | Yes |
 | See and work on Drafts | Yes | Yes, publishing a separate Profile only to their Locations | No |
 | Publish a new version of a Profile, return it to an earlier version, or attach it to another | Yes | Only when they work at every Location showing it | No |
 | Edit Beans, Bean Batches, Profiles, Baskets and Tools, and Archive or restore a Grinder | Yes | Yes | No |

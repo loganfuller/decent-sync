@@ -29,7 +29,7 @@ const { version } = JSON.parse(readFileSync(join(root, "..", "package.json"), "u
 // will link to. Changing one here is changing a published address.
 const SECTIONS = [
     ["Get started", ["get-started/what-decent-sync-is", "get-started/quick-start", "get-started/locations-and-machines", "get-started/install-the-plugin", "get-started/invite-people"]],
-    ["Guide", ["guide/library-and-recipes", "guide/profiles-and-drafts", "guide/shots", "guide/machines", "guide/assistants", "guide/accounts-and-roles"]],
+    ["Guide", ["guide/library-and-recipes", "guide/profiles-and-drafts", "guide/shots", "guide/machines", "guide/questions", "guide/assistants", "guide/accounts-and-roles"]],
     ["Self-hosting", ["self-hosting/docker-compose", "self-hosting/local-network", "self-hosting/internet", "self-hosting/fly-io", "self-hosting/upgrading", "self-hosting/configuration"]],
     ["Reference", ["reference/glossary", "reference/tablet-plugin", "reference/assistant-tools", "reference/upgrade-notes"]],
     ["Technical", ["technical/architecture", "technical/internals", "technical/skin-authors", "technical/development"]],
@@ -80,6 +80,7 @@ describe("the built site", () => {
     const GUIDE_STILLS = {
         "guide/shots": ["shots", "shot", "overview", "recipe"],
         "guide/machines": ["machines", "live-view", "phone", "machine-activity", "machine-settings", "machine-software"],
+        "guide/questions": [],
         "guide/assistants": [],
         "guide/accounts-and-roles": [],
     };

@@ -137,6 +137,7 @@ describe("connecting an assistant", () => {
       const { tools } = await assistant.client.listTools();
       const reading = [
         "find_library_items",
+        "find_questions",
         "find_shots",
         "find_steam_records",
         "get_draft",

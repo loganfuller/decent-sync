@@ -80,3 +80,4 @@ Conventions of the management interface (`web/`) that no single file states.
 ## MCP parity
 
 - The Overview reads only what the REST API already gives, so the MCP endpoint has no tool of its own for it.
+- The Questions page and a Question's page are one tool, `find_questions`: the list's filters, each Location's totals with every page, a Conversation whole by `conversationId`, and with `details` what a Question's page adds, its tool calls, House Guidance and Shot in the graph.

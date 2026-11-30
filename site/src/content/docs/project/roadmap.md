@@ -19,8 +19,9 @@ In no fixed order, and with no dates:
   A Skin can ask follow-ups in one Conversation, stop an answer and read a
   Conversation back, and a Machine is limited in how many Questions it may
   ask ([For a Skin's author](../../technical/skin-authors/#asking-a-question)).
-  Still to come: a page of the Questions asked in the management interface,
-  and Ask on the cafe Skin.
+  Every account reads the Questions asked, with their answers and the tokens
+  they used, on the [Questions](../../guide/questions/) page.
+  Still to come: Ask on the cafe Skin.
 - **Monitoring**: noticing lost Shots, low water and dropped scale or Machine
   connections, with alerts.
 - **Calibration**: checks of stop-at-weight, flow and temperature.

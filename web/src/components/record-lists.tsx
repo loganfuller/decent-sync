@@ -211,28 +211,31 @@ export interface ListFilter {
 /**
  * The filters every record list has behind its Filters button, by Location
  * and by Machine or Pending Machine, and what went wrong reading their
- * choices, if anything.
+ * choices, if anything. A list whose records are all `placed`, each a
+ * Machine's at a Location, as every Question is, offers no Pending Machine
+ * and no choice of records without a Location.
  */
-export function useRecordFilters(list: RecordList<ListPage>): { filters: ListFilter[]; error: string | undefined } {
+export function useRecordFilters(list: RecordList<ListPage>, { placed = false }: { placed?: boolean } = {}): { filters: ListFilter[]; error: string | undefined } {
   const id = useId();
   const { locations, error: locationsError } = useLocations();
   const [choices, setChoices] = useState<Machines>();
   const [machinesError, setMachinesError] = useState<string>();
   useEffect(() => {
     let current = true;
-    Promise.all([api<{ machines: Machine[] }>("GET", "/machines"), api<{ pendingMachines: PendingMachine[] }>("GET", "/pending-machines")]).then(
+    Promise.all([api<{ machines: Machine[] }>("GET", "/machines"), placed ? { pendingMachines: [] } : api<{ pendingMachines: PendingMachine[] }>("GET", "/pending-machines")]).then(
       ([{ machines }, { pendingMachines }]) => current && setChoices({ machines, pendingMachines }),
       (caught: unknown) => current && setMachinesError(caught instanceof Error ? caught.message : "The filters could not be loaded"),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [placed]);
 
   const { params } = list;
   const locationId = params.get("locationId");
   const machineId = params.get("machineId");
-  const pendingMachineId = params.get("pendingMachineId");
+  // A placed list has no Pending Machine, so an address naming one, as a Shots address with its path changed, filters nothing.
+  const pendingMachineId = placed ? null : params.get("pendingMachineId");
   // A dismissed Pending Machine's records are not listed, so it is no choice.
   const pendingMachines = choices?.pendingMachines.filter((pending) => !pending.dismissed) ?? [];
   const pending = pendingMachines.find((each) => each.id === pendingMachineId);
@@ -255,8 +258,12 @@ export function useRecordFilters(list: RecordList<ListPage>): { filters: ListFil
                 {each.name}
               </SelectItem>
             ))}
-            <SelectSeparator />
-            <SelectItem value={NONE}>No Location (UTC)</SelectItem>
+            {!placed && (
+              <>
+                <SelectSeparator />
+                <SelectItem value={NONE}>No Location (UTC)</SelectItem>
+              </>
+            )}
           </SelectContent>
         </Select>
       </Field>
@@ -264,7 +271,7 @@ export function useRecordFilters(list: RecordList<ListPage>): { filters: ListFil
   };
   const machine: ListFilter = {
     label: "Machine",
-    names: ["machineId", "pendingMachineId"],
+    names: placed ? ["machineId"] : ["machineId", "pendingMachineId"],
     value: choices && (machineId !== null ? (choices.machines.find((each) => each.id === machineId)?.name ?? "Unknown") : pending ? describeHardware(pending) : "Unknown"),
     control: (
       <Field>
@@ -339,7 +346,7 @@ export function RecordFilterBar({
   description,
 }: {
   list: RecordList<ListPage>;
-  noun: "Shot" | "Steam Record";
+  noun: "Shot" | "Steam Record" | "Question";
   filters: readonly ListFilter[];
   error?: string;
   description: string;

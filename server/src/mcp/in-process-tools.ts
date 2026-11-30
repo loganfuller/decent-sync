@@ -49,8 +49,9 @@ export class InProcessTools implements OnModuleInit {
    * The tools a caller that only reads is offered, in the order declared,
    * which never changes between requests: those marked as only reading,
    * whose scopes the caller holds, that say what a step reads, and, for a
-   * caller with a Viewer's Scope, that a Viewer may call. Derived from the
-   * declarations alone.
+   * caller with a Viewer's Scope, that a Viewer may call, but any held out
+   * of what the built-in assistant reads, as the tool that reads Questions
+   * is. Derived from the declarations alone.
    */
   offered(caller: ToolCaller): OfferedTool[] {
     return [...this.tools.values()].flatMap((tool) => {
@@ -67,21 +68,22 @@ export class InProcessTools implements OnModuleInit {
    * Calls a tool as `caller`, with `input` as its schema reads it, and gives
    * what it returns, within its budget. Refused, and never run, where the
    * caller may not call it: a tool that changes something, one its scopes
-   * don't cover, or one a Viewer may not read, for any caller here, as only
-   * callers that read are served in process. An input the schema refuses is
+   * don't cover, one a Viewer may not read, or one held out of what the
+   * built-in assistant reads, for any caller here, as only the built-in
+   * assistant is served in process. An input the schema refuses is
    * a bad request saying what is wrong with it.
    */
   async call(name: string, input: unknown, caller: ToolCaller, signal: AbortSignal): Promise<unknown> {
     const tool = this.tools.get(name);
     if (!tool) throw new NotFoundException(`No tool is named ${JSON.stringify(name.slice(0, 80))}`);
-    if (!this.mayCall(tool, caller)) throw new ForbiddenException(`${tool.name} is not a tool this caller may call: it only reads, and reads what a Viewer may`);
+    if (!this.mayCall(tool, caller)) throw new ForbiddenException(`${tool.name} is not a tool this caller may call: it only reads, and reads what a Viewer may, but for Questions`);
     const schema = tool.options.inputSchema as InputSchema | undefined;
     const value = schema ? await validated(schema, input) : undefined;
     return tool.instance[tool.method]!(value, contextOf(tool.name, caller, signal));
   }
 
   private mayCall(tool: DeclaredTool, caller: ToolCaller): boolean {
-    if (!tool.readOnly) return false;
+    if (!tool.readOnly || !tool.extras.builtInAssistant) return false;
     if (!(tool.options.scopes ?? []).every((scope) => caller.scopes.includes(scope))) return false;
     return tool.extras.viewers || caller.scope.kind !== "nothing";
   }

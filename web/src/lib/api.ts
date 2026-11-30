@@ -1302,6 +1302,58 @@ export interface SteamRecordPage {
   offset: number;
 }
 
+/** A Question as the Questions list gives it (#773): what a barista asked on a tablet, with the built-in assistant's answer. */
+export interface QuestionSummary {
+  id: string;
+  /** The Conversation it is in: a Question and its follow-ups share one. */
+  conversationId: string;
+  askedAt: string;
+  endedAt: string | null;
+  /** How it ended, `finished`, `stopped` or `failed`; null while it is being answered. */
+  ended: string | null;
+  /** Why it failed; null unless it did. */
+  reason: string | null;
+  machine: { id: string; name: string };
+  /** The Location its Machine was at as it was asked. */
+  location: Pick<Location, "id" | "name" | "timeZone">;
+  barista: string | null;
+  language: string;
+  question: string;
+  /** The answer, as far as it is written while it is being answered. */
+  answer: string;
+  model: string;
+  /** Input tokens neither read from the model provider's cache nor written to it. */
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+/** One page of the Questions list, and how many Questions the whole list has. */
+export interface QuestionPage {
+  questions: QuestionSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** A Question with how its answer was reached: each tool the built-in assistant called, in order, and the House Guidance in force. */
+export interface Question extends QuestionSummary {
+  toolCalls: { name: string; input: unknown }[];
+  houseGuidance: string;
+  shotId: string | null;
+}
+
+/** One Location's Questions over a list's filters: how many, and their tokens. */
+export interface QuestionTotals {
+  location: Pick<Location, "id" | "name" | "timeZone">;
+  questions: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
 /** A Steam Record with its Decaid record, without measurements, as stored. */
 export interface SteamRecord extends SteamRecordSummary {
   record: Record<string, unknown>;

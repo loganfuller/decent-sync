@@ -32,13 +32,15 @@ const TIME_TO_READY_COMMIT = "451e2bb172243153c87122d86666000d55bb162c";
 const TIME_TO_READY_NEXT = "a74df584b7c1e5187a028ef2daae5ee9c59aa9f0";
 
 const sam = { name: "Sam Staff", email: "sam@example.com", password: "staff password 1" };
-const MAIN_LINKS = ["Overview", "Shots", "Steam Records", "Library", "Machines", "Locations"];
+const MAIN_LINKS = ["Overview", "Shots", "Steam Records", "Questions", "Library", "Machines", "Locations"];
 
 /** Each page the main navigation leads to, and what shows once its content has loaded. */
 const PAGES: { link: string; heading: string; loaded: (page: Page) => Locator }[] = [
   // On a phone its Shots are two-line rows, not a table (#544).
   { link: "Shots", heading: "Shots", loaded: (page) => page.getByRole("group", { name: "Shots" }) },
   { link: "Steam Records", heading: "Steam Records", loaded: (page) => page.getByRole("table", { name: "Steam Records" }) },
+  // No Question was asked here: e2e/questions.spec.ts has its tables, each of which scrolls in its own box, as the Steam Records' does.
+  { link: "Questions", heading: "Questions", loaded: (page) => page.getByText("No Questions yet.") },
   // The Library opens on its Recipes (#547): a table for each Location, or that it has none.
   { link: "Library", heading: "Recipes", loaded: (page) => page.getByRole("region", { name: /^Recipes at / }).first() },
   { link: "Machines", heading: "Machines", loaded: (page) => page.getByRole("table", { name: "Machines" }) },

@@ -12,10 +12,10 @@ import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 // Add a Guide page here as it is written, so it is held to the same.
-const WRITTEN = ["library-and-recipes", "profiles-and-drafts", "assistants", "accounts-and-roles"];
+const WRITTEN = ["library-and-recipes", "profiles-and-drafts", "questions", "assistants", "accounts-and-roles"];
 // The pages that show no image, whose pages of the management interface the generator does not capture: plain
 // Markdown, naming fewer controls.
-const PLAIN = ["assistants", "accounts-and-roles"];
+const PLAIN = ["questions", "assistants", "accounts-and-roles"];
 const source = (page) => readFileSync(join(repository, "site/src/content/docs/guide", `${page}.${PLAIN.includes(page) ? "md" : "mdx"}`), "utf8");
 
 /** Every file under a folder, as one text, with the entities JSX writes an apostrophe and a quote as read back. */
