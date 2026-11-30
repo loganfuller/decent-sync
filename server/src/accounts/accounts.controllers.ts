@@ -2,11 +2,11 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Res,
 import type { Response } from "express";
 import { CONFIG } from "../config.module.js";
 import type { Config } from "../config.js";
+import { type SessionView, SessionViews } from "./session-view.js";
 import type { SignedIn } from "./sessions.service.js";
 import { SessionsService } from "./sessions.service.js";
 import {
   AccountsService,
-  type AccountView,
   type ManagedAccountView,
   setupClosed,
   viewAccount,
@@ -32,6 +32,7 @@ export class SetupController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly sessions: SessionsService,
+    private readonly views: SessionViews,
   ) {}
 
   /** Whether setup is needed, and the password rule the setup form shows. */
@@ -44,12 +45,12 @@ export class SetupController {
   /** Creates the first Admin and signs them in. Refused once any account exists. */
   @Public()
   @Post()
-  async setUp(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<{ account: AccountView }> {
+  async setUp(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<SessionView> {
     // Checked before validating, so a set-up server refuses every request alike.
     if (!(await this.accounts.setupRequired())) throw setupClosed();
     const account = await this.accounts.setUp(readNewAccount(body));
     await this.sessions.start(account, response);
-    return { account: viewAccount(account) };
+    return this.views.of(viewAccount(account));
   }
 }
 
@@ -59,25 +60,26 @@ export class SessionController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly sessions: SessionsService,
+    private readonly views: SessionViews,
   ) {}
 
   @Public()
   @Post()
   @HttpCode(200)
-  async signIn(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<{ account: AccountView }> {
+  async signIn(@Body() body: unknown, @Res({ passthrough: true }) response: Response): Promise<SessionView> {
     const { email, password } = readCredentials(body);
     const account = await this.accounts.authenticate(email, password);
     await this.sessions.start(account, response);
-    return { account: viewAccount(account) };
+    return this.views.of(viewAccount(account));
   }
 
   @AllowStaff()
   @Get()
-  async current(@CurrentSession() { account }: SignedIn): Promise<{ account: AccountView }> {
+  async current(@CurrentSession() { account }: SignedIn): Promise<SessionView> {
     // Its Locations' names are read only here: every request needs only their ids.
     const view = await this.accounts.view(account.id);
     if (!view) throw new UnauthorizedException("Sign in to continue");
-    return { account: view };
+    return this.views.of(view);
   }
 
   /** Signs out: ends the session on the server, not only in the browser. */
@@ -190,6 +192,7 @@ export class InviteLinksController {
   constructor(
     private readonly invites: InvitesService,
     private readonly sessions: SessionsService,
+    private readonly views: SessionViews,
   ) {}
 
   /** What the invite offers: the email, role and Locations of the account it creates, and the password rule. */
@@ -206,10 +209,10 @@ export class InviteLinksController {
     @Param("secret") secret: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<{ account: AccountView }> {
+  ): Promise<SessionView> {
     const account = await this.invites.accept(secret, readAcceptance(body));
     await this.sessions.start(account, response);
-    return { account: viewAccount(account) };
+    return this.views.of(viewAccount(account));
   }
 }
 
@@ -222,6 +225,7 @@ export class PasswordResetLinksController {
   constructor(
     private readonly resets: PasswordResetsService,
     private readonly sessions: SessionsService,
+    private readonly views: SessionViews,
   ) {}
 
   /** Whose password the link sets, until when, and the password rule. */
@@ -239,9 +243,9 @@ export class PasswordResetLinksController {
     @Param("secret") secret: string,
     @Body() body: unknown,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<{ account: AccountView }> {
+  ): Promise<SessionView> {
     const { account, token } = await this.resets.redeem(secret, readNewPassword(body));
     this.sessions.setSessionCookie(response, token);
-    return { account: viewAccount(account) };
+    return this.views.of(viewAccount(account));
   }
 }

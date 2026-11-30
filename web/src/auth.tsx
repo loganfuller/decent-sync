@@ -1,12 +1,17 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { type Account, ApiError, api, onRefusal } from "@/lib/api";
+import { ApiError, type Account, type Session, api, onRefusal } from "@/lib/api";
 
 type AuthState =
   | { status: "loading" }
   | { status: "unreachable" }
   | { status: "signed-out"; setupRequired: false }
   | { status: "signed-out"; setupRequired: true; passwordMinLength: number }
-  | { status: "signed-in"; account: Account };
+  | { status: "signed-in"; account: Account; questionsInUse: boolean };
+
+/** Signed in, as a session read or a sign-in answered. */
+function signedInAs({ account, questionsInUse }: Session): AuthState {
+  return { status: "signed-in", account, questionsInUse: questionsInUse === true };
+}
 
 interface Auth {
   state: AuthState;
@@ -17,8 +22,12 @@ interface Auth {
   /** Sets the new password a password reset link offers, and signs its account in. */
   redeemPasswordReset(secret: string, input: { password: string }): Promise<void>;
   signOut(): Promise<void>;
-  /** Reads who is signed in again, such as after an Admin changes their own account. */
-  refresh(): Promise<void>;
+  /**
+   * Reads the session again, such as after an Admin changes their own account or switches Questions on or off at a
+   * Location. With `keepOnFailure`, a read that fails for any reason, the setup check after a 401 included, leaves the
+   * state as it is rather than leaving the page for "can't be reached"; the next refused request reads the session again.
+   */
+  refresh(options?: { keepOnFailure?: boolean }): Promise<void>;
 }
 
 // The auth flows' own requests. A refusal answers the request alone, such as a wrong password at sign-in or
@@ -30,8 +39,7 @@ function authApi<T>(method: string, path: string, body?: unknown): Promise<T> {
 /** Who is signed in now, as the server says. */
 async function readSession(): Promise<AuthState> {
   try {
-    const { account } = await authApi<{ account: Account }>("GET", "/session");
-    return { status: "signed-in", account };
+    return signedInAs(await authApi<Session>("GET", "/session"));
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 401)) return { status: "unreachable" };
     try {
@@ -59,22 +67,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The newest session read, or the state the newest sign-in or sign-out set. A read's answer applies only if
   // nothing overtook it, so one the server answered before someone signed out can't sign them back in.
   const latest = useRef<Promise<AuthState> | undefined>(undefined);
-
-  const change = useCallback((next: AuthState) => {
-    latest.current = Promise.resolve(next);
+  // The state in effect, which a read that keeps it on failure resolves to.
+  const current = useRef<AuthState>(state);
+  const settle = useCallback((next: AuthState) => {
+    current.current = next;
     setState(next);
   }, []);
 
+  const change = useCallback(
+    (next: AuthState) => {
+      latest.current = Promise.resolve(next);
+      settle(next);
+    },
+    [settle],
+  );
+
   // Resolves to the state in effect once it is done: its own answer, or that of what overtook it.
-  const reread = useCallback((): Promise<AuthState> => {
-    const read: Promise<AuthState> = readSession().then((found) => {
-      if (latest.current !== read) return latest.current!;
-      setState(found);
-      return found;
-    });
-    latest.current = read;
-    return read;
-  }, []);
+  const reread = useCallback(
+    (keepOnFailure = false): Promise<AuthState> => {
+      const read: Promise<AuthState> = readSession().then((found) => {
+        if (latest.current !== read) return latest.current!;
+        const next = keepOnFailure && found.status === "unreachable" ? current.current : found;
+        settle(next);
+        return next;
+      });
+      latest.current = read;
+      return read;
+    },
+    [settle],
+  );
 
   useEffect(() => {
     void reread();
@@ -112,8 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       state,
       async setUp(input) {
         try {
-          const { account } = await authApi<{ account: Account }>("POST", "/setup", input);
-          change({ status: "signed-in", account });
+          change(signedInAs(await authApi<Session>("POST", "/setup", input)));
         } catch (error) {
           // Someone else finished setup first, so sign-in replaces this screen.
           if (error instanceof ApiError && error.status === 409) change({ status: "signed-out", setupRequired: false });
@@ -121,20 +141,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       async signIn(input) {
-        const { account } = await authApi<{ account: Account }>("POST", "/session", input);
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", "/session", input)));
       },
       async acceptInvite(secret, input) {
-        const { account } = await authApi<{ account: Account }>("POST", `/invite-links/${encodeURIComponent(secret)}/accept`, input);
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", `/invite-links/${encodeURIComponent(secret)}/accept`, input)));
       },
       async redeemPasswordReset(secret, input) {
-        const { account } = await authApi<{ account: Account }>(
-          "POST",
-          `/password-reset-links/${encodeURIComponent(secret)}/redeem`,
-          input,
-        );
-        change({ status: "signed-in", account });
+        change(signedInAs(await authApi<Session>("POST", `/password-reset-links/${encodeURIComponent(secret)}/redeem`, input)));
       },
       async signOut() {
         try {
@@ -145,8 +158,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         change({ status: "signed-out", setupRequired: false });
       },
-      async refresh() {
-        await reread();
+      async refresh(options) {
+        await reread(options?.keepOnFailure);
       },
     }),
     [state, change, reread],
@@ -187,4 +200,13 @@ export function useStaffLocationIds(): Set<string> {
   const { state } = useAuth();
   const locations = state.status === "signed-in" ? state.account.locations : [];
   return useMemo(() => new Set(locations.map((location) => location.id)), [locations]);
+}
+
+/**
+ * Whether Questions are in use: the server has a key for the model provider and at least one Location answers
+ * Questions. The main nav shows Questions only then; the Questions page still opens by its address.
+ */
+export function useQuestionsInUse(): boolean {
+  const { state } = useAuth();
+  return state.status === "signed-in" && state.questionsInUse;
 }

@@ -40,6 +40,11 @@ export class LocationsService {
     return this.prisma.location.findMany({ orderBy: { name: "asc" } });
   }
 
+  /** Whether any Location answers Questions: an Admin switched that on at one at least. */
+  async answersQuestionsAnywhere(): Promise<boolean> {
+    return (await this.prisma.location.findFirst({ where: { answersQuestions: true }, select: { id: true } })) !== null;
+  }
+
   create(fields: LocationFields): Promise<Location> {
     return this.prisma.location.create({ data: fields }).catch(refuseDuplicateName(fields.name));
   }

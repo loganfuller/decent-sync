@@ -76,6 +76,12 @@ nothing, and a Location's switch is disabled in the management interface,
 where the info icon beside it says the server has no key, and the Locations
 list shows no Location as answering Questions.
 
+**Questions** shows in the management interface's main nav only once both
+are done: a key is set and at least one Location answers Questions. Until
+then, or once the last Location is switched off or the key is removed and
+the server restarted, no account sees it there, though the
+[Questions](../../guide/questions/) page still opens by its address.
+
 - **The server must reach the provider.** It makes HTTPS requests to
   `api.anthropic.com`, or requests to `ANTHROPIC_BASE_URL` where you set
   one. It needs no address of

@@ -7,6 +7,8 @@ A Question is what a barista asks the built-in assistant on a tablet. Each one i
 
 Question, Conversation, House Guidance and the built-in assistant are defined in the [Glossary](../../reference/glossary/), with the other words in capitals. A Location answers Questions only once an Admin switches that on ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
 
+**Questions** is in the main nav only while Questions are in use: the server has a key for the model provider and at least one Location answers Questions. It appears once an Admin switches on the first Location, and goes once the last is switched off. The nav changes at once, without a reload, in the browser tab where the Location is saved; any other tab that already has the management interface open, the Admin's own or anyone else's, shows the change once it is reloaded. The page and each Question still open by their address, or from a link elsewhere, so the Questions asked before they were switched off can still be read.
+
 ## Who reads it
 
 Every account does: Admins, Staff and Viewers, at every Location, whichever Locations they work at. Nothing on the page changes anything. A Question can't be edited, and they are kept without limit: only deleting its Machine deletes its Questions.
@@ -15,7 +17,7 @@ A Question shows the barista's name where the tablet gave one, as a Shot does. I
 
 ## Find a Question
 
-1. Open **Questions**. Every Question from every Location is listed, newest first.
+1. Open **Questions**, or go to `/questions` when it is not in the main nav. Every Question from every Location is listed, newest first.
 2. Choose **Today**, **Yesterday**, **7 days** or **30 days**, or **Custom** for a **From** and a **To** date, each with a time if you want one.
 3. Choose **Filters**, and a **Location** or a **Machine**.
 

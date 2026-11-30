@@ -80,6 +80,16 @@ export interface Account {
   locations: Location[];
 }
 
+/** The signed-in session, as reading it and each route that signs someone in return it. */
+export interface Session {
+  account: Account;
+  /**
+   * Whether Questions are in use: the server has a key for the model provider and at least one Location answers
+   * Questions (#779). Absent from the previous release's server, which answers no Question.
+   */
+  questionsInUse?: boolean;
+}
+
 /** An account as an Admin managing accounts sees it. */
 export interface ManagedAccount extends Account {
   /** When an Admin deactivated it; null while it is active. */
