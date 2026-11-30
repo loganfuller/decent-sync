@@ -93,9 +93,13 @@ test("a save that changes no Location's switch reads no session, and a session r
   // The server doesn't answer the read that follows a switch, as an instance stopping during a deploy may not: the
   // switch is saved, the page stays, and the nav catches up at the next read, here a reload.
   await page.route("**/api/session", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 503, body: "" }) : route.continue()), { times: 1 });
+  const failed = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/session");
   await switchQuestions(page, "Lab", true);
+  await failed;
   expect(sessionReads).toHaveLength(1);
-  await expect(page.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
+  // Still the page, which answers: its form opens with the switch saved.
+  await page.getByRole("button", { name: "Edit Lab" }).click();
+  await expect(page.getByRole("form", { name: "Edit Lab" }).getByRole("switch", { name: "Questions are answered here via AI" })).toBeChecked();
   await expect(page.getByText("can't be reached")).toHaveCount(0);
   await expect(topBar(page)).toHaveText([...WITHOUT, "Accounts"]);
   await page.reload();

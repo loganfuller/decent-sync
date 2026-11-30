@@ -24,8 +24,8 @@ interface Auth {
   signOut(): Promise<void>;
   /**
    * Reads the session again, such as after an Admin changes their own account or switches Questions on or off at a
-   * Location. With `keepOnFailure`, a server that doesn't answer leaves the state as it is, rather than leaving the page
-   * for "can't be reached": only an answer saying who is signed in, or that nobody is, changes it.
+   * Location. With `keepOnFailure`, a read that fails for any reason, the setup check after a 401 included, leaves the
+   * state as it is rather than leaving the page for "can't be reached"; the next refused request reads the session again.
    */
   refresh(options?: { keepOnFailure?: boolean }): Promise<void>;
 }
