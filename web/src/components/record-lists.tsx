@@ -234,7 +234,8 @@ export function useRecordFilters(list: RecordList<ListPage>, { placed = false }:
   const { params } = list;
   const locationId = params.get("locationId");
   const machineId = params.get("machineId");
-  const pendingMachineId = params.get("pendingMachineId");
+  // A placed list has no Pending Machine, so an address naming one, as a Shots address with its path changed, filters nothing.
+  const pendingMachineId = placed ? null : params.get("pendingMachineId");
   // A dismissed Pending Machine's records are not listed, so it is no choice.
   const pendingMachines = choices?.pendingMachines.filter((pending) => !pending.dismissed) ?? [];
   const pending = pendingMachines.find((each) => each.id === pendingMachineId);
@@ -270,7 +271,7 @@ export function useRecordFilters(list: RecordList<ListPage>, { placed = false }:
   };
   const machine: ListFilter = {
     label: "Machine",
-    names: ["machineId", "pendingMachineId"],
+    names: placed ? ["machineId"] : ["machineId", "pendingMachineId"],
     value: choices && (machineId !== null ? (choices.machines.find((each) => each.id === machineId)?.name ?? "Unknown") : pending ? describeHardware(pending) : "Unknown"),
     control: (
       <Field>

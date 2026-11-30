@@ -1358,7 +1358,7 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
         answer: hostile(8_000),
         houseGuidance: hostile(4_000),
         barista: hostile(500),
-        toolCalls: Array.from({ length: 12 }, () => ({ name: "find_shots", input: { beanName: hostile(2_000), limit: 50 } })),
+        toolCalls: Array.from({ length: 12 }, () => ({ name: "find_shots", input: { beanName: hostile(4_000), limit: 50 } })),
       });
       const args = { machineId: haunted.machine.id, details: true };
       const { ids, lengths } = await everyPage("find_questions", "questions", args);
@@ -1370,8 +1370,8 @@ describe("every read tool's response within the budget", { timeout: 240_000 }, (
       expect(lengths.every((length) => length === 1)).toBe(true);
       expect(result.questions).toHaveLength(1);
       expect(result.questions.every((question) => cut(question.answer))).toBe(true);
-      // Its tool calls are all there, in order, with what of each input is no text whole.
-      expect(result.questions.every((question) => (question.toolCalls as Fields[]).length === 12 && (question.toolCalls as { name: string; input: Fields }[]).every((call) => call.name === "find_shots" && call.input.limit === 50))).toBe(true);
+      // Its tool calls are all there, in order, each input's numbers as given and its long text cut, as no input is whole.
+      expect(result.questions.every((question) => (question.toolCalls as Fields[]).length === 12 && (question.toolCalls as { name: string; input: Fields }[]).every((call) => call.name === "find_shots" && call.input.limit === 50 && cut(call.input.beanName as string)))).toBe(true);
       // The totals are of every Question that matches, whatever the page holds.
       expect(result.totals.locations).toEqual([expect.objectContaining({ questions: 50 })]);
     });

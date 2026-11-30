@@ -9,7 +9,7 @@ Question, Conversation, House Guidance and the built-in assistant are defined in
 
 ## Who reads it
 
-Every account does: Admins, Staff and Viewers, at every Location, whichever Locations they work at. Nothing on the page changes anything. A Question can't be edited or deleted, and they are kept without limit.
+Every account does: Admins, Staff and Viewers, at every Location, whichever Locations they work at. Nothing on the page changes anything. A Question can't be edited, and they are kept without limit: only deleting its Machine deletes its Questions.
 
 A Question shows the barista's name where the tablet gave one, as a Shot does. It never names an account.
 

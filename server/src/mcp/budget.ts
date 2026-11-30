@@ -36,6 +36,12 @@ export interface Budget {
    * other string is free text.
    */
   whole?: readonly string[];
+  /**
+   * Parts whose numbers are given as they are, not rounded, though their
+   * text is cut as any free text is, as the tool inputs a Question recorded,
+   * which say what the built-in assistant read. Paths as `whole` takes them.
+   */
+  unrounded?: readonly string[];
   /** How to have more of what was cut, ending the response's `cut` note. */
   rest?: string;
 }
@@ -210,11 +216,11 @@ export function mostWithinBudget(low: number, high: number, respond: (n: number)
  * A response with each number that isn't whole rounded to hundredths, as the
  * management interface shows a record's and a Workflow's, so float noise,
  * such as a steam flow of 2.5000000000000004, or a pressure of 3.533203125,
- * reads as 2.5 and 3.53; but those in its whole parts (`Budget.whole`), as it
- * gives them.
+ * reads as 2.5 and 3.53; but those in its whole and unrounded parts
+ * (`Budget.whole`, `Budget.unrounded`), as it gives them.
  */
 export function rounded<T>(response: T, budget: Budget): T {
-  const whole = (budget.whole ?? []).map((path) => path.split("/").slice(1));
+  const whole = [...(budget.whole ?? []), ...(budget.unrounded ?? [])].map((path) => path.split("/").slice(1));
   const round = (value: unknown, path: readonly string[]): unknown => {
     if (typeof value === "number") return Number.isFinite(value) && !Number.isInteger(value) ? hundredths(value) : value;
     if (typeof value !== "object" || value === null) return value;

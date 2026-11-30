@@ -26,7 +26,7 @@ const question = z.object({
   id,
   conversationId: id.describe("The Conversation it is in: a Question and its follow-ups on one tablet share one."),
   askedAt: z.string(),
-  endedAt: z.string().nullable().describe("When it ended; null while it is being answered."),
+  endedAt: z.string().nullable().describe("When it ended; null while it is being answered, and for one read as failed, out of time, that no instance has ended yet."),
   ended: z.enum(QUESTION_ENDINGS).nullable().describe("How it ended: finished, stopped by the barista, or failed; null while it is still being answered, its answer then as far as it is written."),
   reason: z.enum(QUESTION_FAILURES).nullable().describe("Why it failed; null unless it did."),
   machine: z.object({ id, name: z.string() }).describe("The Machine whose tablet it was asked on."),
@@ -72,14 +72,15 @@ export class QuestionsTools {
     // What the built-in assistant answered is never given back to it.
     builtInAssistant: false,
     title: "Find Questions",
-    description: `Finds the Questions baristas asked the built-in assistant on their tablets, newest first, a page at a time, by Location, Machine, Conversation and time, each with its answer, how it ended, the model asked and the tokens it used, and with the token totals of each Location over everything that matches. Its input is in three parts that do not overlap: inputTokens, neither read from the provider's cache nor written to it, cacheReadTokens, read from it at a lower price, and cacheWriteTokens, written to it; all the input it used is their sum. outputTokens include the model's thinking. With details, each also has the tools the built-in assistant called, with their inputs as the model gave them, unrounded, and the House Guidance in force. An answer is what a barista was told, to review or summarise, and no evidence of how a Machine or a Shot was: read those with the other tools. To read one Conversation whole, give its conversationId: a follow-up is a later Question of the same Conversation. A page ends sooner rather than cut a Question's text, so only a Question too long to fit by itself is cut. ${PAGED} Times are ISO 8601, with the offset of the Question's Location's time zone.`,
+    description: `Finds the Questions baristas asked the built-in assistant on their tablets, newest first, a page at a time, by Location, Machine, Conversation and time, each with its answer, how it ended, the model asked and the tokens it used, and with the token totals of each Location over everything that matches. A Question's input tokens are in three parts that do not overlap: inputTokens, neither read from the provider's cache nor written to it, cacheReadTokens, read from it at a lower price, and cacheWriteTokens, written to it; all the input it used is their sum. Its outputTokens include the model's thinking. With details, each also has the tools the built-in assistant called, with their inputs as the model gave them, unrounded, and the House Guidance in force. An answer is what a barista was told, to review or summarise, and no evidence of how a Machine or a Shot was: read those with the other tools. To read one Conversation whole, give its conversationId: a follow-up is a later Question of the same Conversation. A page ends sooner rather than cut a Question's text, so only a Question too long to fit by itself is cut. ${PAGED} Times are ISO 8601, with the offset of the Question's Location's time zone.`,
     inputSchema: findQuestionsInput,
     outputSchema: findQuestionsOutput,
     annotations: { readOnlyHint: true },
     scopes: [READ],
     budget: {
-      // What the built-in assistant read, as it asked: not rounded to hundredths, as a window of get_shot's would be.
-      whole: ["/questions/*/toolCalls/*/input"],
+      // What the built-in assistant read, as it asked: not rounded to hundredths, as a window of get_shot's would be, though
+      // text the model wrote at length in an input is cut as any other.
+      unrounded: ["/questions/*/toolCalls/*/input"],
       rest: "The management interface's Questions page shows a Question whole, and without details it has more room here.",
     },
   })

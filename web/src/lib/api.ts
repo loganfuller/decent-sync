@@ -1315,7 +1315,7 @@ export interface QuestionSummary {
   reason: string | null;
   machine: { id: string; name: string };
   /** The Location its Machine was at as it was asked. */
-  location: Location;
+  location: Pick<Location, "id" | "name" | "timeZone">;
   barista: string | null;
   language: string;
   question: string;
@@ -1346,7 +1346,7 @@ export interface Question extends QuestionSummary {
 
 /** One Location's Questions over a list's filters: how many, and their tokens. */
 export interface QuestionTotals {
-  location: Location;
+  location: Pick<Location, "id" | "name" | "timeZone">;
   questions: number;
   inputTokens: number;
   outputTokens: number;
