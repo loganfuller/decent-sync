@@ -75,6 +75,33 @@ test("Questions stay in the main nav while one Location answers them, leave it w
   });
 });
 
+test("a save that changes no Location's switch reads no session, and a session read that fails after a switch leaves the page as it is", async ({ page }) => {
+  await page.goto("/locations");
+  await expect(topBar(page)).toHaveText([...WITHOUT, "Accounts"]);
+  const sessionReads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/session") sessionReads.push(request.url());
+  });
+  await page.getByRole("button", { name: "Edit Uptown" }).click();
+  const form = page.getByRole("form", { name: "Edit Uptown" });
+  await form.getByLabel("Name", { exact: true }).fill("Uptown East");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Uptown East" })).toBeVisible();
+  expect(sessionReads).toEqual([]);
+
+  // The server doesn't answer the read that follows a switch, as an instance stopping during a deploy may not: the
+  // switch is saved, the page stays, and the nav catches up at the next read, here a reload.
+  await page.route("**/api/session", (route) => (route.request().method() === "GET" ? route.fulfill({ status: 503, body: "" }) : route.continue()), { times: 1 });
+  await switchQuestions(page, "Lab", true);
+  expect(sessionReads).toHaveLength(1);
+  await expect(page.getByRole("heading", { name: "Locations", level: 1 })).toBeVisible();
+  await expect(page.getByText("can't be reached")).toHaveCount(0);
+  await expect(topBar(page)).toHaveText([...WITHOUT, "Accounts"]);
+  await page.reload();
+  await expect(topBar(page)).toHaveText([...WITH, "Accounts"]);
+});
+
 /** The main nav's links in the top bar, on a screen wide enough for it. */
 function topBar(page: Page) {
   return page.getByRole("banner").getByRole("navigation", { name: "Main" }).getByRole("link");

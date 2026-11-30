@@ -64,6 +64,7 @@ export function LocationsPage() {
   }
 
   async function update(id: string, values: LocationValues) {
+    const answeredQuestions = locations?.find((each) => each.id === id)?.answersQuestions;
     const { location } = await api<{ location: Location }>("PATCH", `/locations/${id}`, values);
     // The previous release's instance, which may answer during a deploy (ADR-0025), saves the rest and knows neither of
     // these settings: said, rather than shown as saved.
@@ -73,8 +74,10 @@ export function LocationsPage() {
     }
     setEditing(undefined);
     // The session says whether Questions are in use, which the main nav follows: switching on the first Location, or off
-    // the last, shows or hides its link at once.
-    await Promise.all([reload(), values.answersQuestions !== undefined && refreshSession()]);
+    // the last, shows or hides its link at once. Read only when the switch changed, and a read the server doesn't answer
+    // leaves the page as it is: the save is done, and the next read of the session catches the nav up.
+    const switched = values.answersQuestions !== undefined && values.answersQuestions !== answeredQuestions;
+    await Promise.all([reload(), switched && refreshSession({ keepOnFailure: true })]);
   }
 
   return (

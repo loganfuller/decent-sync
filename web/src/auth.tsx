@@ -22,8 +22,12 @@ interface Auth {
   /** Sets the new password a password reset link offers, and signs its account in. */
   redeemPasswordReset(secret: string, input: { password: string }): Promise<void>;
   signOut(): Promise<void>;
-  /** Reads the session again, such as after an Admin changes their own account or switches Questions on or off at a Location. */
-  refresh(): Promise<void>;
+  /**
+   * Reads the session again, such as after an Admin changes their own account or switches Questions on or off at a
+   * Location. With `keepOnFailure`, a server that doesn't answer leaves the state as it is, rather than leaving the page
+   * for "can't be reached": only an answer saying who is signed in, or that nobody is, changes it.
+   */
+  refresh(options?: { keepOnFailure?: boolean }): Promise<void>;
 }
 
 // The auth flows' own requests. A refusal answers the request alone, such as a wrong password at sign-in or
@@ -63,22 +67,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The newest session read, or the state the newest sign-in or sign-out set. A read's answer applies only if
   // nothing overtook it, so one the server answered before someone signed out can't sign them back in.
   const latest = useRef<Promise<AuthState> | undefined>(undefined);
-
-  const change = useCallback((next: AuthState) => {
-    latest.current = Promise.resolve(next);
+  // The state in effect, which a read that keeps it on failure resolves to.
+  const current = useRef<AuthState>(state);
+  const settle = useCallback((next: AuthState) => {
+    current.current = next;
     setState(next);
   }, []);
 
+  const change = useCallback(
+    (next: AuthState) => {
+      latest.current = Promise.resolve(next);
+      settle(next);
+    },
+    [settle],
+  );
+
   // Resolves to the state in effect once it is done: its own answer, or that of what overtook it.
-  const reread = useCallback((): Promise<AuthState> => {
-    const read: Promise<AuthState> = readSession().then((found) => {
-      if (latest.current !== read) return latest.current!;
-      setState(found);
-      return found;
-    });
-    latest.current = read;
-    return read;
-  }, []);
+  const reread = useCallback(
+    (keepOnFailure = false): Promise<AuthState> => {
+      const read: Promise<AuthState> = readSession().then((found) => {
+        if (latest.current !== read) return latest.current!;
+        const next = keepOnFailure && found.status === "unreachable" ? current.current : found;
+        settle(next);
+        return next;
+      });
+      latest.current = read;
+      return read;
+    },
+    [settle],
+  );
 
   useEffect(() => {
     void reread();
@@ -141,8 +158,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         change({ status: "signed-out", setupRequired: false });
       },
-      async refresh() {
-        await reread();
+      async refresh(options) {
+        await reread(options?.keepOnFailure);
       },
     }),
     [state, change, reread],

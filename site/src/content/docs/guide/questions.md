@@ -7,7 +7,7 @@ A Question is what a barista asks the built-in assistant on a tablet. Each one i
 
 Question, Conversation, House Guidance and the built-in assistant are defined in the [Glossary](../../reference/glossary/), with the other words in capitals. A Location answers Questions only once an Admin switches that on ([Answer Questions at a Location](../../get-started/locations-and-machines/#answer-questions-at-a-location)).
 
-**Questions** is in the main nav only while Questions are in use: the server has a key for the model provider and at least one Location answers Questions. It appears once an Admin switches on the first Location, and goes once the last is switched off. The Admin who saves the Location sees it change at once, without reloading the page; anyone else who already has the management interface open sees the change once they open or reload it in their browser. The page and each Question still open by their address, or from a link elsewhere, so the Questions asked before they were switched off can still be read.
+**Questions** is in the main nav only while Questions are in use: the server has a key for the model provider and at least one Location answers Questions. It appears once an Admin switches on the first Location, and goes once the last is switched off. The nav changes at once, without a reload, in the browser tab where the Location is saved; any other tab that already has the management interface open, the Admin's own or anyone else's, shows the change once it is reloaded. The page and each Question still open by their address, or from a link elsewhere, so the Questions asked before they were switched off can still be read.
 
 ## Who reads it
 
