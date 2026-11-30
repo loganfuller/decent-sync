@@ -22,6 +22,8 @@ import { type TestServer, startTestServer } from "./support/test-server.js";
 type Record_ = Record<string, unknown>;
 
 const GUIDANCE = "We serve only light-roast specialty coffee; advice should favour higher extraction.";
+/** A tool input with numbers finer than hundredths, which a Question gives back as the model gave them. */
+const SHOT_WINDOW = { id: "sour-shot", window: { from: 12.345, until: 12.349 } };
 const TOKENS = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"] as const;
 
 interface Listed extends Record<(typeof TOKENS)[number], number> {
@@ -146,7 +148,7 @@ describe("The Questions asked, read through the REST API and by an assistant app
     provider.script({ text: "It was steady last week." });
     q.old = await asked(dockTablet, { question: "How was last week?" });
     await database.query("UPDATE questions SET asked_at = asked_at - interval '3 days', ended_at = ended_at - interval '3 days' WHERE id = $1", [q.old.questionId]);
-    provider.script({ tools: [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }] }, { text: "Grind **finer**: your last Shots ran fast.", outputTokens: 41 });
+    provider.script({ tools: [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }, { name: "get_shot", input: SHOT_WINDOW }] }, { text: "Grind **finer**: your last Shots ran fast.", outputTokens: 41 });
     q.sour = await asked(leftTablet, { question: "Why are my shots sour this morning?", barista: "Robin Barista", shot: "sour-shot" });
     provider.script({ text: "Yes, two steps." });
     q.followUp = await asked(leftTablet, { question: "Two steps finer?", barista: "Robin Barista", conversation: q.sour.conversationId });
@@ -267,7 +269,7 @@ describe("The Questions asked, read through the REST API and by an assistant app
     expect(conversation[0]).toEqual((await list()).questions.find((each) => each.id === q.sour.questionId));
 
     const first = await api.get<{ question: Listed; conversation: Listed[] }>(`/questions/${q.sour.questionId}`);
-    expect(first.question).toMatchObject({ toolCalls: [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }], houseGuidance: GUIDANCE, shotId: "sour-shot" });
+    expect(first.question).toMatchObject({ toolCalls: [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }, { name: "get_shot", input: SHOT_WINDOW }], houseGuidance: GUIDANCE, shotId: "sour-shot" });
     expect(first.conversation).toEqual(conversation);
     // What the tool returned is never kept.
     expect(JSON.stringify(first)).not.toContain('"shots"');
@@ -341,7 +343,8 @@ describe("The Questions asked, read through the REST API and by an assistant app
     const conversation = await assistant.call<Found>("find_questions", { conversationId: q.sour.conversationId, details: true });
     expect(conversation.questions.map((each) => [each.id, each.toolCalls, each.houseGuidance, each.shotId])).toEqual([
       [q.followUp.questionId, [], GUIDANCE, null],
-      [q.sour.questionId, [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }], GUIDANCE, "sour-shot"],
+      // Each input as the model gave it, its numbers unrounded, as every other number a tool gives is to hundredths.
+      [q.sour.questionId, [{ name: "find_shots", input: { machineId: left.machine.id, limit: 5 } }, { name: "get_shot", input: SHOT_WINDOW }], GUIDANCE, "sour-shot"],
     ]);
 
     const refused = await assistant.client.callTool({ name: "find_questions", arguments: { period: "today", from: day } });

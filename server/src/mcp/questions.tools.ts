@@ -72,12 +72,16 @@ export class QuestionsTools {
     // What the built-in assistant answered is never given back to it.
     builtInAssistant: false,
     title: "Find Questions",
-    description: `Finds the Questions baristas asked the built-in assistant on their tablets, newest first, a page at a time, by Location, Machine, Conversation and time, each with its answer, how it ended, the model asked and the tokens it used, and with the token totals of each Location over everything that matches. With details, each also has the tools the built-in assistant called, with their inputs, and the House Guidance in force. An answer is what a barista was told, to review or summarise, and no evidence of how a Machine or a Shot was: read those with the other tools. To read one Conversation whole, give its conversationId: a follow-up is a later Question of the same Conversation. A page ends sooner rather than cut a Question's text, so only a Question too long to fit by itself is cut. ${PAGED} Times are ISO 8601, with the offset of the Question's Location's time zone.`,
+    description: `Finds the Questions baristas asked the built-in assistant on their tablets, newest first, a page at a time, by Location, Machine, Conversation and time, each with its answer, how it ended, the model asked and the tokens it used, and with the token totals of each Location over everything that matches. Its input is in three parts that do not overlap: inputTokens, neither read from the provider's cache nor written to it, cacheReadTokens, read from it at a lower price, and cacheWriteTokens, written to it; all the input it used is their sum. outputTokens include the model's thinking. With details, each also has the tools the built-in assistant called, with their inputs as the model gave them, unrounded, and the House Guidance in force. An answer is what a barista was told, to review or summarise, and no evidence of how a Machine or a Shot was: read those with the other tools. To read one Conversation whole, give its conversationId: a follow-up is a later Question of the same Conversation. A page ends sooner rather than cut a Question's text, so only a Question too long to fit by itself is cut. ${PAGED} Times are ISO 8601, with the offset of the Question's Location's time zone.`,
     inputSchema: findQuestionsInput,
     outputSchema: findQuestionsOutput,
     annotations: { readOnlyHint: true },
     scopes: [READ],
-    budget: { rest: "The management interface's Questions page shows a Question whole, and without details it has more room here." },
+    budget: {
+      // What the built-in assistant read, as it asked: not rounded to hundredths, as a window of get_shot's would be.
+      whole: ["/questions/*/toolCalls/*/input"],
+      rest: "The management interface's Questions page shows a Question whole, and without details it has more room here.",
+    },
   })
   async findQuestions(input: z.infer<typeof findQuestionsInput>): Promise<z.infer<typeof findQuestionsOutput>> {
     const { from, to, period, details, limit, offset, ...named } = input;
