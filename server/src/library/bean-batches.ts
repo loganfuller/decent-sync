@@ -313,15 +313,16 @@ async function weighChange(
   const after = known.heldBack ? (known.heldBack.after === null ? null : new Date(known.heldBack.after)) : (known.updatedAt ?? null);
   const until = known.heldBack && stillHeld ? new Date(known.heldBack.at) : at;
   const judged = judgeWeight(known, edit.value, await subtractedDoses(tx, tablet.tabletId, localId, after, until));
-  if (judged === "subtracted") return { edits: rest, judged, heldBack: null, count };
   // One cleared is entered, as is any other `judgeWeight` takes so.
   if (edit.value === null) return { edits: [...edits], judged: "entered", heldBack: null, count };
   // DYE2 subtracting from the weight held back, which may be a barista's: that weight stays held back as it was, to be
-  // judged at its own time, and the Shots pulled since then count against it.
-  if (known.heldBack && !stillHeld) {
+  // judged at its own time, and the Shots pulled since then count against it. Before any other reading of the record's
+  // weight, so a second Shot subtracted from it leaves it held back too.
+  if (known.heldBack && !stillHeld && edit.value < known.heldBack.weight) {
     const since = await subtractedDoses(tx, tablet.tabletId, localId, new Date(known.heldBack.at), at);
     if (subtractedFrom([known.heldBack.weight], since, edit.value)) return { edits: rest, judged: "heldBack", heldBack: known.heldBack, count, subtracted: true };
   }
+  if (judged === "subtracted") return { edits: rest, judged, heldBack: null, count };
   if (judged === "entered") return { edits: [...edits], judged, heldBack: null, count };
   // One still held is kept as it was first held back, with its time and its Location: a write of another field since has
   // changed the record's time, not the weight's, and its Machine may have moved.
@@ -386,6 +387,9 @@ async function settleHeldWeight(
   if (known.weightRemaining === heldBack.weight) {
     const kept = { weightRemaining: known.weightRemaining, writtenWeights: known.writtenWeights ?? [], weightCount: known.weightCount ?? null };
     await saveWeightHeld(tx, tabletId, batchId, weightHeld(kept, heldBack.weight, entered, judged === "subtracted" ? { count: heldBack.hadCount } : undefined));
+  } else if (entered !== null) {
+    // The record holds what DYE2 left of the weight just entered: a weight of the count that entry started, and the only one.
+    await saveWeightHeld(tx, tabletId, batchId, { count: entered, written: [{ weight: known.weightRemaining, count: entered }] });
   }
   await saveHeldBack(tx, tabletId, batchId, null);
   await notify(tx, "library_changes", heldBack.locationId);
@@ -685,14 +689,15 @@ export async function recordBatchWritten(
       if (!written.has(BATCH_CODE_FIELD) && !sameValue(heldBatchCode(known.record), heldBatchCode(record))) changed = true;
     }
     // A weight DYE2 left is written over where the Location's differs, and one no longer held back may be.
-    if (weighed?.judged === "subtracted" || weighed?.subtracted || (known?.heldBack && weighed?.judged !== "heldBack")) changed = true;
+    if (weighed && (weighed.judged === "subtracted" || weighed.subtracted || (known?.heldBack && weighed.judged !== "heldBack"))) changed = true;
     if (changed && locationId !== null) await notify(tx, "library_changes", locationId);
     const holds = contentSeen !== null && (await holdsWrittenContent(tx, { kind: "beanBatch", id: batchId }, batchRecordValues(record), edited, contentSeen));
     await saveRecord(tx, tablet.tabletId, batchId, localId, record, at, decided ?? (seen?.locationId === locationId ? seen : null), holds ? contentSeen : null);
     const set = written.has("weightRemaining") ? { count: weightCount } : weighed?.judged === "subtracted" || weighed?.subtracted ? { count: weighed.count } : undefined;
     const held = weightHeld(known, weightOf(record), entered, set);
     await saveWeightHeld(tx, tablet.tabletId, batchId, held ?? (known && unwritten ? { count: known.weightCount, written: known.writtenWeights } : null));
-    if (known?.heldBack || weighed?.heldBack) await saveHeldBack(tx, tablet.tabletId, batchId, weighed?.heldBack ?? null);
+    // Judged only where the Machine takes part at a Location: one that has left its Location keeps a weight held back there, to be entered there.
+    if (weighed && (known?.heldBack || weighed.heldBack)) await saveHeldBack(tx, tablet.tabletId, batchId, weighed.heldBack);
     return "recorded";
   }, INTAKE_TRANSACTION);
 }

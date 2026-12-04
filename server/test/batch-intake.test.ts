@@ -342,6 +342,16 @@ describe("judgeWeight", () => {
     expect(judgeWeight({ weightRemaining: null, record: {} }, 200, [])).toBe("entered");
   });
 
+  it("takes a weight higher than the one it replaced as entered, though it is a weight the record was written less a dose", () => {
+    const written = [{ weight: 400, count: "c" }, { weight: 382, count: "c" }, { weight: 363.5, count: "c" }, { weight: 344.5, count: "c" }];
+    // 381 is 400 less 19, and higher than the 344.5 the record held: a recount, not DYE2's.
+    expect(judgeWeight(known(344.5, { writtenWeights: written }), 381, [18, 18.5, 19])).toBe("entered");
+    // Lower than it, the same arithmetic is DYE2's.
+    expect(judgeWeight(known(344.5, { writtenWeights: written }), 325.5, [18, 18.5, 19])).toBe("subtracted");
+    // Higher than the roasted weight where the record held none.
+    expect(judgeWeight(known(null, { writtenWeights: [{ weight: 300, count: "c" }] }), 282, [18])).toBe("entered");
+  });
+
   it("judges a weight held back against the weight it replaced", () => {
     expect(judgeWeight(known(382, { heldBack }), 382, [18])).toBe("subtracted");
     expect(judgeWeight(known(382, { heldBack }), 364, [18, 18])).toBe("subtracted");

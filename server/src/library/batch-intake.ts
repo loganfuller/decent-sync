@@ -409,8 +409,9 @@ export type WeightJudged = "entered" | "subtracted" | "heldBack";
  * - any other that is lower than the one it replaced, or than the roasted
  *   weight where it replaced none, may be the subtraction of a Shot the
  *   tablet has yet to send, and is held back, unless `final`;
- * - any other is a weight entered: one cleared, one higher, which DYE2
- *   never writes, and one held back that no Shot explained in time.
+ * - any other is a weight entered: one cleared, one held back that no Shot
+ *   explained in time, and one higher than the one it replaced, which DYE2
+ *   never writes, and which is entered whatever it equals.
  *
  * The cost is that a barista who enters exactly a weight the record held
  * less the latest doses is not taken as entering it, which the owner
@@ -420,11 +421,13 @@ export function judgeWeight(known: WeighedRecord, weight: number | null, doses: 
   if (weight === null) return "entered";
   const before = weightBefore(known);
   const roasted = roastedWeightOf(known.record);
+  const reference = before ?? roasted;
+  // DYE2 subtracts from what the record holds, so never leaves more: a higher weight is entered, whatever it equals.
+  if (reference !== null && weight > reference) return "entered";
   const from = new Set<number>((known.writtenWeights ?? []).flatMap((kept) => (kept.weight === null ? [] : [kept.weight])));
   if (before !== null) from.add(before);
   else if (roasted !== null) from.add(roasted);
   if (subtractedFrom([...from], doses, weight)) return "subtracted";
-  const reference = before ?? roasted;
   return !final && reference !== null && weight < reference ? "heldBack" : "entered";
 }
 
