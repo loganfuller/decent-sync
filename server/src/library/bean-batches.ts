@@ -21,6 +21,7 @@ import {
   heldBatchCode,
   judgeWeight,
   planBatchIntake,
+  subtractedFrom,
   readHeldBackWeight,
   readReportedBatches,
   readWrittenWeights,
@@ -156,6 +157,9 @@ export async function takeInBatches(
   let writesDue = screened.due || leftOutDue;
   for (const step of steps) {
     if (step.kind === "delete") {
+      // A weight held back on the record goes with its row: it is judged now, for the last time, where the Location's lock is held.
+      const gone = knownRecords.get(step.batchId);
+      if (gone?.heldBack && gone.heldBack.locationId === locationId) await settleHeldWeight(tx, tablet.tabletId, step.batchId, gone.localId, gone, gone.heldBack, true);
       await tx.$executeRaw`DELETE FROM tablet_bean_batches WHERE tablet_id = ${tablet.tabletId}::uuid AND batch_id = ${step.batchId}::uuid`;
       // Deleted before the tablet joined, it is written again if the Location offers it.
       if (!joining) {
@@ -199,11 +203,11 @@ export async function takeInBatches(
         ? null
         : await applyEdits(tx, batchId, locationId, weighed?.edits ?? step.edits, batch.updatedAt, seenAt.get(batchId) ?? null, source, heldThere(known));
     // A weight DYE2 left is written over where the Location's differs, and one no longer held back may be.
-    if (applied?.changed || weighed?.judged === "subtracted" || (known?.heldBack && !joining && weighed?.judged !== "heldBack")) writesDue = true;
+    if (applied?.changed || weighed?.judged === "subtracted" || weighed?.subtracted || (known?.heldBack && !joining && weighed?.judged !== "heldBack")) writesDue = true;
     // A report shows nothing of what the tablet saw of others' decisions, only of the one its own edit made.
     const decided = applied?.decidedAt ?? null;
     await saveRecord(tx, tablet.tabletId, batchId, batch.localId, batch.record, batch.updatedAt, decided === null ? null : { at: decided, locationId }, null);
-    await saveWeightHeld(tx, tablet.tabletId, batchId, weightHeld(known, batch.weightRemaining, applied?.count ?? null, weighed?.judged === "subtracted" ? { count: weighed.count } : undefined));
+    await saveWeightHeld(tx, tablet.tabletId, batchId, weightHeld(known, batch.weightRemaining, applied?.count ?? null, weighed?.judged === "subtracted" || weighed?.subtracted ? { count: weighed.count } : undefined));
     // A weight held back at the Location the tablet has left stays held back, to be entered there: joining judges nothing.
     if (!joining && (known?.heldBack || weighed?.heldBack)) await saveHeldBack(tx, tablet.tabletId, batchId, weighed?.heldBack ?? null);
     // A record whose global id is lost has it written back.
@@ -253,6 +257,8 @@ interface Weighed {
   judged: WeightJudged | null;
   heldBack: HeldBackWeight | null;
   count: string | null;
+  /** Whether the weight the record now holds is DYE2's subtraction though another stays held back: it is kept as a weight the record held. */
+  subtracted?: boolean;
 }
 
 /**
@@ -283,15 +289,32 @@ async function weighChange(
   const count = edit.hadCount ?? null;
   /** Whether the record still holds the weight held back: it has not changed, whatever else has. */
   const stillHeld = known.heldBack?.weight === edit.value;
+  const rest = edits.filter((change) => change !== edit);
+  // A weight held back at a Location the tablet has left stays as it is, to be entered there. One changed since, at the
+  // Location it is at now, is judged against the record written there, and at once, as one weight is held back at a time.
+  if (known.heldBack && !stillHeld && known.heldBack.locationId !== locationId) {
+    if (edit.value === known.weightRemaining) return { edits: rest, judged: "heldBack", heldBack: known.heldBack, count };
+    const here = { ...known, heldBack: null };
+    const fresh = judgeWeight(here, edit.value, await subtractedDoses(tx, tablet.tabletId, localId, known.updatedAt ?? null, at), true);
+    const hereCount = known.weightCount ?? null;
+    if (fresh === "subtracted") return { edits: rest, judged: "heldBack", heldBack: known.heldBack, count: hereCount, subtracted: true };
+    const entered: LocationEdit = { field: "remainingWeight", value: edit.value, had: known.weightRemaining, ...(hereCount ? { hadCount: hereCount } : {}) };
+    return { edits: [...rest, entered], judged: "heldBack", heldBack: known.heldBack, count: hereCount };
+  }
   // DYE2 writes the weight alone: one changed with whether the batch is archived is a barista's. Not one held back
   // already, which was changed before that and is judged as it was, at its own time.
   if (!stillHeld && edits.some((change) => change.field === "at")) return { edits: [...edits], judged: "entered", heldBack: null, count };
   const after = known.heldBack ? (known.heldBack.after === null ? null : new Date(known.heldBack.after)) : (known.updatedAt ?? null);
   const until = known.heldBack && stillHeld ? new Date(known.heldBack.at) : at;
   const judged = judgeWeight(known, edit.value, await subtractedDoses(tx, tablet.tabletId, localId, after, until));
-  if (judged === "entered") return { edits: [...edits], judged, heldBack: null, count };
-  const rest = edits.filter((change) => change !== edit);
   if (judged === "subtracted" || edit.value === null) return { edits: rest, judged, heldBack: null, count };
+  // DYE2 subtracting from the weight held back, which may be a barista's: that weight stays held back as it was, to be
+  // judged at its own time, and the Shots pulled since then count against it.
+  if (known.heldBack && !stillHeld) {
+    const since = await subtractedDoses(tx, tablet.tabletId, localId, new Date(known.heldBack.at), at);
+    if (subtractedFrom([known.heldBack.weight], since, edit.value)) return { edits: rest, judged: "heldBack", heldBack: known.heldBack, count, subtracted: true };
+  }
+  if (judged === "entered") return { edits: [...edits], judged, heldBack: null, count };
   // One still held is kept as it was first held back, with its time and its Location: a write of another field since has
   // changed the record's time, not the weight's, and its Machine may have moved.
   const heldBack: HeldBackWeight =
@@ -320,61 +343,97 @@ async function saveHeldBack(tx: Prisma.TransactionClient, tabletId: string, batc
 }
 
 /**
+ * Judges a weight held back on a tablet's record of a batch (ADR-0037),
+ * for the last time where `final`: one the tablet's Shots explain as DYE2's
+ * subtraction enters nothing; one they do not is, once `final`, the weight a
+ * barista entered, at the Location and from the Machine it was first held
+ * back at, timed by the record as it first held it and judged by what the
+ * record it replaced had seen, as the report that brought it would have
+ * been taken. The caller holds the tablet's lock, and that Location's where
+ * `final`, or takes it here (`lock`). Says how it was judged; unless still
+ * held back, the row holds it no more, and the Location's tablets are told.
+ */
+async function settleHeldWeight(
+  tx: Prisma.TransactionClient,
+  tabletId: string,
+  batchId: string,
+  localId: string,
+  known: WeighedRecord & { weightCount?: string | null },
+  heldBack: HeldBackWeight,
+  final: boolean,
+  lock = false,
+): Promise<WeightJudged> {
+  const doses = await subtractedDoses(tx, tabletId, localId, heldBack.after === null ? null : new Date(heldBack.after), new Date(heldBack.at));
+  const judged = judgeWeight({ ...known, heldBack }, heldBack.weight, doses, final);
+  if (judged === "heldBack") return judged;
+  let entered: string | null = null;
+  if (judged === "entered") {
+    if (lock) await lockLocation(tx, heldBack.locationId);
+    const edit: LocationEdit = { field: "remainingWeight", value: heldBack.weight, had: heldBack.had, ...(heldBack.hadCount ? { hadCount: heldBack.hadCount } : {}) };
+    const source = tabletSource({ machineId: heldBack.machineId, tabletId });
+    const seenAt = heldBack.seenAt === null ? null : new Date(heldBack.seenAt);
+    entered = (await applyEdits(tx, batchId, heldBack.locationId, [edit], new Date(heldBack.at), seenAt, source, heldBack.there)).count;
+  }
+  // Kept as a weight the record held only while it still holds it: DYE2, or the previous release's write (ADR-0025), may have set another since.
+  if (known.weightRemaining === heldBack.weight) {
+    const kept = { weightRemaining: known.weightRemaining, writtenWeights: known.writtenWeights ?? [], weightCount: known.weightCount ?? null };
+    await saveWeightHeld(tx, tabletId, batchId, weightHeld(kept, heldBack.weight, entered, judged === "subtracted" ? { count: heldBack.hadCount } : undefined));
+  }
+  await saveHeldBack(tx, tabletId, batchId, null);
+  await notify(tx, "library_changes", heldBack.locationId);
+  return judged;
+}
+
+/**
  * Judges again each weight held back on the tablet's records (ADR-0037), as
  * a Shot of the tablet is stored, as WEIGHT_HELD_BACK_MS pass, and as an
- * instance starts: one the tablet's Shots now explain as DYE2's subtraction
- * enters nothing, and its Location's tablets are written the Remaining
- * Weight where the record holds another; one held back that long, by
- * PostgreSQL's clock, is the weight a barista entered, at the Location and
- * from the Machine it was reported at, timed by the record, as a report
- * would have taken it. Under the tablet's lock, as its intake is, so several
- * instances judging at once decide each once. Says how long until the next
- * is due, in milliseconds, or null where none is held back any more.
+ * instance starts (`settleHeldWeight`), one held back that long, by
+ * PostgreSQL's clock, for the last time. A transaction for each Location
+ * its weights were held back at, as its Machine may have moved since: each
+ * takes the tablet's lock, as its intake does, and then that one Location's,
+ * so no two Locations' locks are held together, and several instances
+ * judging at once decide each weight once. Says how long until the next is
+ * due, in milliseconds, or null where none is held back any more.
  */
 export async function judgeHeldWeights(prisma: PrismaService, tabletId: string): Promise<number | null> {
-  return prisma.$transaction(async (tx): Promise<number | null> => {
-    await lockTablet(tx, tabletId);
-    const rows = await tx.$queryRaw<
-      { batchId: string; localId: string; record: Record<string, unknown>; weightRemaining: number | null; written: unknown; weightCount: string | null; heldBack: unknown; waitMs: number | null }[]
-    >`
-      SELECT batch_id::text AS "batchId", local_id AS "localId", record,
-        written_weights AS written, weight_count_version_id::text AS "weightCount", weight_held_back AS "heldBack",
-        CASE WHEN jsonb_typeof(record -> 'weightRemaining') = 'number' THEN (record ->> 'weightRemaining')::double precision END AS "weightRemaining",
-        (EXTRACT(EPOCH FROM (weight_held_back ->> 'since')::timestamptz - statement_timestamp()) * 1000 + ${WEIGHT_HELD_BACK_MS})::double precision AS "waitMs"
-      FROM tablet_bean_batches WHERE tablet_id = ${tabletId}::uuid AND weight_held_back IS NOT NULL ORDER BY batch_id`;
-    let next: number | null = null;
-    for (const row of rows) {
-      const heldBack = readHeldBackWeight(row.heldBack);
-      if (heldBack === null) {
-        await saveHeldBack(tx, tabletId, row.batchId, null);
-        continue;
+  // One that names no Location was not written by this release, and is dropped.
+  await prisma.$executeRaw`
+    UPDATE tablet_bean_batches SET weight_held_back = NULL
+    WHERE tablet_id = ${tabletId}::uuid AND weight_held_back IS NOT NULL AND jsonb_typeof(weight_held_back -> 'locationId') IS DISTINCT FROM 'string'`;
+  const locations = await prisma.$queryRaw<{ locationId: string }[]>`
+    SELECT DISTINCT weight_held_back ->> 'locationId' AS "locationId" FROM tablet_bean_batches
+    WHERE tablet_id = ${tabletId}::uuid AND weight_held_back IS NOT NULL ORDER BY 1`;
+  let next: number | null = null;
+  for (const { locationId } of locations) {
+    const wait = await prisma.$transaction(async (tx): Promise<number | null> => {
+      await lockTablet(tx, tabletId);
+      const rows = await tx.$queryRaw<
+        { batchId: string; localId: string; record: Record<string, unknown>; weightRemaining: number | null; written: unknown; weightCount: string | null; heldBack: unknown; waitMs: number | null }[]
+      >`
+        SELECT batch_id::text AS "batchId", local_id AS "localId", record,
+          written_weights AS written, weight_count_version_id::text AS "weightCount", weight_held_back AS "heldBack",
+          CASE WHEN jsonb_typeof(record -> 'weightRemaining') = 'number' THEN (record ->> 'weightRemaining')::double precision END AS "weightRemaining",
+          (EXTRACT(EPOCH FROM (weight_held_back ->> 'since')::timestamptz - statement_timestamp()) * 1000 + ${WEIGHT_HELD_BACK_MS})::double precision AS "waitMs"
+        FROM tablet_bean_batches
+        WHERE tablet_id = ${tabletId}::uuid AND weight_held_back ->> 'locationId' = ${locationId} ORDER BY batch_id`;
+      let soonest: number | null = null;
+      for (const row of rows) {
+        const heldBack = readHeldBackWeight(row.heldBack);
+        if (heldBack === null) {
+          await saveHeldBack(tx, tabletId, row.batchId, null);
+          continue;
+        }
+        const waitMs = row.waitMs ?? 0;
+        const known = { ...row, writtenWeights: readWrittenWeights(row.written), heldBack };
+        if ((await settleHeldWeight(tx, tabletId, row.batchId, row.localId, known, heldBack, waitMs <= 0, true)) === "heldBack") {
+          soonest = soonest === null ? waitMs : Math.min(soonest, waitMs);
+        }
       }
-      const known = { ...row, writtenWeights: readWrittenWeights(row.written), heldBack };
-      const doses = await subtractedDoses(tx, tabletId, row.localId, heldBack.after === null ? null : new Date(heldBack.after), new Date(heldBack.at));
-      const waitMs = row.waitMs ?? 0;
-      const judged = judgeWeight(known, heldBack.weight, doses, waitMs <= 0);
-      if (judged === "heldBack") {
-        next = next === null ? waitMs : Math.min(next, waitMs);
-        continue;
-      }
-      let entered: string | null = null;
-      if (judged === "entered") {
-        await lockLocation(tx, heldBack.locationId);
-        const edit: LocationEdit = { field: "remainingWeight", value: heldBack.weight, had: heldBack.had, ...(heldBack.hadCount ? { hadCount: heldBack.hadCount } : {}) };
-        const source = tabletSource({ machineId: heldBack.machineId, tabletId });
-        // Judged by what the record it replaced had seen, as the report holding it would have been: it has been written since.
-        const seenAt = heldBack.seenAt === null ? null : new Date(heldBack.seenAt);
-        entered = (await applyEdits(tx, row.batchId, heldBack.locationId, [edit], new Date(heldBack.at), seenAt, source, heldBack.there)).count;
-      }
-      // Kept only while the record still holds it: the previous release's write may have set another since (ADR-0025).
-      if (row.weightRemaining === heldBack.weight) {
-        await saveWeightHeld(tx, tabletId, row.batchId, weightHeld(known, heldBack.weight, entered, judged === "subtracted" ? { count: heldBack.hadCount } : undefined));
-      }
-      await saveHeldBack(tx, tabletId, row.batchId, null);
-      await notify(tx, "library_changes", heldBack.locationId);
-    }
-    return next;
-  }, INTAKE_TRANSACTION);
+      return soonest;
+    }, INTAKE_TRANSACTION);
+    if (wait !== null) next = next === null ? wait : Math.min(next, wait);
+  }
+  return next;
 }
 
 /** Every tablet with a weight held back, as an instance reads them when it starts and after it listens anew. */
@@ -618,11 +677,11 @@ export async function recordBatchWritten(
       if (!written.has(BATCH_CODE_FIELD) && !sameValue(heldBatchCode(known.record), heldBatchCode(record))) changed = true;
     }
     // A weight DYE2 left is written over where the Location's differs, and one no longer held back may be.
-    if (weighed?.judged === "subtracted" || (known?.heldBack && weighed?.judged !== "heldBack")) changed = true;
+    if (weighed?.judged === "subtracted" || weighed?.subtracted || (known?.heldBack && weighed?.judged !== "heldBack")) changed = true;
     if (changed && locationId !== null) await notify(tx, "library_changes", locationId);
     const holds = contentSeen !== null && (await holdsWrittenContent(tx, { kind: "beanBatch", id: batchId }, batchRecordValues(record), edited, contentSeen));
     await saveRecord(tx, tablet.tabletId, batchId, localId, record, at, decided ?? (seen?.locationId === locationId ? seen : null), holds ? contentSeen : null);
-    const set = written.has("weightRemaining") ? { count: weightCount } : weighed?.judged === "subtracted" ? { count: weighed.count } : undefined;
+    const set = written.has("weightRemaining") ? { count: weightCount } : weighed?.judged === "subtracted" || weighed?.subtracted ? { count: weighed.count } : undefined;
     const held = weightHeld(known, weightOf(record), entered, set);
     await saveWeightHeld(tx, tablet.tabletId, batchId, held ?? (known && unwritten ? { count: known.weightCount, written: known.writtenWeights } : null));
     if (known?.heldBack || weighed?.heldBack) await saveHeldBack(tx, tablet.tabletId, batchId, weighed?.heldBack ?? null);

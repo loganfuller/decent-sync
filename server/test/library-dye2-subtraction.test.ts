@@ -32,6 +32,7 @@ interface BatchView {
 
 interface Version {
   fields: Record_;
+  location: LocationView | null;
   editedAt: string;
   source: { machine: { id: string } | null };
 }
@@ -243,6 +244,56 @@ describe("DYE2's own subtraction of a Shot's dose from a batch's weight is no we
     await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, WAIT).toBe(350);
     expect((await weights(id))[0]).toMatchObject({ fields: { remainingWeight: 350 }, source: { machine: { id: mover.machine.machine.id } } });
     await holds(id, 350, one, two);
+  });
+
+  it("counts the Shots pulled since a weight held back against it, where DYE2 subtracts one of them from it before it is judged", async () => {
+    const id = await batchAtBar(400);
+    // Weighed on the first tablet, lower than its record held, so held back.
+    await one.tablet.editBatch(held(one.tablet, id)!.id, { weightRemaining: 350 });
+    await pause(1_000);
+    // A Shot on the other tablet, then one on this tablet, which DYE2 subtracts from the weight just entered.
+    two.tablet.pullShot(shotOf(two, id, 18, new Date()));
+    await pause(500);
+    await pullSubtracted(one, id, 18);
+    expect(weightOn(one, id)).toBe(332);
+    await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, WAIT).toBe(350);
+    // Entered as it was weighed, before both Shots, each of which counts against it.
+    expect(atBar(await getBatch(id))).toMatchObject({ remainingWeight: 314, entered: { weight: 350 }, used: { shots: 2, weight: 36 } });
+    expect((await weights(id)).filter((version) => version.source.machine !== null).map((version) => version.fields.remainingWeight)).toEqual([350]);
+    await holds(id, 314, one, two);
+  });
+
+  it("enters a weight changed at the Location its Machine has moved to there, and the one held back at the Location it left there", async () => {
+    const id = await batchAtBar(400);
+    const elsewhere = await api.createLocation("Subtracting depot", "America/Chicago");
+    const mover = await machineAt(one.location, "Subtracting bar second mover", server);
+    await holds(id, 400, mover);
+    const local = held(mover.tablet, id)!.id;
+    await mover.tablet.editBatch(local, { weightRemaining: 350 });
+    await pause(1_000);
+    await api.send("POST", `/machines/${mover.machine.machine.id}/location-history`, { locationId: elsewhere.id }, 201);
+    // Joined there, its record of the batch, which is not there, is archived; then its barista changes the weight again.
+    await expect.poll(() => held(mover.tablet, id)?.archived, WAIT).toBe(true);
+    await mover.tablet.editBatch(local, { weightRemaining: 300 });
+    await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, WAIT).toBe(350);
+    await pause(2_000);
+    const entered = (await weights(id)).filter((version) => version.source.machine?.id === mover.machine.machine.id);
+    expect(entered.map((version) => [version.fields.remainingWeight, version.location?.id]).sort()).toEqual([
+      [300, elsewhere.id],
+      [350, one.location.id],
+    ]);
+    expect(atBar(await getBatch(id))).toMatchObject({ remainingWeight: 350, entered: { weight: 350 } });
+  });
+
+  it("enters a weight held back on a record its tablet deletes before it is judged", async () => {
+    const id = await batchAtBar(400);
+    const local = held(two.tablet, id)!.id;
+    await two.tablet.editBatch(local, { weightRemaining: 350 });
+    await pause(1_000);
+    expect((await two.tablet.callApi("DELETE", `/bean-batches/${String(local)}`)).status).toBeLessThan(300);
+    await expect.poll(async () => (await getBatch(id)).finished.length, WAIT).toBe(1);
+    await pause(11_000);
+    expect((await weights(id)).filter((version) => version.source.machine !== null).map((version) => version.fields.remainingWeight)).toEqual([350]);
   });
 
   it("finishes nothing where DYE2 takes a batch to zero, and still takes a lower weight no Shot explains as entered", async () => {
