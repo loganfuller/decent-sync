@@ -25,6 +25,30 @@ Each release's notes on GitHub start with its section here. Notes for the next
 release wait under Unreleased until it is tagged (see docs/DEVELOPMENT.md,
 Releasing).
 
+## Unreleased
+
+### DYE2 v0.1.44 and later may be used: its own lowering of a batch's weight is no weight entered
+
+From v0.1.44, DYE2 lowers a batch's remaining weight on its tablet itself
+after each Shot. Before this release the server took that as a weight a
+barista entered: one entry by the Machine in the batch's history for every
+Shot, a batch with no weight entered starting to be tracked, and a batch
+finished at its Location once Shots took it to zero. From this release it
+takes it as the tablet reaching the Remaining Weight early, and enters
+nothing. Update this server before updating DYE2 past v0.1.43 on any tablet.
+Nothing is asked of a tablet on v0.1.42 or v0.1.43.
+
+A lower weight a barista enters on a tablet, as with **Enter weight** in the
+Streamline Cafe Skin, now reaches the management interface and the
+Location's other tablets up to ten seconds after the tablet reports it,
+while the server waits for a Shot that might explain it. A higher one is
+entered at once.
+
+decentespresso/dye2#55 asks DYE2 for a plugin setting that turns its
+lowering off. Once a DYE2 release has it, turn it off on each Machine's
+Software tab: Decent Sync keeps the weight either way, and with it off no
+weight waits those ten seconds on that tablet's account.
+
 ## 1.16.0
 
 ### Questions are off until you set a key and switch a Location on

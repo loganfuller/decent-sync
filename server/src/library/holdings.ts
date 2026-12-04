@@ -130,6 +130,8 @@ export interface HeldRecord {
   contentDecidedAt: Date | null;
   /** For a Basket or Tool, whether it is Archived in the Library, so removed from DYE2's list rather than archived there. */
   libraryArchived?: boolean;
+  /** For a batch, whether the weight its record holds is held back until it is judged (ADR-0037), so that no weight is written over it meanwhile. */
+  weightHeldBack?: boolean;
 }
 
 /** What the tablet holds, by its map. A Profile's local id is its id. */
@@ -313,7 +315,8 @@ export function beanWrites(offer: LocationOffer, held: TabletHoldings): PlannedW
     }
     const fields: Record<string, unknown> = {};
     if ((record.record.archived === true) === batch.offered) fields.archived = !batch.offered;
-    if (weight !== undefined && weightOf(record.record) !== weight) fields.weightRemaining = weight;
+    // A weight held back is left on the record until it is judged, as it may be a barista's entry (ADR-0037).
+    if (weight !== undefined && weightOf(record.record) !== weight && !record.weightHeldBack) fields.weightRemaining = weight;
     const before = writes.length;
     pushUpdate(writes, "beanBatch", batch.id, record, fields, batch.decidedAt);
     if ("weightRemaining" in fields && writes.length > before) (writes[before] as PlannedWrite).weightCount = batch.weightCount ?? null;

@@ -43,6 +43,47 @@ export interface WrittenWeight {
 /** How many of the weights a record has held or been written are kept: the latest, enough for a form left open across a busy spell of Shots. */
 export const WRITTEN_WEIGHTS_KEPT = 16;
 
+/**
+ * A weight a tablet's record of a batch holds that is held back (ADR-0037):
+ * lower than the one known, and explained by no stored Shot of that tablet
+ * as DYE2's own subtraction of a dose (`judgeWeight`), it waits for a Shot
+ * that explains it, as one the tablet has yet to send, and is a weight
+ * entered once WEIGHT_HELD_BACK_MS pass with none. It holds what that entry
+ * needs: the weight, the weight it replaced and the count that was of, the
+ * record's time and that of the record it replaced, and the Location and
+ * Machine it was reported at. `since`
+ * is when it was first held back, by PostgreSQL's clock.
+ */
+export interface HeldBackWeight {
+  weight: number;
+  had: number | null;
+  hadCount: string | null;
+  /** The record's `updatedAt`, as the plugin placed it: the time of the entry, should it be one. */
+  at: string;
+  /** When the record it replaced was last changed, by the tablet's clock, or null where that is not known: DYE2 subtracted no Shot stored before it. */
+  after: string | null;
+  locationId: string;
+  machineId: string;
+  /** What the record it replaced had seen of the Location's decision of the batch's presence (`seenAt`), and whether it had the batch there: what an entry of it is judged by, whatever the record has been written since. */
+  seenAt: string | null;
+  there: boolean;
+  since: string;
+}
+
+/** How long a weight held back waits for a Shot that explains it before it is a weight entered. */
+export const WEIGHT_HELD_BACK_MS = 10_000;
+
+/**
+ * How long before the record known was last changed a Shot DYE2 has yet to
+ * subtract may have been pulled: DYE2 subtracts no Shot older than this as
+ * Decaid stores it (`decrementBatchForShot` in
+ * dye2:dye2-plugin/src/utils/batch-weight.ts at v0.1.45).
+ */
+export const SUBTRACTED_WITHIN_MS = 15 * 60_000;
+
+/** The most of a tablet's latest Shots of a batch that a subtraction is looked for among. */
+export const SUBTRACTED_SHOTS_READ = 100;
+
 /** A Library Bean Batch the tablet's map holds a record of: the record as the tablet last had it. */
 export interface MappedBatch {
   batchId: string;
@@ -65,6 +106,8 @@ export interface MappedBatch {
   writtenWeights?: readonly WrittenWeight[];
   /** The count the weight the record known holds was written from, or that its own entry started; null or absent where none is known. */
   weightCount?: string | null;
+  /** The weight the record known holds, where it is held back (`HeldBackWeight`): its changes are then worked out from the weight that one replaced. */
+  heldBack?: HeldBackWeight | null;
 }
 
 /** A Library Bean Batch the report may name by the global id a record carries. */
@@ -272,7 +315,7 @@ export function planBatchIntake(
  * expected the weight before it.
  */
 export function editsInAnswer(
-  known: Pick<MappedBatch, "archived" | "weightRemaining" | "writtenWeights" | "weightCount"> | null,
+  known: Pick<MappedBatch, "archived" | "weightRemaining" | "writtenWeights" | "weightCount" | "heldBack"> | null,
   record: Record<string, unknown>,
   written: ReadonlySet<string>,
 ): LocationEdit[] {
@@ -295,6 +338,96 @@ export function writtenWeightHeld(written: readonly WrittenWeight[] | undefined,
   return null;
 }
 
+/** A row's `weight_held_back` as read from the database, or null where it holds none that is well formed. */
+export function readHeldBackWeight(value: unknown): HeldBackWeight | null {
+  if (!isObject(value)) return null;
+  const { weight, had, hadCount, at, after, locationId, machineId, seenAt, there, since } = value;
+  if (typeof weight !== "number" || !Number.isFinite(weight) || (had !== null && typeof had !== "number")) return null;
+  if (typeof at !== "string" || typeof locationId !== "string" || typeof machineId !== "string" || typeof since !== "string") return null;
+  return {
+    weight,
+    had,
+    hadCount: typeof hadCount === "string" ? hadCount : null,
+    at,
+    after: typeof after === "string" ? after : null,
+    locationId,
+    machineId,
+    seenAt: typeof seenAt === "string" ? seenAt : null,
+    there: there !== false,
+    since,
+  };
+}
+
+/** A batch record's roasted weight, its `weight`, or null if it has none. */
+export function roastedWeightOf(record: Record<string, unknown>): number | null {
+  return typeof record.weight === "number" && Number.isFinite(record.weight) ? record.weight : null;
+}
+
+/** What a tablet's record of a batch was known to hold, as a weight it now holds is judged against it (`judgeWeight`). */
+export type WeighedRecord = Pick<MappedBatch, "weightRemaining" | "writtenWeights" | "heldBack" | "record">;
+
+/** The weight a change of a record's weight replaced: the one known, or, while that is held back, the one it replaced. */
+function weightBefore(known: Pick<MappedBatch, "weightRemaining" | "heldBack">): number | null {
+  return known.heldBack ? known.heldBack.had : known.weightRemaining;
+}
+
+/**
+ * Whether `weight` is what DYE2 leaves of one of the weights `from` once it
+ * has subtracted the latest of `doses`, one or several, oldest first
+ * (ADR-0037). From v0.1.44 DYE2 lowers a record's `weightRemaining` as
+ * Decaid stores each Shot of its batch, by the Shot's measured dose or else
+ * the dose its Workflow was set to, to the tenth of a gram and never below
+ * zero (`decrementBatchForShot` in
+ * dye2:dye2-plugin/src/utils/batch-weight.ts), which is worked out here the
+ * same way, a Shot at a time, so the two agree to the last digit.
+ */
+export function subtractedFrom(from: readonly number[], doses: readonly number[], weight: number): boolean {
+  for (let first = doses.length - 1; first >= 0; first--) {
+    for (const start of from) {
+      let left = start;
+      for (let index = first; index < doses.length; index++) left = Math.max(0, Math.round((left - doses[index]!) * 10) / 10);
+      if (left === weight) return true;
+    }
+  }
+  return false;
+}
+
+/** What a weight a tablet's record of a batch now holds is: a barista's entry, DYE2's subtraction of Shots' doses, or held back until it is known which. */
+export type WeightJudged = "entered" | "subtracted" | "heldBack";
+
+/**
+ * Judges a weight a tablet's record of a batch holds that differs from the
+ * one known and from each the record held or was written (`editsSince`),
+ * given the doses of the tablet's latest Shots of the batch, oldest first
+ * (ADR-0037). A barista's entry and DYE2's subtraction are the same write
+ * of `weightRemaining` to Decaid, so only the number tells them apart:
+ *
+ * - one that is a weight the record held or was written, less the latest of
+ *   those doses, is DYE2's subtraction, and enters nothing. Where the record
+ *   held none, as of a batch untracked at its Location, DYE2 subtracts from
+ *   its roasted weight;
+ * - any other that is lower than the one it replaced, or than the roasted
+ *   weight where it replaced none, may be the subtraction of a Shot the
+ *   tablet has yet to send, and is held back, unless `final`;
+ * - any other is a weight entered: one cleared, one higher, which DYE2
+ *   never writes, and one held back that no Shot explained in time.
+ *
+ * The cost is that a barista who enters exactly a weight the record held
+ * less the latest doses is not taken as entering it, which the owner
+ * accepts (ticket #782).
+ */
+export function judgeWeight(known: WeighedRecord, weight: number | null, doses: readonly number[], final = false): WeightJudged {
+  if (weight === null) return "entered";
+  const before = weightBefore(known);
+  const roasted = roastedWeightOf(known.record);
+  const from = new Set<number>((known.writtenWeights ?? []).flatMap((kept) => (kept.weight === null ? [] : [kept.weight])));
+  if (before !== null) from.add(before);
+  else if (roasted !== null) from.add(roasted);
+  if (subtractedFrom([...from], doses, weight)) return "subtracted";
+  const reference = before ?? roasted;
+  return !final && reference !== null && weight < reference ? "heldBack" : "entered";
+}
+
 /** A row's `written_weights` as read from the database: its entries that are well formed. */
 export function readWrittenWeights(value: unknown): WrittenWeight[] {
   if (!Array.isArray(value)) return [];
@@ -306,15 +439,22 @@ export function readWrittenWeights(value: unknown): WrittenWeight[] {
   });
 }
 
-/** What a tablet changed at its Location between the record known and one it holds now. */
+/**
+ * What a tablet changed at its Location between the record known and one it
+ * holds now. A weight is a change from the one known, or, while that is held
+ * back, from the one it replaced, so a record still holding a weight held
+ * back is judged again (`judgeWeight`).
+ */
 function editsSince(
-  known: Pick<MappedBatch, "archived" | "weightRemaining" | "writtenWeights" | "weightCount">,
+  known: Pick<MappedBatch, "archived" | "weightRemaining" | "writtenWeights" | "weightCount" | "heldBack">,
   now: Pick<ReportedBatch, "archived" | "weightRemaining">,
 ): LocationEdit[] {
   const edits: LocationEdit[] = [];
   if (now.archived !== known.archived) edits.push({ field: "at", value: !now.archived });
-  if (now.weightRemaining !== known.weightRemaining && writtenWeightHeld(known.writtenWeights, now.weightRemaining) === null) {
-    edits.push({ field: "remainingWeight", value: now.weightRemaining, had: known.weightRemaining, ...(known.weightCount ? { hadCount: known.weightCount } : {}) });
+  const had = weightBefore(known);
+  const hadCount = known.heldBack ? known.heldBack.hadCount : known.weightCount;
+  if (now.weightRemaining !== had && writtenWeightHeld(known.writtenWeights, now.weightRemaining) === null) {
+    edits.push({ field: "remainingWeight", value: now.weightRemaining, had, ...(hadCount ? { hadCount } : {}) });
   }
   return edits;
 }

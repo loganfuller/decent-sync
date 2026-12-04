@@ -360,8 +360,9 @@ its own, and a Reset is a return to an earlier version
 |---|---|
 | Archive a batch | Finishes the batch at that Location |
 | Un-archive a batch | Adds the batch back at that Location |
-| Change a batch's remaining weight | Enters that weight at that Location, which later Shots there count down from |
+| Change a batch's remaining weight | Enters that weight at that Location, which later Shots there count down from. A lower weight is entered up to ten seconds after the tablet reports it |
 | Change a batch's remaining weight to zero | Finishes the batch at that Location |
+| DYE2 v0.1.44 or later lowers a batch's remaining weight by a Shot's dose | Nothing: the Library already counts the Shot, and writes the record its own number where the two differ |
 | Archive or delete a bean | Finishes the bean's batches at that Location |
 | Archive or delete a grinder | Archives the Grinder, on every tablet at that Location |
 | Hide or delete a profile, or change its steps | Hides the Profile at that Location |

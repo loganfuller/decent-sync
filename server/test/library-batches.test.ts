@@ -412,15 +412,16 @@ describe("Bean Batches at Locations", () => {
       .poll(() => steady.sent.slice(reportsBefore).some((frame) => (frame as { name?: unknown }).name === "beanBatches"))
       .toBe(true);
     // Meanwhile the fast tablet enters a remaining weight, which is written to the other tablet, its answer queued behind that report.
-    await fast.editBatch(record.id, { weightRemaining: 200 });
-    await holds(() => heldBatch(steady, batch.id), { archived: true, weightRemaining: 200 });
+    // A higher one, which is entered at once: a lower one waits for a Shot that might explain it (ADR-0037), longer than the report can be held.
+    await fast.editBatch(record.id, { weightRemaining: 300 });
+    await holds(() => heldBatch(steady, batch.id), { archived: true, weightRemaining: 300 });
     holdingReports = false;
     steady.resumeUpload();
     await expect.poll(() => whereAt(batch.id)).toEqual([]);
 
     // The barista adds it back: an edit made after seeing every decision there, timed before the fast tablet's add.
     await steady.editBatch(held.id, { archived: false });
-    await expect.poll(() => whereAt(batch.id)).toEqual([["Crossed lab", 200]]);
+    await expect.poll(() => whereAt(batch.id)).toEqual([["Crossed lab", 300]]);
     await holds(() => heldBatch(fast, batch.id), { archived: false });
     expect(heldBatch(steady, batch.id)).toMatchObject([{ archived: false }]);
     // All on one connection: an answer arriving after a reconnect would say nothing of what the tablet had seen.

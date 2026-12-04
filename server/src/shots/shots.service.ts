@@ -3,6 +3,7 @@ import { type ShotDelivery, type ShotIndex, type SimulationShot, isRecordId, pro
 import type { Scope } from "../accounts/scope.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { type BatchLink, batchLink, viewBatchLink } from "../library/batch-links.js";
+import { announceShotToHeldWeights } from "../library/bean-batches.js";
 import { announceWeights, countedShot } from "../library/remaining-weight.js";
 import { viewLocation } from "../locations/locations.service.js";
 import { creditHardware, creditReporter } from "../machines/credit.js";
@@ -129,6 +130,8 @@ export class ShotsService {
       await announceReferenceShots(tx, Prisma.sql`s.id = ${message.shotId}`);
       // Each tablet at its Location is written the batch's weight there, less this Shot (ADR-0037).
       await announceWeights(tx, counted, await countedShot(tx, message.shotId));
+      // A weight held back on its tablet's records may be this Shot's dose subtracted by DYE2, and is judged again.
+      await announceShotToHeldWeights(tx, message.shotId);
     });
     return null;
   }

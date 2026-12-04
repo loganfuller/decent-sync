@@ -1464,7 +1464,15 @@ beans, and taken in the same way, under the same locks (`takeInBatches` in
   the count its weight is of, kept as they are written or shown
   (`tablet_bean_batches.written_weights`, `writtenWeightHeld`), as where a
   write's answer was lost or a form opened before a Shot was saved after it,
-  a zero among them, which finishes nothing. A
+  a zero among them, which finishes nothing. Nor is one DYE2 left as it
+  subtracted a Shot's dose, as it does from v0.1.44: a weight the record held
+  or was written, less the doses of the tablet's own latest Shots of the
+  batch (`judgeWeight`), which is kept as one the record held and written
+  over where the Location's Remaining Weight differs. A lower weight no
+  stored Shot explains is held back for ten seconds, or until a Shot of the
+  tablet explains it (`tablet_bean_batches.weight_held_back`,
+  `judgeHeldWeights`, `HeldWeights`), and then entered, timed by the record
+  as it first held it (ADR-0037, DYE2's own subtraction). A
   remaining weight replaces the
   one known when the tablet had that value, or its record's weight was
   written from the Location's current count or started it
