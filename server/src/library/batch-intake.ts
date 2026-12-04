@@ -410,8 +410,9 @@ export type WeightJudged = "entered" | "subtracted" | "heldBack";
  *   weight where it replaced none, may be the subtraction of a Shot the
  *   tablet has yet to send, and is held back, unless `final`;
  * - any other is a weight entered: one cleared, one held back that no Shot
- *   explained in time, and one higher than the one it replaced, which DYE2
- *   never writes, and which is entered whatever it equals.
+ *   explained in time, and one higher than the one it replaced and than
+ *   each weight the server has written the record since, which DYE2 never
+ *   writes, and which is entered whatever it equals.
  *
  * The cost is that a barista who enters exactly a weight the record held
  * less the latest doses is not taken as entering it, which the owner
@@ -422,9 +423,14 @@ export function judgeWeight(known: WeighedRecord, weight: number | null, doses: 
   const before = weightBefore(known);
   const roasted = roastedWeightOf(known.record);
   const reference = before ?? roasted;
+  const kept = known.writtenWeights ?? [];
   // DYE2 subtracts from what the record holds, so never leaves more: a higher weight is entered, whatever it equals.
-  if (reference !== null && weight > reference) return "entered";
-  const from = new Set<number>((known.writtenWeights ?? []).flatMap((kept) => (kept.weight === null ? [] : [kept.weight])));
+  // The record may hold a weight the server wrote it since the one known, its answer lost: those noted after that one.
+  let last = kept.length - 1;
+  while (last >= 0 && kept[last]!.weight !== before) last--;
+  const most = Math.max(reference ?? Number.NEGATIVE_INFINITY, ...(last < 0 ? [] : kept.slice(last + 1)).flatMap((other) => (other.weight === null ? [] : [other.weight])));
+  if (Number.isFinite(most) && weight > most) return "entered";
+  const from = new Set<number>(kept.flatMap((kept) => (kept.weight === null ? [] : [kept.weight])));
   if (before !== null) from.add(before);
   else if (roasted !== null) from.add(roasted);
   if (subtractedFrom([...from], doses, weight)) return "subtracted";

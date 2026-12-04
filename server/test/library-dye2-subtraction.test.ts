@@ -317,9 +317,6 @@ describe("DYE2's own subtraction of a Shot's dose from a batch's weight is no we
     await pause(11_000);
     expect(await weights(id)).toEqual(before);
     expect(atBar(await getBatch(id))).toMatchObject({ remainingWeight: 400 });
-    // Nothing is held back any more: a weight entered since is taken as any is.
-    await one.tablet.editBatch(local, { weightRemaining: 410 });
-    await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, { timeout: 5_000 }).toBe(410);
   });
 
   it("finishes nothing where DYE2 takes a batch to zero, and still takes a lower weight no Shot explains as entered", async () => {

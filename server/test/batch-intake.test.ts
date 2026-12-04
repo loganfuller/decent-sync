@@ -348,6 +348,10 @@ describe("judgeWeight", () => {
     expect(judgeWeight(known(344.5, { writtenWeights: written }), 381, [18, 18.5, 19])).toBe("entered");
     // Lower than it, the same arithmetic is DYE2's.
     expect(judgeWeight(known(344.5, { writtenWeights: written }), 325.5, [18, 18.5, 19])).toBe("subtracted");
+    // A write of a higher weight noted since the one known, its answer lost, which DYE2 then subtracted from: no entry.
+    const inFlight = [{ weight: 400, count: "c" }, { weight: 344.5, count: "c" }, { weight: 1000, count: "d" }];
+    expect(judgeWeight(known(344.5, { writtenWeights: inFlight }), 982, [18])).toBe("subtracted");
+    expect(judgeWeight(known(344.5, { writtenWeights: inFlight }), 1001, [18])).toBe("entered");
     // Higher than the roasted weight where the record held none.
     expect(judgeWeight(known(null, { writtenWeights: [{ weight: 300, count: "c" }] }), 282, [18])).toBe("entered");
   });

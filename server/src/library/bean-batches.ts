@@ -387,8 +387,9 @@ async function settleHeldWeight(
   if (known.weightRemaining === heldBack.weight) {
     const kept = { weightRemaining: known.weightRemaining, writtenWeights: known.writtenWeights ?? [], weightCount: known.weightCount ?? null };
     await saveWeightHeld(tx, tabletId, batchId, weightHeld(kept, heldBack.weight, entered, judged === "subtracted" ? { count: heldBack.hadCount } : undefined));
-  } else if (entered !== null) {
-    // The record holds what DYE2 left of the weight just entered: a weight of the count that entry started, and the only one.
+  } else if (entered !== null && (known.weightCount ?? null) === heldBack.hadCount) {
+    // The record holds what DYE2 left of the weight just entered: a weight of the count that entry started, and the only
+    // one. Not where its weight is of another count since, as one changed at a Location its Machine moved to.
     await saveWeightHeld(tx, tabletId, batchId, { count: entered, written: [{ weight: known.weightRemaining, count: entered }] });
   }
   await saveHeldBack(tx, tabletId, batchId, null);
