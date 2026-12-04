@@ -32,6 +32,7 @@ interface BatchView {
 
 interface Version {
   fields: Record_;
+  editedAt: string;
   source: { machine: { id: string } | null };
 }
 
@@ -209,6 +210,39 @@ describe("DYE2's own subtraction of a Shot's dose from a batch's weight is no we
     expect(await weights(id)).toEqual(before);
     // The record holds no weight again.
     await holds(id, null, one, two);
+  });
+
+  it("judges a weight held back as it was first reported, though its record is archived before it is judged", async () => {
+    const id = await batchAtBar(400);
+    // Weighed on the second tablet, lower than its record held, so held back.
+    await two.tablet.editBatch(held(two.tablet, id)!.id, { weightRemaining: 350 });
+    await pause(1_000);
+    // A Shot pulled on the first tablet since, which counts against the weight entered before it.
+    one.tablet.pullShot(shotOf(one, id, 18, new Date()));
+    await pause(1_000);
+    // The second tablet's barista archives the record, its weight unchanged, while the weight is still held back.
+    await two.tablet.editBatch(held(two.tablet, id)!.id, { archived: true });
+    await expect.poll(async () => (await weights(id)).some((version) => version.fields.remainingWeight === 350), WAIT).toBe(true);
+    // Entered when it was weighed, not when its record was archived: the Shot pulled between the two counts against it.
+    const { versions } = await history(id);
+    const entered = versions.find((version) => version.fields.remainingWeight === 350)!;
+    const finished = versions.find((version) => version.fields.atLocation === false)!;
+    expect(Date.parse(entered.editedAt)).toBeLessThan(Date.parse(finished.editedAt) - 1_500);
+    expect((await getBatch(id)).finished).toMatchObject([{ location: { id: one.location.id } }]);
+  });
+
+  it("enters a weight held back at the Location it was reported at, though its Machine has moved to another before it is judged", async () => {
+    const id = await batchAtBar(400);
+    const elsewhere = await api.createLocation("Subtracting annex", "America/Chicago");
+    const mover = await machineAt(one.location, "Subtracting bar mover", server);
+    await holds(id, 400, mover);
+    await mover.tablet.editBatch(held(mover.tablet, id)!.id, { weightRemaining: 350 });
+    await pause(1_000);
+    expect(atBar(await getBatch(id))).toMatchObject({ remainingWeight: 400 });
+    await api.send("POST", `/machines/${mover.machine.machine.id}/location-history`, { locationId: elsewhere.id }, 201);
+    await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, WAIT).toBe(350);
+    expect((await weights(id))[0]).toMatchObject({ fields: { remainingWeight: 350 }, source: { machine: { id: mover.machine.machine.id } } });
+    await holds(id, 350, one, two);
   });
 
   it("finishes nothing where DYE2 takes a batch to zero, and still takes a lower weight no Shot explains as entered", async () => {

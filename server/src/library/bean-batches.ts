@@ -199,12 +199,13 @@ export async function takeInBatches(
         ? null
         : await applyEdits(tx, batchId, locationId, weighed?.edits ?? step.edits, batch.updatedAt, seenAt.get(batchId) ?? null, source, heldThere(known));
     // A weight DYE2 left is written over where the Location's differs, and one no longer held back may be.
-    if (applied?.changed || weighed?.judged === "subtracted" || (known?.heldBack && weighed?.judged !== "heldBack")) writesDue = true;
+    if (applied?.changed || weighed?.judged === "subtracted" || (known?.heldBack && !joining && weighed?.judged !== "heldBack")) writesDue = true;
     // A report shows nothing of what the tablet saw of others' decisions, only of the one its own edit made.
     const decided = applied?.decidedAt ?? null;
     await saveRecord(tx, tablet.tabletId, batchId, batch.localId, batch.record, batch.updatedAt, decided === null ? null : { at: decided, locationId }, null);
     await saveWeightHeld(tx, tablet.tabletId, batchId, weightHeld(known, batch.weightRemaining, applied?.count ?? null, weighed?.judged === "subtracted" ? { count: weighed.count } : undefined));
-    if (known?.heldBack || weighed?.heldBack) await saveHeldBack(tx, tablet.tabletId, batchId, weighed?.heldBack ?? null);
+    // A weight held back at the Location the tablet has left stays held back, to be entered there: joining judges nothing.
+    if (!joining && (known?.heldBack || weighed?.heldBack)) await saveHeldBack(tx, tablet.tabletId, batchId, weighed?.heldBack ?? null);
     // A record whose global id is lost has it written back.
     if (batch.globalId !== batchId) writesDue = true;
   }
@@ -264,7 +265,8 @@ interface Weighed {
  * that one judges it again once a Shot of the tablet is stored or
  * WEIGHT_HELD_BACK_MS pass (`HeldWeights`). One held back already stays held
  * back since it first was. One changed together with whether the batch is
- * archived is entered, as DYE2 writes the weight alone. Null judgement where
+ * archived is entered, as DYE2 writes the weight alone, but one held back
+ * already and unchanged is judged as it was, whatever else changed since. Null judgement where
  * the weight did not change.
  */
 async function weighChange(
@@ -279,28 +281,34 @@ async function weighChange(
   const edit = edits.find((change) => change.field === "remainingWeight");
   if (!edit || edit.field !== "remainingWeight") return { edits: [...edits], judged: null, heldBack: null, count: null };
   const count = edit.hadCount ?? null;
-  // DYE2 writes the weight alone: one changed with whether the batch is archived is a barista's.
-  if (edits.some((change) => change.field === "at")) return { edits: [...edits], judged: "entered", heldBack: null, count };
+  /** Whether the record still holds the weight held back: it has not changed, whatever else has. */
+  const stillHeld = known.heldBack?.weight === edit.value;
+  // DYE2 writes the weight alone: one changed with whether the batch is archived is a barista's. Not one held back
+  // already, which was changed before that and is judged as it was, at its own time.
+  if (!stillHeld && edits.some((change) => change.field === "at")) return { edits: [...edits], judged: "entered", heldBack: null, count };
   const after = known.heldBack ? (known.heldBack.after === null ? null : new Date(known.heldBack.after)) : (known.updatedAt ?? null);
-  const until = known.heldBack?.weight === edit.value ? new Date(known.heldBack.at) : at;
+  const until = known.heldBack && stillHeld ? new Date(known.heldBack.at) : at;
   const judged = judgeWeight(known, edit.value, await subtractedDoses(tx, tablet.tabletId, localId, after, until));
   if (judged === "entered") return { edits: [...edits], judged, heldBack: null, count };
   const rest = edits.filter((change) => change !== edit);
   if (judged === "subtracted" || edit.value === null) return { edits: rest, judged, heldBack: null, count };
-  const now = await transactionTime(tx);
-  const heldBack: HeldBackWeight = {
-    weight: edit.value,
-    had: edit.had,
-    hadCount: count,
-    // The time it was first seen holding this weight: a write of another field since has changed the record's time, not the weight's.
-    at: known.heldBack?.weight === edit.value ? known.heldBack.at : at.toISOString(),
-    after: after === null ? null : after.toISOString(),
-    locationId,
-    machineId: tablet.machineId,
-    seenAt: known.heldBack ? known.heldBack.seenAt : (known.seenAt?.toISOString() ?? null),
-    there: known.heldBack ? known.heldBack.there : !known.archived,
-    since: known.heldBack?.since ?? now.toISOString(),
-  };
+  // One still held is kept as it was first held back, with its time and its Location: a write of another field since has
+  // changed the record's time, not the weight's, and its Machine may have moved.
+  const heldBack: HeldBackWeight =
+    known.heldBack && stillHeld
+      ? known.heldBack
+      : {
+          weight: edit.value,
+          had: edit.had,
+          hadCount: count,
+          at: at.toISOString(),
+          after: after === null ? null : after.toISOString(),
+          locationId: known.heldBack?.locationId ?? locationId,
+          machineId: known.heldBack?.machineId ?? tablet.machineId,
+          seenAt: known.heldBack ? known.heldBack.seenAt : (known.seenAt?.toISOString() ?? null),
+          there: known.heldBack ? known.heldBack.there : !known.archived,
+          since: known.heldBack?.since ?? (await transactionTime(tx)).toISOString(),
+        };
   await notify(tx, "held_weights", tablet.tabletId);
   return { edits: rest, judged, heldBack, count };
 }

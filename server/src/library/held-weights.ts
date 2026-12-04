@@ -20,7 +20,7 @@ const HELD_WEIGHTS_MARGIN_MS = 50;
  * weight decided once under its tablet's lock. What is held back is in
  * PostgreSQL, so an instance reads every tablet with one as it starts, and
  * after it listens anew, and its timers hold nothing another instance
- * lacks. A judgement that fails is logged and tried again.
+ * lacks. A judgement or a read that fails is logged and tried again.
  */
 @Injectable()
 export class HeldWeights implements OnApplicationBootstrap, OnModuleDestroy {
@@ -29,6 +29,8 @@ export class HeldWeights implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly timers = new Map<string, NodeJS.Timeout>();
   /** The judgements in progress, which shutdown waits for. */
   private readonly running = new Set<Promise<void>>();
+  /** The next read of every tablet with a weight held back, after one failed. */
+  private retry: NodeJS.Timeout | undefined;
   private started = false;
   private stopped = false;
 
@@ -51,6 +53,7 @@ export class HeldWeights implements OnApplicationBootstrap, OnModuleDestroy {
   /** Runs before the database disconnects: stops the timers, and lets the judgements in progress finish. */
   async onModuleDestroy(): Promise<void> {
     this.stopped = true;
+    clearTimeout(this.retry);
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     await Promise.all(this.running);
@@ -66,7 +69,10 @@ export class HeldWeights implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       for (const tabletId of await tabletsHoldingWeights(this.prisma)) this.judgeIn(tabletId, 0);
     } catch (error) {
-      this.logger.error(`Could not read the tablets with a Bean Batch's weight held back; they are judged as each is next told of: ${String(error)}`);
+      this.logger.error(`Could not read the tablets with a Bean Batch's weight held back; trying again in ${HELD_WEIGHTS_RETRY_MS / 1000} s: ${String(error)}`);
+      if (this.stopped) return;
+      clearTimeout(this.retry);
+      this.retry = setTimeout(() => this.track(this.all()), HELD_WEIGHTS_RETRY_MS);
     }
   }
 
