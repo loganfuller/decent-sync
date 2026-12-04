@@ -256,6 +256,9 @@ describe("DYE2's own subtraction of a Shot's dose from a batch's weight is no we
     await pause(500);
     await pullSubtracted(one, id, 18);
     expect(weightOn(one, id)).toBe(332);
+    // The record is reported again, its weight as DYE2 left it, before the weight held back is judged.
+    await pause(1_000);
+    await one.tablet.editBatch(held(one.tablet, id)!.id, { roastLevel: "light" });
     await expect.poll(async () => atBar(await getBatch(id))?.entered?.weight, WAIT).toBe(350);
     // Entered as it was weighed, before both Shots, each of which counts against it.
     expect(atBar(await getBatch(id))).toMatchObject({ remainingWeight: 314, entered: { weight: 350 }, used: { shots: 2, weight: 36 } });
@@ -294,6 +297,14 @@ describe("DYE2's own subtraction of a Shot's dose from a batch's weight is no we
     await expect.poll(async () => (await getBatch(id)).finished.length, WAIT).toBe(1);
     await pause(11_000);
     expect((await weights(id)).filter((version) => version.source.machine !== null).map((version) => version.fields.remainingWeight)).toEqual([350]);
+  });
+
+  it("still takes a weight cleared on a tablet as entered, at once, leaving the batch untracked there", async () => {
+    const id = await batchAtBar(400);
+    await one.tablet.editBatch(held(one.tablet, id)!.id, { weightRemaining: null });
+    await expect.poll(async () => atBar(await getBatch(id))?.remainingWeight, { timeout: 5_000 }).toBe(null);
+    expect((await weights(id))[0]).toMatchObject({ fields: { remainingWeight: null }, source: { machine: { id: one.machine.machine.id } } });
+    await holds(id, null, one, two);
   });
 
   it("finishes nothing where DYE2 takes a batch to zero, and still takes a lower weight no Shot explains as entered", async () => {

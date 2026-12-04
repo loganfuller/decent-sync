@@ -197,7 +197,7 @@ export async function takeInBatches(
     }
     const known = step.kind === "update" ? knownRecords.get(batchId) : undefined;
     // A weight changed on a record the map holds may be DYE2's subtraction of a Shot's dose, which is no weight entered (ADR-0037).
-    const weighed = step.kind === "update" && known && !joining ? await weighChange(tx, tablet, locationId, batch.localId, known, step.edits, batch.updatedAt) : null;
+    const weighed = step.kind === "update" && known && !joining ? await weighChange(tx, tablet, locationId, batch.localId, known, step.edits, batch.updatedAt, batch.weightRemaining) : null;
     const applied =
       step.kind === "map" || (step.kind === "update" && joining)
         ? null
@@ -283,9 +283,15 @@ async function weighChange(
   known: WeighedKnown,
   edits: readonly LocationEdit[],
   at: Date,
+  weight: number | null,
 ): Promise<Weighed> {
   const edit = edits.find((change) => change.field === "remainingWeight");
-  if (!edit || edit.field !== "remainingWeight") return { edits: [...edits], judged: null, heldBack: null, count: null };
+  if (!edit || edit.field !== "remainingWeight") {
+    // No change of weight to judge: the record holds the one known, or one it held or was written. A weight held back
+    // stays so, unless the record has gone back to the weight it replaced, which leaves nothing to enter.
+    const kept = known.heldBack && weight !== known.heldBack.had ? known.heldBack : null;
+    return { edits: [...edits], judged: kept ? "heldBack" : null, heldBack: kept, count: null };
+  }
   const count = edit.hadCount ?? null;
   /** Whether the record still holds the weight held back: it has not changed, whatever else has. */
   const stillHeld = known.heldBack?.weight === edit.value;
@@ -307,7 +313,9 @@ async function weighChange(
   const after = known.heldBack ? (known.heldBack.after === null ? null : new Date(known.heldBack.after)) : (known.updatedAt ?? null);
   const until = known.heldBack && stillHeld ? new Date(known.heldBack.at) : at;
   const judged = judgeWeight(known, edit.value, await subtractedDoses(tx, tablet.tabletId, localId, after, until));
-  if (judged === "subtracted" || edit.value === null) return { edits: rest, judged, heldBack: null, count };
+  if (judged === "subtracted") return { edits: rest, judged, heldBack: null, count };
+  // One cleared is entered, as is any other `judgeWeight` takes so.
+  if (edit.value === null) return { edits: [...edits], judged: "entered", heldBack: null, count };
   // DYE2 subtracting from the weight held back, which may be a barista's: that weight stays held back as it was, to be
   // judged at its own time, and the Shots pulled since then count against it.
   if (known.heldBack && !stillHeld) {
@@ -653,7 +661,7 @@ export async function recordBatchWritten(
     const at = updatedAt === null ? null : new Date(updatedAt);
     // A weight the write found changed may be DYE2's subtraction of the Shot the write was planned for (ADR-0037).
     const weighed =
-      known && locationId !== null ? await weighChange(tx, tablet, locationId, localId, known, editsInAnswer(known, record, written), at ?? (await transactionTime(tx))) : null;
+      known && locationId !== null ? await weighChange(tx, tablet, locationId, localId, known, editsInAnswer(known, record, written), at ?? (await transactionTime(tx)), weightOf(record)) : null;
     const edits = weighed?.edits ?? editsInAnswer(known ?? null, record, written);
     const source = tabletSource(tablet);
     let decided: SeenDecision | null = null;

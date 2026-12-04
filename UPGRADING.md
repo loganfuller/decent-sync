@@ -46,8 +46,10 @@ entered at once.
 
 decentespresso/dye2#55 asks DYE2 for a plugin setting that turns its
 lowering off. Once a DYE2 release has it, turn it off on each Machine's
-Software tab: Decent Sync keeps the weight either way, and with it off no
-weight waits those ten seconds on that tablet's account.
+Software tab: Decent Sync keeps the weight either way, and with it off
+there is nothing left for it to tell apart from a barista's entry. A lower
+weight a barista enters still waits the ten seconds, as the server judges
+every tablet the same way whatever the setting says.
 
 ## 1.16.0
 
