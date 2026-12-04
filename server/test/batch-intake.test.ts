@@ -1,15 +1,20 @@
 import { GLOBAL_ID_KEY } from "@decent-sync/protocol";
 import { describe, expect, it } from "vitest";
 import {
+  type HeldBackWeight,
   type MappedBatch,
   type ReportedBatch,
+  type WeighedRecord,
   batchContent,
   batchRecordValues,
   editsInAnswer,
   heldBatchCode,
+  judgeWeight,
   planBatchIntake,
+  readHeldBackWeight,
   readReportedBatches,
   readWrittenWeights,
+  subtractedFrom,
   writtenWeightHeld,
 } from "../src/library/batch-intake.js";
 
@@ -301,5 +306,72 @@ describe("editsInAnswer", () => {
     expect(editsInAnswer(known, record(LOCAL[0], { archived: true, weightRemaining: 120 }), new Set(["archived", "weightRemaining"]))).toEqual([]);
     expect(editsInAnswer(known, record(LOCAL[0]), new Set())).toEqual([]);
     expect(editsInAnswer(null, record(LOCAL[0], { archived: true }), new Set(["roastDate"]))).toEqual([]);
+  });
+});
+
+// Ticket #782 (ADR-0037): DYE2's own subtraction of a Shot's dose, told from a weight a barista entered by the number alone.
+describe("judgeWeight", () => {
+  const known = (weightRemaining: number | null, extra: Partial<WeighedRecord> = {}): WeighedRecord => ({ weightRemaining, record: { weight: 250 }, ...extra });
+  const heldBack: HeldBackWeight = { weight: 382, had: 400, hadCount: null, at: "2026-12-04T10:00:00.000Z", after: null, locationId: "l", machineId: "m", seenAt: null, there: true, since: "2026-12-04T10:00:01.000Z" };
+
+  it("takes a weight the record held less the latest Shots' doses as DYE2's subtraction, a Shot at a time to the tenth of a gram and never below zero", () => {
+    expect(judgeWeight(known(400), 382, [18])).toBe("subtracted");
+    // Of the latest Shots only, however many were pulled before them.
+    expect(judgeWeight(known(400), 361.6, [17, 18, 20.4])).toBe("subtracted");
+    expect(judgeWeight(known(400), 344.6, [17, 18, 20.4])).toBe("subtracted");
+    expect(judgeWeight(known(400), 383, [17, 18, 20.4])).toBe("heldBack");
+    expect(judgeWeight(known(12), 0, [18])).toBe("subtracted");
+    expect(subtractedFrom([0.3], [0.1, 0.1], 0.1)).toBe(true);
+    expect(subtractedFrom([400], [], 400)).toBe(false);
+  });
+
+  it("subtracts from a weight the record was written, as where DYE2 takes a dose off the weight the server had already lowered, and from the roasted weight where the record held none", () => {
+    expect(judgeWeight(known(382, { writtenWeights: [{ weight: 400, count: "c" }, { weight: 382, count: "c" }] }), 364, [18])).toBe("subtracted");
+    expect(judgeWeight(known(null), 232, [18])).toBe("subtracted");
+    // The roasted weight is none the record held while it holds another.
+    expect(judgeWeight(known(400), 232, [18])).toBe("heldBack");
+  });
+
+  it("holds back a lower weight no Shot explains, until it is final, and takes a higher or cleared one as entered at once", () => {
+    expect(judgeWeight(known(400), 371.3, [18])).toBe("heldBack");
+    expect(judgeWeight(known(400), 371.3, [18], true)).toBe("entered");
+    expect(judgeWeight(known(400), 420, [18])).toBe("entered");
+    expect(judgeWeight(known(400), null, [18])).toBe("entered");
+    // Lower than the roasted weight where the record held none; with neither, entered.
+    expect(judgeWeight(known(null), 200, [])).toBe("heldBack");
+    expect(judgeWeight({ weightRemaining: null, record: {} }, 200, [])).toBe("entered");
+  });
+
+  it("takes a weight higher than the one it replaced as entered, though it is a weight the record was written less a dose", () => {
+    const written = [{ weight: 400, count: "c" }, { weight: 382, count: "c" }, { weight: 363.5, count: "c" }, { weight: 344.5, count: "c" }];
+    // 381 is 400 less 19, and higher than the 344.5 the record held: a recount, not DYE2's.
+    expect(judgeWeight(known(344.5, { writtenWeights: written }), 381, [18, 18.5, 19])).toBe("entered");
+    // Lower than it, the same arithmetic is DYE2's.
+    expect(judgeWeight(known(344.5, { writtenWeights: written }), 325.5, [18, 18.5, 19])).toBe("subtracted");
+    // A write of a higher weight noted since the one known, its answer lost, which DYE2 then subtracted from: no entry.
+    const inFlight = [{ weight: 400, count: "c" }, { weight: 344.5, count: "c" }, { weight: 1000, count: "d" }];
+    expect(judgeWeight(known(344.5, { writtenWeights: inFlight }), 982, [18])).toBe("subtracted");
+    expect(judgeWeight(known(344.5, { writtenWeights: inFlight }), 1001, [18])).toBe("entered");
+    // Higher than the roasted weight where the record held none.
+    expect(judgeWeight(known(null, { writtenWeights: [{ weight: 300, count: "c" }] }), 282, [18])).toBe("entered");
+  });
+
+  it("judges a weight held back against the weight it replaced", () => {
+    expect(judgeWeight(known(382, { heldBack }), 382, [18])).toBe("subtracted");
+    expect(judgeWeight(known(382, { heldBack }), 364, [18, 18])).toBe("subtracted");
+    expect(judgeWeight(known(382, { heldBack }), 390, [])).toBe("heldBack");
+    expect(judgeWeight(known(382, { heldBack }), 410, [])).toBe("entered");
+  });
+
+  it("works a record's change of weight out from the weight one held back replaced", () => {
+    const mapped: MappedBatch = { batchId: "b", localId: LOCAL[0]!, updatedAt: null, globalId: null, archived: false, weightRemaining: 382, record: {}, heldBack, weightCount: "x" };
+    expect(editsInAnswer(mapped, { weightRemaining: 382 }, new Set())).toEqual([{ field: "remainingWeight", value: 382, had: 400 }]);
+    expect(editsInAnswer(mapped, { weightRemaining: 400 }, new Set())).toEqual([]);
+  });
+
+  it("reads a weight held back only where it is well formed", () => {
+    expect(readHeldBackWeight(heldBack)).toEqual(heldBack);
+    expect(readHeldBackWeight({ ...heldBack, weight: "382" })).toBeNull();
+    expect(readHeldBackWeight(null)).toBeNull();
   });
 });

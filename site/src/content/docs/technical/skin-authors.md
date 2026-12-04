@@ -1015,6 +1015,14 @@ archived record as the batch finished there. Either is timed by the record,
 and the batch's history names the Machine and no account. The server then
 writes the Location's other tablets the weight, or archives their records.
 
+A weight lower than the record held is entered up to ten seconds after it is
+reported. DYE2 v0.1.44 and later lowers `weightRemaining` by each Shot's dose
+with the same call, so the server waits that long for a Shot that explains
+the weight, and a weight that is exactly one the record held less the doses
+of that tablet's latest Shots of the batch is taken as DYE2's and enters
+nothing. A higher weight, and one written together with `archived`, is
+entered at once.
+
 - **Never send the whole record.** Its `extras` hold the batch's Library id
   and [Batch Code](#a-bean-batchs-batch-code), and Decaid replaces `extras`
   whole. A record read a moment ago may also hold a weight the server has

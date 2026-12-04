@@ -465,7 +465,8 @@ export const KINDS: { readonly [K in LibraryKind]: LibraryKindDescription } = {
       held: async (tx, tabletId) =>
         (
           await tx.$queryRaw<HeldRow[]>`
-            SELECT held.batch_id AS "itemId", held.local_id AS "localId", held.record, batch.content, batch.field_edits AS "fieldEdits"
+            SELECT held.batch_id AS "itemId", held.local_id AS "localId", held.record, batch.content, batch.field_edits AS "fieldEdits",
+              held.weight_held_back IS NOT NULL AS "weightHeldBack"
             FROM tablet_bean_batches AS held JOIN bean_batches AS batch ON batch.id = held.batch_id
             WHERE held.tablet_id = ${tabletId}::uuid ORDER BY held.batch_id`
         ).map((row) => heldRecord(row)),

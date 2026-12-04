@@ -1563,6 +1563,15 @@ model TabletBeanBatch {
   /// entry made on it has seen that count (`enterRemainingWeight`). Null if
   /// none is known. No foreign key: versions go only with their item.
   weightCountVersionId String? @map("weight_count_version_id") @db.Uuid
+  /// A weight the record holds that is lower than the one known, and that no
+  /// stored Shot of the tablet yet explains as DYE2's own subtraction of a
+  /// dose, held back until one does or ten seconds pass, when it is a weight
+  /// entered (ADR-0037; `HeldBackWeight` in batch-intake.ts): the weight,
+  /// the weight and count it replaced, the record's time, the Location and
+  /// Machine it was reported at, and since when, by PostgreSQL's clock. Null
+  /// while none is. The previous release neither reads nor writes it
+  /// (ADR-0025).
+  weightHeldBack  Json?     @map("weight_held_back") @db.JsonB
 
   /// The latest edit of the item's content that the record has seen
   /// (`fieldEdits` `decidedAt`): when the edits it held were decided, by

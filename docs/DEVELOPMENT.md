@@ -375,6 +375,26 @@ Replace `X.Y.Z` with the new version.
    two subtracts, and record the Decaid release checked in the release's
    pull request. An agent may run this check.
 
+   For each DYE2 release since the last one checked, check that DYE2 still
+   subtracts a Shot's dose from a batch's `weightRemaining` as the server
+   recognises it (ADR-0037, DYE2's own subtraction; `subtractedFrom` in
+   `server/src/library/batch-intake.ts`). In a DYE2 checkout with the new
+   tag fetched:
+
+   ```sh
+   git show <tag>:dye2-plugin/src/utils/batch-weight.ts
+   git grep -n -E "weightRemaining|decrementBatchForShot" <tag> -- dye2-plugin/src
+   ```
+
+   `decrementBatchForShot` should still take the dose, `actualDoseWeight` or
+   else `targetDoseWeight`, from the record's `weightRemaining`, or its
+   `weight` where it has none, round to the tenth of a gram, stop at zero,
+   and write `weightRemaining` alone; and nothing else in the plugin's
+   runtime should write a batch's `weightRemaining` unasked. Where either
+   has changed, a subtraction would be taken as a weight a barista entered:
+   do not tag until `subtractedFrom` follows it, and record the DYE2 release
+   checked in the release's pull request. An agent may run this check.
+
 3. Once CI has passed on the resulting commit as a push to `main`, tag it as
    `vX.Y.Z` and push the tag. The latest release is the newest tag on `main`,
    so a tag pushed while that run is under way changes it partway through the

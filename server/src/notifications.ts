@@ -41,11 +41,16 @@ import type { Prisma } from "./generated/prisma/client.js";
  * - `question_stops`, a Question's id: its tablet asked for it to be
  *   stopped (ticket #772), which the instance answering it does. The
  *   Question's row holds that it was asked (`stop_asked_at`), which that
- *   instance reads after listening anew.
+ *   instance reads after listening anew;
+ * - `held_weights`, a tablet's id: a weight its record of a batch holds was
+ *   held back, or a Shot of its was stored while one is (ticket #782,
+ *   ADR-0037), which each instance then judges (`HeldWeights`). The rows
+ *   hold what is held back (`tablet_bean_batches.weight_held_back`), which
+ *   an instance reads as it starts and after listening anew.
  */
-export type Channel = "machine_access" | "library_changes" | "machine_locations" | "settings_edits" | "software_actions" | "shot_edits" | "live_views" | "live_frames" | "question_stops";
+export type Channel = "machine_access" | "library_changes" | "machine_locations" | "settings_edits" | "software_actions" | "shot_edits" | "live_views" | "live_frames" | "question_stops" | "held_weights";
 
-const CHANNELS: readonly Channel[] = ["machine_access", "library_changes", "machine_locations", "settings_edits", "software_actions", "shot_edits", "live_views", "live_frames", "question_stops"];
+const CHANNELS: readonly Channel[] = ["machine_access", "library_changes", "machine_locations", "settings_edits", "software_actions", "shot_edits", "live_views", "live_frames", "question_stops", "held_weights"];
 const MIN_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
