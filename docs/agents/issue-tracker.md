@@ -43,7 +43,7 @@ Create a GitHub issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Read it as in **Read an issue** above. (Plain `gh issue view <number> --comments` prints only the comments when there is no terminal, so an issue with none comes back empty.)
 
 ## Wayfinding operations
 
