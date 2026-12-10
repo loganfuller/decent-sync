@@ -64,7 +64,7 @@ The `breaking-release` label marks a pull request that breaks ADR-0025's rule, a
   - single-file and subset runs are fine at any time;
   - a full local run, or a round of concurrent copies, waits until no other worktree's is running. Check with `pgrep -fl 'node .*vitest'` and `pgrep -fl 'playwright test'`, and read the command lines: a plain `pgrep -f vitest` matches the shell waiting on it, too;
   - nothing enforces this queue;
-  - while a long run goes on from a worktree, change no source there, not even a comment: a test file that starts a test server or loads the built plugin checks those builds against their sources as it starts, so each such file that starts after the edit refuses to run. Committing is safe; edit and `npm run build:stale` afterwards;
+  - while a long run goes on from a worktree, change no source there, not even a comment: a test file checks the builds it uses against their sources as it starts (the server and protocol builds when it starts a test server, the plugin build when it loads the built plugin), so a file that starts after an edit to one of those sources refuses to run. Committing is safe; edit and `npm run build:stale` afterwards;
   - never `git stash`: the stash list is shared by every worktree of the clone, so another agent's entry can land between a push and a pop. Commit first, and run `main`'s code in a worktree of its own (`git worktree add --detach <path> origin/main`);
   - never create a local `vX.Y.Z` tag, not even as a stand-in for a release not yet tagged: tags are shared by every worktree too, and every worktree's tests would then look for that tag's build.
 
@@ -72,7 +72,7 @@ The `breaking-release` label marks a pull request that breaks ADR-0025's rule, a
 
 - Run three concurrent copies of the whole file (`pids=(); for k in 1 2 3; do npx vitest run <file> & pids+=($!); done; failed=0; for p in "${pids[@]}"; do wait "$p" || failed=1; done; [ "$failed" = 0 ]`, which fails if any copy failed, where a bare `wait` returns 0), each on its own database, as a full local run waits its turn (Running a subset). A copy holding only the failing test may not fail: the earlier tests' tablets add the load that matters.
 - Add no requests to see the state: an extra `GET` before the racy step can change its timing until it never fails. Capture state from the polls already made, and read rows only once the assertion has failed (`server.connectDatabase()`).
-- When load does not expose it, slow the one suspect request with `apiDelayMs` until the test fails every time with CI's message. `apiDelayMs` is in the tablet's time, which runs at `timeScale` only while the tablet awaits no server response or endpoint call (`rate()` in `server/test/support/simulated-tablet.ts`), so its length in real time varies.
+- When load does not expose it, slow the one suspect request with `apiDelayMs` until the test fails every time with CI's message. `apiDelayMs` is in the tablet's time, which does not always run at `timeScale`: `rate()` in `server/test/support/simulated-tablet.ts` drops to real time while the tablet awaits a server response and during some endpoint calls. Its length in real time therefore varies.
 - Before blaming the change, run the file against a worktree of `origin/main` and search the open flake issues (`docs/agents/pull-requests.md`).
 
 ### Tests that stay fast
