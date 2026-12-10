@@ -77,6 +77,13 @@ Conventions of the management interface (`web/`) that no single file states.
 - A Library item's History keeps its Changed column at least 16 rem wide (`CHANGED`, `web/src/components/item-history.tsx`), so in a narrow card the table scrolls sideways rather than breaking each value to a letter a line.
 - Below `md` (`useNarrowScreen`, `web/src/lib/use-screen.ts`) a Machine's Software tab renders lists in place of its tables, and its buttons at the default size. At either width a row keeps the same buttons (approving a plugin's update, its settings, making a Skin the default) and has the rest in a menu at its end (#678), whose dialogs open from `ConfirmDialog` or with their state held by the menu (`useMenuDialog`), and a row with nothing for the menu has none; `expectTabFits` in `e2e/phone-width.spec.ts` checks nothing in its cards reaches past them or scrolls sideways.
 
+## Specs
+
+- `npm run build -w web` (`vite build`) does not type-check, so a page naming a function an edit deleted still builds, and a spec then only times out on a blank page. Run `npm run typecheck -w web` after a scripted edit to `web/`, and when a spec fails with nothing on the page, print `page.on("pageerror")`.
+- Playwright's `toHaveAccessibleDescription` is its own calculation and can differ from the browser's, so a spec that pins an exact description can pin what no screen reader says.
+- Playwright's `click()` scrolls an element out of view into view first, which moves `scrollY`; a spec of scrolling scrolls so the target is still in view, then clicks it plainly.
+- Whether a ctrl- or cmd-click opens another page varies by platform and build: CI's Linux Chromium opened none where macOS did. A spec of one stops the browser's own opening with a once-only `click` listener on `window`, which runs after the page's handlers, and checks the page stayed, as `e2e/machine-page.spec.ts` does.
+
 ## MCP parity
 
 - The Overview reads only what the REST API already gives, so the MCP endpoint has no tool of its own for it.
