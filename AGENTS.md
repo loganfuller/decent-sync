@@ -74,7 +74,7 @@ References written `<name>:<path>` are relative to that checkout. Use an existin
 - Capture storage, and writing a migration: `docs/AI_STORAGE_NOTES.md`.
 - Server access, clocks, locks and several instances: `docs/AI_SERVER_NOTES.md`.
 - Management interface conventions: `docs/AI_WEB_NOTES.md`.
-- Verification and real-tablet rules: `docs/AI_BUILD_NOTES.md`.
+- Verification, sharing the machine with other agents (a worktree each, no stash, no local release tags), and real-tablet rules: `docs/AI_BUILD_NOTES.md`.
 - GitHub Issues, milestones and dependency conventions: `docs/agents/issue-tracker.md`.
 - Pull request descriptions, screenshots of management interface changes embedded in them, and a CI failure in a test the change doesn't touch: `docs/agents/pull-requests.md`.
 - Triage label meanings: `docs/agents/triage-labels.md`.
